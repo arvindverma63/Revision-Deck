@@ -1,4 +1,4 @@
-package com.revisiondeck.revision_deck
+package com.revisiondeck.app
 
 import io.flutter.embedding.android.FlutterActivity
 
