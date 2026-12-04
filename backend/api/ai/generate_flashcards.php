@@ -14,7 +14,8 @@ if (empty($text)) {
 }
 
 $apiKey = $_ENV['GEMINI_API_KEY'];
-$url    = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=$apiKey";
+$model  = $_ENV['GEMINI_MODEL'] ?? 'gemini-2.5-flash';
+$url    = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey";
 
 $prompt = "You are an exam prep assistant for Indian $exam students.
 Create 15 flashcards from the following study content.
@@ -35,11 +36,17 @@ curl_setopt_array($ch, [
     CURLOPT_POSTFIELDS     => $payload,
     CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
 ]);
+curl_setopt($ch, CURLOPT_TIMEOUT, 60);
 $response = curl_exec($ch);
+$curlErr  = curl_error($ch);
 curl_close($ch);
 
-$result  = json_decode($response, true);
+$result  = json_decode($response ?: '', true);
 $rawText = $result['candidates'][0]['content']['parts'][0]['text'] ?? '';
+
+if ($rawText === '') {
+    sendError('AI service error: ' . ($result['error']['message'] ?? $curlErr ?: 'empty response'), 502);
+}
 
 preg_match('/\[[\s\S]*\]/', $rawText, $matches);
 if (empty($matches)) {

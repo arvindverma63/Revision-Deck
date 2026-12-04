@@ -17,7 +17,7 @@ $apiKey = $_ENV['GROQ_API_KEY'];
 $url    = 'https://api.groq.com/openai/v1/chat/completions';
 
 $payload = json_encode([
-    'model'       => 'llama-3.1-8b-instant',
+    'model'       => $_ENV['GROQ_MODEL'] ?? 'llama-3.3-70b-versatile',
     'messages'    => [
         [
             'role'    => 'system',
@@ -42,10 +42,16 @@ curl_setopt_array($ch, [
         "Authorization: Bearer $apiKey",
     ],
 ]);
+curl_setopt($ch, CURLOPT_TIMEOUT, 45);
 $response = curl_exec($ch);
+$curlErr  = curl_error($ch);
 curl_close($ch);
 
-$result = json_decode($response, true);
-$answer = $result['choices'][0]['message']['content'] ?? 'Could not get an answer. Please try again.';
+$result = json_decode($response ?: '', true);
+$answer = $result['choices'][0]['message']['content'] ?? null;
+
+if ($answer === null) {
+    sendError('AI service error: ' . ($result['error']['message'] ?? $curlErr ?: 'empty response'), 502);
+}
 
 sendSuccess(['answer' => $answer], 'Doubt solved');
