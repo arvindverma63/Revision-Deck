@@ -24,7 +24,7 @@ jobs:
           rm: false
           overwrite: true
 
-      - name: Write .env and seed test user
+      - name: Write .env, fix require paths, seed test user
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: 145.79.212.78
@@ -35,7 +35,9 @@ jobs:
           script: |
             BACKEND="$HOME/domains/fakepicker.com/public_html/revision/backend"
             printf "DB_HOST=srv2109.hstgr.io\nDB_PORT=3306\nDB_NAME=u527601478_revision\nDB_USER=u527601478_revision\nDB_PASS=$DB_PASS\nFIREBASE_PROJECT_ID=revision-8f4f9\nGEMINI_API_KEY=$GEMINI_API_KEY\nGROQ_API_KEY=$GROQ_API_KEY\nAPP_URL=https://revision.fakepicker.com\nJWT_SECRET=$JWT_SECRET\n" > "$BACKEND/.env"
-            echo "==> .env updated on server"
+            echo "==> .env updated"
+            find "$BACKEND/api" -name "*.php" -exec sed -i "s|require_once '../../|require_once __DIR__ . '/../../|g" {} \;
+            echo "==> require_once paths fixed"
             mysql -h srv2109.hstgr.io -u u527601478_revision -p"$DB_PASS" u527601478_revision \
               -e "INSERT IGNORE INTO users (id, name, phone, exam, target_year, city) VALUES ('test_user_rd_2026', 'Test User Dev', '+919999999999', 'GATE', 2027, 'Mumbai');" 2>/dev/null || true
             echo "==> test user seeded"
