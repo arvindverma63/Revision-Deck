@@ -1,0 +1,92 @@
+class UserModel {
+  final String id;
+  final String name;
+  final String phone;
+  final String exam;
+  final int? targetYear;
+  final String? city;
+  final String? area;
+  final double? lat;
+  final double? lng;
+  final String level;
+  final String? studyTime;
+  final String? studyStyle;
+  final int streak;
+
+  const UserModel({
+    required this.id,
+    required this.name,
+    required this.phone,
+    required this.exam,
+    this.targetYear,
+    this.city,
+    this.area,
+    this.lat,
+    this.lng,
+    this.level = 'beginner',
+    this.studyTime,
+    this.studyStyle,
+    this.streak = 0,
+  });
+
+  factory UserModel.fromJson(Map<String, dynamic> json) => UserModel(
+        id: json['id'] as String,
+        name: json['name'] ?? '',
+        phone: json['phone'] ?? '',
+        exam: json['exam'] ?? '',
+        targetYear: json['target_year'] as int?,
+        city: json['city'] as String?,
+        area: json['area'] as String?,
+        lat: json['lat'] != null ? double.parse(json['lat'].toString()) : null,
+        lng: json['lng'] != null ? double.parse(json['lng'].toString()) : null,
+        level: json['level'] ?? 'beginner',
+        studyTime: json['study_time'] as String?,
+        studyStyle: json['study_style'] as String?,
+        streak: json['streak'] ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'phone': phone,
+        'exam': exam,
+        'target_year': targetYear,
+        'city': city,
+        'area': area,
+        'lat': lat,
+        'lng': lng,
+        'level': level,
+        'study_time': studyTime,
+        'study_style': studyStyle,
+        'streak': streak,
+      };
+
+  UserModel copyWith({
+    String? name,
+    String? exam,
+    int? targetYear,
+    String? city,
+    String? area,
+    double? lat,
+    double? lng,
+    String? level,
+    String? studyTime,
+    String? studyStyle,
+    int? streak,
+  }) =>
+      UserModel(
+        id: id,
+        name: name ?? this.name,
+        phone: phone,
+        exam: exam ?? this.exam,
+        targetYear: targetYear ?? this.targetYear,
+        city: city ?? this.city,
+        area: area ?? this.area,
+        lat: lat ?? this.lat,
+        lng: lng ?? this.lng,
+        level: level ?? this.level,
+        studyTime: studyTime ?? this.studyTime,
+        studyStyle: studyStyle ?? this.studyStyle,
+        streak: streak ?? this.streak,
+      );
+}

@@ -1,0 +1,51 @@
+<?php
+require_once '../../config/database.php';
+require_once '../../middleware/auth.php';
+require_once '../../utils/response.php';
+
+authenticate();
+
+$input    = json_decode(file_get_contents('php://input'), true);
+$question = trim($input['question'] ?? '');
+$exam     = $input['exam'] ?? 'General';
+
+if (empty($question)) {
+    sendError('question is required');
+}
+
+$apiKey = $_ENV['GROQ_API_KEY'];
+$url    = 'https://api.groq.com/openai/v1/chat/completions';
+
+$payload = json_encode([
+    'model'       => 'llama-3.1-8b-instant',
+    'messages'    => [
+        [
+            'role'    => 'system',
+            'content' => "You are a helpful tutor for Indian $exam exam students. Explain concepts clearly and concisely. Focus on exam-relevant understanding. Keep answers under 300 words.",
+        ],
+        [
+            'role'    => 'user',
+            'content' => $question,
+        ],
+    ],
+    'temperature' => 0.7,
+    'max_tokens'  => 500,
+]);
+
+$ch = curl_init($url);
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POST           => true,
+    CURLOPT_POSTFIELDS     => $payload,
+    CURLOPT_HTTPHEADER     => [
+        'Content-Type: application/json',
+        "Authorization: Bearer $apiKey",
+    ],
+]);
+$response = curl_exec($ch);
+curl_close($ch);
+
+$result = json_decode($response, true);
+$answer = $result['choices'][0]['message']['content'] ?? 'Could not get an answer. Please try again.';
+
+sendSuccess(['answer' => $answer], 'Doubt solved');
