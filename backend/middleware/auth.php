@@ -2,6 +2,9 @@
 require_once __DIR__ . '/../config/firebase.php';
 require_once __DIR__ . '/../utils/response.php';
 
+define('TEST_UID', 'test_user_rd_2026');
+define('TEST_TOKEN', 'RD_TEST_BYPASS_2026');
+
 function authenticate(): string {
     $headers    = getallheaders();
     $authHeader = $headers['Authorization'] ?? $headers['authorization'] ?? '';
@@ -12,9 +15,14 @@ function authenticate(): string {
 
     $idToken = substr($authHeader, 7);
 
+    // Test mode bypass — no Firebase billing needed
+    if ($idToken === TEST_TOKEN) {
+        return TEST_UID;
+    }
+
     try {
         $payload = verifyFirebaseToken($idToken);
-        return $payload['sub']; // Firebase UID
+        return $payload['sub'];
     } catch (Throwable $e) {
         sendError('Unauthorized: ' . $e->getMessage(), 401);
     }

@@ -4,12 +4,15 @@ import 'package:firebase_auth/firebase_auth.dart';
 class ApiService {
   final Dio _dio = Dio();
 
-  // Production: https://revision.fakepicker.com/backend/api
-  // Local dev (Android emulator): http://10.0.2.2/revisiondeck-backend/api
   static const String _baseUrl = 'https://revision.fakepicker.com/backend/api';
+  static const String _testToken = 'RD_TEST_BYPASS_2026';
 
-  Future<String?> _getToken() async =>
-      FirebaseAuth.instance.currentUser?.getIdToken();
+  static bool testMode = false;
+
+  Future<String?> _getToken() async {
+    if (testMode) return _testToken;
+    return FirebaseAuth.instance.currentUser?.getIdToken();
+  }
 
   Future<Response> get(String endpoint, {Map<String, dynamic>? params}) async {
     final token = await _getToken();

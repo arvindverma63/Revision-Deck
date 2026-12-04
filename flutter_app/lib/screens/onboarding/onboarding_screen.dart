@@ -39,6 +39,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     setState(() => _currentPage++);
   }
 
+  Future<void> _testLogin() async {
+    ApiService.testMode = true;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const HomeScreen()),
+    );
+  }
+
   Future<void> _sendOTP() async {
     if (_phoneController.text.length < 10) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -127,6 +134,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             loading: _loading,
             onSendOTP: _sendOTP,
             onVerifyOTP: _verifyOTP,
+            onTestLogin: _testLogin,
           ),
           _ProfilePage(
             nameController: _nameController,
@@ -167,6 +175,7 @@ class _PhonePage extends StatelessWidget {
   final bool loading;
   final VoidCallback onSendOTP;
   final VoidCallback onVerifyOTP;
+  final VoidCallback onTestLogin;
 
   const _PhonePage({
     required this.phoneController,
@@ -175,6 +184,7 @@ class _PhonePage extends StatelessWidget {
     required this.loading,
     required this.onSendOTP,
     required this.onVerifyOTP,
+    required this.onTestLogin,
   });
 
   @override
@@ -230,6 +240,14 @@ class _PhonePage extends StatelessWidget {
                             color: Colors.white, strokeWidth: 2),
                       )
                     : Text(otpSent ? 'Verify OTP' : 'Send OTP'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: loading ? null : onTestLogin,
+                child: const Text('Test Login (Dev)'),
               ),
             ),
           ],
