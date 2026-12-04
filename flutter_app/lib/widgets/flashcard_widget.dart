@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../models/deck_model.dart';
+import '../app_theme.dart';
 
 class FlashcardWidget extends StatefulWidget {
   final CardModel card;
@@ -60,8 +62,12 @@ class _FlashcardWidgetState extends State<FlashcardWidget>
             child: showFront
                 ? _CardFace(
                     text: widget.card.question,
-                    label: 'Question',
-                    color: const Color(0xFF6C63FF),
+                    label: 'QUESTION',
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF2F80ED), Color(0xFF56A0F5)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
                     textColor: Colors.white,
                   )
                 : Transform(
@@ -69,8 +75,13 @@ class _FlashcardWidgetState extends State<FlashcardWidget>
                     transform: Matrix4.identity()..rotateY(3.14159),
                     child: _CardFace(
                       text: widget.card.answer,
-                      label: 'Answer',
-                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                      label: 'ANSWER',
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF43E97B), Color(0xFF38F9D7)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      textColor: Colors.white,
                     ),
                   ),
           );
@@ -89,13 +100,13 @@ class _FlashcardWidgetState extends State<FlashcardWidget>
 class _CardFace extends StatelessWidget {
   final String text;
   final String label;
-  final Color color;
+  final LinearGradient gradient;
   final Color? textColor;
 
   const _CardFace({
     required this.text,
     required this.label,
-    required this.color,
+    required this.gradient,
     this.textColor,
   });
 
@@ -104,13 +115,13 @@ class _CardFace extends StatelessWidget {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: color,
+        gradient: gradient,
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+            color: gradient.colors.first.withOpacity(0.3),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
@@ -119,30 +130,45 @@ class _CardFace extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(label,
-                style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: (textColor ?? Colors.black).withOpacity(0.5),
-                    letterSpacing: 1.5)),
-            const SizedBox(height: 20),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.2),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(label,
+                  style: GoogleFonts.inter(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white.withOpacity(0.9),
+                      letterSpacing: 1.5)),
+            ),
+            const SizedBox(height: 24),
             Text(
               text,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 20,
+              style: GoogleFonts.inter(
+                fontSize: 18,
                 fontWeight: FontWeight.w600,
-                color: textColor,
-                height: 1.5,
+                color: textColor ?? Colors.white,
+                height: 1.6,
               ),
             ),
             const Spacer(),
-            Text(
-              'Tap to flip',
-              style: TextStyle(
-                fontSize: 12,
-                color: (textColor ?? Colors.black).withOpacity(0.4),
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.touch_app_outlined,
+                    size: 14, color: Colors.white.withOpacity(0.5)),
+                const SizedBox(width: 4),
+                Text(
+                  'Tap to flip',
+                  style: GoogleFonts.inter(
+                    fontSize: 11,
+                    color: Colors.white.withOpacity(0.5),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

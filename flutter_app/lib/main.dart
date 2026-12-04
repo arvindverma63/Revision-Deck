@@ -5,6 +5,7 @@ import 'firebase_options.dart';
 import 'services/auth_service.dart';
 import 'services/api_service.dart';
 import 'screens/splash_screen.dart';
+import 'app_theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,12 +26,7 @@ class RevisionDeckApp extends StatelessWidget {
       child: MaterialApp(
         title: 'RevisionDeck',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF6C63FF),
-          ),
-          useMaterial3: true,
-        ),
+        theme: buildAppTheme(),
         home: const SplashScreen(),
       ),
     );
