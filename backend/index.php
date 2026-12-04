@@ -38,5 +38,14 @@ match (true) {
     $uri === '/api/ai/generate-flashcards'     && $method === 'POST' => require 'api/ai/generate_flashcards.php',
     $uri === '/api/ai/solve-doubt'             && $method === 'POST' => require 'api/ai/solve_doubt.php',
     $uri === '/health'                                                => sendSuccess([], 'Server is running'),
+    $uri === '/debug-files'                                          => (function() {
+        $base = __DIR__;
+        $files = [];
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $f) { $files[] = str_replace($base, '', $f->getPathname()); }
+        sort($files);
+        echo json_encode(['base' => $base, 'files' => $files]);
+        exit;
+    })(),
     default                                                          => sendError('Route not found', 404),
 };
