@@ -17,7 +17,8 @@ $apiKey = $_ENV['GROQ_API_KEY'];
 $url    = 'https://api.groq.com/openai/v1/chat/completions';
 
 $payload = json_encode([
-    'model'       => $_ENV['GROQ_MODEL'] ?? 'llama-3.3-70b-versatile',
+    'model'       => $_ENV['GROQ_MODEL'] ?? 'openai/gpt-oss-20b',
+    'reasoning_effort' => 'low',
     'messages'    => [
         [
             'role'    => 'system',
@@ -29,7 +30,7 @@ $payload = json_encode([
         ],
     ],
     'temperature' => 0.7,
-    'max_tokens'  => 500,
+    'max_tokens'  => 1200,
 ]);
 
 $ch = curl_init($url);
