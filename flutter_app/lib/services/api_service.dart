@@ -4,9 +4,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 class ApiService {
   final Dio _dio = Dio();
 
-  // Production: https://fakepicker.com/revision/api
+  // Production: https://revision.fakepicker.com/api
   // Local dev (Android emulator): http://10.0.2.2/revisiondeck-backend/api
-  static const String _baseUrl = 'https://fakepicker.com/revision/api';
+  static const String _baseUrl = 'https://revision.fakepicker.com/api';
 
   Future<String?> _getToken() async =>
       FirebaseAuth.instance.currentUser?.getIdToken();

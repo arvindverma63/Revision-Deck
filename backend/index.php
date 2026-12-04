@@ -13,8 +13,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 $uri    = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-// Strip deployment prefix — /revision on production, /revisiondeck-backend on XAMPP local
-$uri    = preg_replace('#^/(revision|revisiondeck-backend)#', '', $uri);
+// Strip prefix for local XAMPP only — subdomain revision.fakepicker.com needs no stripping
+$uri    = str_replace('/revisiondeck-backend', '', $uri);
 $method = $_SERVER['REQUEST_METHOD'];
 
 match (true) {
