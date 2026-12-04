@@ -45,7 +45,7 @@ $result  = json_decode($response ?: '', true);
 $rawText = $result['candidates'][0]['content']['parts'][0]['text'] ?? '';
 
 if ($rawText === '') {
-    sendError('AI service error: ' . ($result['error']['message'] ?? $curlErr ?: 'empty response'), 502);
+    sendError('AI service error: ' . ($result['error']['message'] ?? $curlErr ?: 'empty response'), 422);
 }
 
 preg_match('/\[[\s\S]*\]/', $rawText, $matches);

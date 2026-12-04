@@ -51,7 +51,7 @@ $result = json_decode($response ?: '', true);
 $answer = $result['choices'][0]['message']['content'] ?? null;
 
 if ($answer === null) {
-    sendError('AI service error: ' . ($result['error']['message'] ?? $curlErr ?: 'empty response'), 502);
+    sendError('AI service error: ' . ($result['error']['message'] ?? $curlErr ?: 'empty response'), 422);
 }
 
 sendSuccess(['answer' => $answer], 'Doubt solved');
