@@ -9,7 +9,22 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Deploy backend .env to server
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Deploy backend PHP files via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: 145.79.212.78
+          port: 65002
+          username: u527601478
+          password: ${{ secrets.SSH_PASSWORD }}
+          source: "backend"
+          target: "~/domains/fakepicker.com/public_html/revision"
+          rm: false
+          overwrite: true
+
+      - name: Write .env and seed test user
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: 145.79.212.78

@@ -1,7 +1,7 @@
-<?php
-require_once '../../config/database.php';
-require_once '../../config/firebase.php';
-require_once '../../utils/response.php';
+﻿<?php
+require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../config/firebase.php';
+require_once __DIR__ . '/../../utils/response.php';
 
 $input   = json_decode(file_get_contents('php://input'), true);
 $idToken = $input['id_token'] ?? '';

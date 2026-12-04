@@ -1,7 +1,7 @@
-<?php
-require_once '../../config/database.php';
-require_once '../../middleware/auth.php';
-require_once '../../utils/response.php';
+﻿<?php
+require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../middleware/auth.php';
+require_once __DIR__ . '/../../utils/response.php';
 
 $uid    = authenticate();
 $deckId = (int) ($_GET['deck_id'] ?? 0);
