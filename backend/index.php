@@ -38,13 +38,41 @@ match (true) {
     $uri === '/api/ai/generate-flashcards'     && $method === 'POST' => require 'api/ai/generate_flashcards.php',
     $uri === '/api/ai/solve-doubt'             && $method === 'POST' => require 'api/ai/solve_doubt.php',
     $uri === '/health'                                                => sendSuccess([], 'Server is running'),
-    $uri === '/debug-files'                                          => (function() {
-        $base = __DIR__;
-        $files = [];
-        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS));
-        foreach ($it as $f) { $files[] = str_replace($base, '', $f->getPathname()); }
-        sort($files);
-        echo json_encode(['base' => $base, 'files' => $files]);
+    $uri === '/debug-diag'                                           => (function() {
+        $out = [
+            'php'               => PHP_VERSION,
+            'sapi'              => PHP_SAPI,
+            'has_getallheaders' => function_exists('getallheaders'),
+            'has_openssl_verify'=> function_exists('openssl_verify'),
+            'has_curl'          => function_exists('curl_init'),
+            'db_host_set'       => !empty($_ENV['DB_HOST']),
+            'db_name_set'       => !empty($_ENV['DB_NAME']),
+            'db_pass_set'       => !empty($_ENV['DB_PASS']),
+            'gemini_set'        => !empty($_ENV['GEMINI_API_KEY']),
+            'groq_set'          => !empty($_ENV['GROQ_API_KEY']),
+        ];
+        $lp = __DIR__ . '/api/decks/list.php';
+        $out['list_php_head'] = file_exists($lp)
+            ? substr(file_get_contents($lp), 0, 160) : 'MISSING';
+        try {
+            $pdo = new PDO(
+                "mysql:host={$_ENV['DB_HOST']};dbname={$_ENV['DB_NAME']};charset=utf8mb4",
+                $_ENV['DB_USER'], $_ENV['DB_PASS'],
+                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
+            );
+            $out['db_connect'] = 'ok';
+            $out['tables']     = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+            $out['test_user']  = $pdo->query("SELECT id,name FROM users WHERE id='test_user_rd_2026'")->fetch() ?: 'MISSING';
+        } catch (Throwable $e) {
+            $out['db_error'] = $e->getMessage();
+        }
+        try {
+            require_once __DIR__ . '/middleware/auth.php';
+            $out['auth_require'] = 'ok';
+        } catch (Throwable $e) {
+            $out['auth_error'] = $e->getMessage();
+        }
+        echo json_encode($out, JSON_PRETTY_PRINT);
         exit;
     })(),
     default                                                          => sendError('Route not found', 404),
