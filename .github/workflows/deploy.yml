@@ -1,0 +1,47 @@
+name: Deploy to Hostinger
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Run composer install and create .env on server
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: 145.79.212.78
+          port: 65002
+          username: u527601478
+          password: ${{ secrets.SSH_PASSWORD }}
+          envs: DB_PASS,GEMINI_KEY,GROQ_KEY
+          script: |
+            BACKEND="$HOME/domains/fakepicker.com/public_html/revision/backend"
+            cd "$BACKEND"
+
+            echo "==> composer install"
+            composer install --no-dev --optimize-autoloader
+
+            if [ ! -f .env ]; then
+              echo "==> Creating .env"
+              cp .env.example .env
+              sed -i 's|DB_HOST=.*|DB_HOST=srv2109.hstgr.io|'           .env
+              sed -i 's|DB_PORT=.*|DB_PORT=3306|'                        .env
+              sed -i 's|DB_NAME=.*|DB_NAME=u527601478_revision|'         .env
+              sed -i 's|DB_USER=.*|DB_USER=u527601478_revision|'         .env
+              sed -i "s|DB_PASS=.*|DB_PASS=${DB_PASS}|"                  .env
+              sed -i 's|APP_URL=.*|APP_URL=https://revision.fakepicker.com|' .env
+              sed -i "s|GEMINI_API_KEY=.*|GEMINI_API_KEY=${GEMINI_KEY}|" .env
+              sed -i "s|GROQ_API_KEY=.*|GROQ_API_KEY=${GROQ_KEY}|"       .env
+              echo "==> .env created"
+            else
+              echo "==> .env already exists, skipping"
+            fi
+
+            echo "==> Done!"
+        env:
+          DB_PASS: ${{ secrets.DB_PASS }}
+          GEMINI_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_KEY: ${{ secrets.GROQ_API_KEY }}
