@@ -9,22 +9,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Deploy backend PHP files via SCP
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: 145.79.212.78
-          port: 65002
-          username: u527601478
-          password: ${{ secrets.SSH_PASSWORD }}
-          source: "backend"
-          target: "~/domains/fakepicker.com/public_html/revision"
-          rm: false
-          overwrite: true
-
-      - name: Write .env, fix require paths, seed test user
+      - name: Deploy all backend files and configure server
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: 145.79.212.78
@@ -33,14 +18,27 @@ jobs:
           password: ${{ secrets.SSH_PASSWORD }}
           envs: DB_PASS,GEMINI_API_KEY,GROQ_API_KEY,JWT_SECRET
           script: |
-            BACKEND="$HOME/domains/fakepicker.com/public_html/revision/backend"
+            WEBROOT="$HOME/domains/fakepicker.com/public_html/revision"
+            BACKEND="$WEBROOT/backend"
+
+            # Download and extract the full repo into the webroot
+            cd "$WEBROOT"
+            curl -sL https://github.com/arvindverma63/Revision-Deck/archive/refs/heads/main.tar.gz \
+              | tar -xz --strip-components=1
+            echo "==> repo extracted"
+
+            # Write .env (not in git so must be created here)
             printf "DB_HOST=srv2109.hstgr.io\nDB_PORT=3306\nDB_NAME=u527601478_revision\nDB_USER=u527601478_revision\nDB_PASS=$DB_PASS\nFIREBASE_PROJECT_ID=revision-8f4f9\nGEMINI_API_KEY=$GEMINI_API_KEY\nGROQ_API_KEY=$GROQ_API_KEY\nAPP_URL=https://revision.fakepicker.com\nJWT_SECRET=$JWT_SECRET\n" > "$BACKEND/.env"
-            echo "==> .env updated"
-            find "$BACKEND/api" -name "*.php" -exec sed -i "s|require_once '../../|require_once __DIR__ . '/../../|g" {} \;
-            echo "==> require_once paths fixed"
+            echo "==> .env written"
+
+            # Seed test user
             mysql -h srv2109.hstgr.io -u u527601478_revision -p"$DB_PASS" u527601478_revision \
               -e "INSERT IGNORE INTO users (id, name, phone, exam, target_year, city) VALUES ('test_user_rd_2026', 'Test User Dev', '+919999999999', 'GATE', 2027, 'Mumbai');" 2>/dev/null || true
             echo "==> test user seeded"
+
+            # Verify deployment
+            echo "==> backend files:"
+            find "$BACKEND/api" -name "*.php" | head -20
         env:
           DB_PASS: ${{ secrets.DB_PASS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
