@@ -26,13 +26,16 @@ TextSpan richMessage(String text, TextStyle style) {
       .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
       .replaceAll(r'\(', '')
       .replaceAll(r'\)', '')
-      .replaceAll(RegExp(r'^\s*[-*]\s+', multiLine: true), '• ');
+      .replaceAll(RegExp(r'^\s*-{3,}\s*$', multiLine: true), '')
+      .replaceAll(RegExp(r'^\s*[-*]\s+', multiLine: true), '• ')
+      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+      .trim();
   final spans = <TextSpan>[];
   final parts = cleaned.split('**');
   for (var i = 0; i < parts.length; i++) {
     if (parts[i].isEmpty) continue;
     spans.add(TextSpan(
-      text: parts[i],
+      text: parts[i].replaceAll('*', ''),
       style: i.isOdd ? style.copyWith(fontWeight: FontWeight.w600) : null,
     ));
   }

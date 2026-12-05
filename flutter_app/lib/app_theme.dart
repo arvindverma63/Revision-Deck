@@ -127,7 +127,12 @@ ThemeData buildAppTheme() {
       contentPadding: const EdgeInsets.symmetric(vertical: 10),
       hintStyle: tgStyle(16, color: kHint),
       labelStyle: tgStyle(16, color: kSub),
-      floatingLabelStyle: tgStyle(15, color: kPrimary),
+      floatingLabelStyle: WidgetStateTextStyle.resolveWith((s) => tgStyle(
+            15,
+            color: s.contains(WidgetState.error)
+                ? kDanger
+                : (s.contains(WidgetState.focused) ? kPrimary : kSub),
+          )),
       border: const UnderlineInputBorder(borderSide: BorderSide(color: kDivider)),
       enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: kDivider)),
       focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: kPrimary, width: 2)),

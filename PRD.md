@@ -4,27 +4,32 @@
 > "Changelog" sections at the end of every work session so the next session can resume
 > from the last step.
 
-_Last updated: 2026-12-04_
+_Last updated: 2026-12-05_
 
 ---
 
 ## 1. Current status (start here)
 
-**Last completed step:** Backend APIs fixed and verified live; AI doubt solver working on Groq.
+**Last completed step:** Compact Telegram-style UI redesign + Settings tab + add-card flow, committed locally
+(`15f6a52` and follow-up). Verified in a web preview against the live API; Android debug APK builds.
 
-**Next step:** Replace the invalid Gemini API key (see 6.1), then re-run the deploy and
-test the flashcard generator.
+**Next step:**
+1. **Fix git push credentials (6.0).** The redesign commits are local only; push is rejected (403).
+   Until pushed, the backend `GET /api/users/me` isn't deployed, so the **Settings tab shows "Route not found"**.
+2. Push → CI deploys backend → re-test Settings on a phone (`flutter run`).
+3. Replace the invalid Gemini API key (6.1).
 
 | Area | State |
 |---|---|
 | Backend API (decks, cards, groups, match, users) | ✅ Working on production |
-| AI Doubt Solver (Groq `openai/gpt-oss-20b`) | ✅ Working |
-| AI Flashcard Generator (Gemini) | ❌ Gemini API key invalid — needs new key |
-| Test login (no Firebase OTP) | ✅ Working via test-token bypass |
+| `GET /api/users/me` (Settings profile) | ⏳ Written, **not deployed** (push blocked) |
+| AI Doubt Solver (Groq `openai/gpt-oss-20b`) | ✅ Working (verified in new chat UI) |
+| AI Flashcard Generator (Gemini) | ❌ Gemini API key invalid (UI shows the error inline) |
+| Test login (no Firebase OTP) | ✅ Working, now persists across app restarts |
 | Real Phone OTP login | ❌ Broken (`verify.php` bug + Firebase billing not enabled) |
-| Group chat (Firestore) | ⚠️ Untested; likely broken in test mode (no Firebase user) |
-| UI redesign (Telegram-style) | ✅ Done, builds successfully |
-| CI/CD deploy | ✅ Working on every push to `main` |
+| Group chat (Firestore) | ⚠️ Restyled; not yet tested on a device (Firestore rules unknown) |
+| UI redesign v2 (compact Telegram style) | ✅ Done; analyze clean, tests pass, APK builds |
+| CI/CD deploy | ✅ Works on push, but push currently blocked (6.0) |
 
 ---
 
@@ -107,7 +112,8 @@ except `/auth/verify` and `/health`.
 | Method | Path | Purpose |
 |---|---|---|
 | POST | `/auth/verify` | Verify Firebase token, create user if new |
-| POST | `/users/update` | Update profile / vibe check |
+| POST | `/users/update` | Update profile / vibe check (partial fields OK) |
+| GET | `/users/me` | Current user's profile (Settings, chat sender name) |
 | POST | `/decks/create` | Create deck |
 | GET | `/decks/list?type=mine\|public&exam=` | List decks |
 | POST | `/decks/delete` | Delete deck |
@@ -170,14 +176,33 @@ Tip: on Windows PowerShell 5.1 use `curl.exe`. `Invoke-WebRequest` hides error-r
 
 ---
 
-## 5. Design system
-Telegram-inspired. Tokens live in `flutter_app/lib/app_theme.dart`: primary `#2F80ED`, background `#F0F2F5`,
-text `#101828`, sub `#6B7280`, success `#10B981`, danger `#EF4444`; font Inter; gradient avatars from a hash of the name;
-chat bubbles with tails; bottom `NavigationBar` with 4 tabs (Decks, Groups/Match, Chat, AI).
+## 5. Design system (compact Telegram style)
+- **Tokens:** `flutter_app/lib/app_theme.dart`. Header `#517DA2`, accent `#3390EC`, grouped background `#F0F0F0`,
+  text `#222222`, secondary `#8A8A8E`, divider `#E7E7E7`, outgoing bubble `#EFFDDE`. Font **Roboto** (`tgStyle()` helper).
+  Telegram avatar gradients via `avatarColors(name)`, and per-exam colours via `examColors(exam)`.
+- **Shared widgets:** `lib/widgets/tg_widgets.dart` (`TgListRow` 72dp chat-list row, `TgAvatar`, `TgBadge`,
+  `TgSection`/`TgSettingsRow`/`TgFootnote`, `TgSearchAppBar`, `TgEmptyState`, `TgSkeletonList`, `showTgPicker`,
+  `showTgActions`, `confirmTg`, `promptTgText`, `showTgSnack`, `TgInlineError`) and `lib/widgets/chat_widgets.dart`
+  (`TgChatBackground`, `TgBubble` with inline time and tick, `TgDatePill`, `TgChatInput`, `TgTypingBubble`, `richMessage`).
+  **Build new screens from these.** Don't hand-roll styles.
+- **Navigation:** 5-tab bottom bar: Decks · Groups · Partners · AI Tutor · Settings. Blue app bars with search,
+  folder-style tabs, round FABs (✎ new group, + new deck, ✓ save), pull-to-refresh, shimmer loading, empty/error states with retry.
+- **Patterns:** forms use underline fields and pickers in bottom sheets. Destructive actions use a ⋮ menu or long-press, then a confirm dialog.
+  AI Tutor "Ask" is a bot chat. API errors are shown using `apiErrorMessage(e)` (server's `error` text).
+- **Visual QA without a phone:** temporarily `flutter create --platforms web .`, add a `tool/ui_preview_main.dart`
+  that sets `ApiService.testMode = true` and runs `HomeScreen` without Firebase, `flutter build web -t tool/ui_preview_main.dart`,
+  serve `build/web`, and view at 375×812. Delete `web/` and `tool/` afterwards. Restore `.metadata` and
+  `analysis_options.yaml`, which `flutter create` modifies. Group chat (Firestore) can't run in this preview.
 
 ---
 
 ## 6. Backlog / known issues (priority order)
+
+### 6.0 P0: Git push rejected (credentials)
+`git push` fails with `403: Permission to arvindverma63/Revision-Deck.git denied to arvindverma-source`. The machine's saved
+GitHub credential is for a different account. Fix it by signing in as `arvindverma63` in Git Credential Manager
+(or remove the stored `git:https://github.com` entry in Windows Credential Manager), or by giving `arvindverma-source` write access.
+Then push `main`. All 2026-12-05 work is in local commits waiting for this.
 
 ### 6.1 P0: Gemini API key invalid
 Generate a key at https://aistudio.google.com/apikey, update the `GEMINI_API_KEY` secret, re-run the deploy and test `/ai/generate-flashcards`.
@@ -187,13 +212,16 @@ Generate a key at https://aistudio.google.com/apikey, update the `GEMINI_API_KEY
   Replace it with `verifyFirebaseToken($idToken)` from `config/firebase.php` and read `sub` / `phone_number` from the returned array.
 - Firebase Phone Auth needs the Blaze (billing) plan, or test phone numbers added in the Firebase console.
 
-### 6.3 P1: Test mode isn't persisted
-`ApiService.testMode` is a static flag. The splash screen checks `FirebaseAuth.currentUser`, so an app restart sends the
-user back to onboarding. Persist the flag in `shared_preferences` and check it on the splash screen.
+### 6.3 ~~P1: Test mode isn't persisted~~ (done 2026-12-05)
+Now stored in `shared_preferences` (`ApiService.setTestMode`). The splash screen checks it.
 
-### 6.4 P1: Group chat in test mode
-`group_chat_screen.dart` and `chat_service.dart` use `FirebaseAuth.currentUser?.uid`, which is null in test mode.
-Firestore rules will likely reject unauthenticated writes. Use the test UID as a fallback and verify the rules.
+### 6.4 P1: Group chat on device / Firestore rules
+Chat now sends with `ApiService.currentUid` (test UID in test mode) and the profile name from `/users/me`.
+It's still untested on a phone, and Firestore security rules may reject writes from a test-mode user (no Firebase auth session).
+Verify on a device. If it's blocked, adjust the rules for dev, or sign test mode in with Firebase anonymous auth.
+
+### 6.4b P2: Groups can only be created, not discovered
+`/groups/join` exists but there's no endpoint or UI for browsing other groups. Add `GET /groups/discover?exam=` and a "Find groups" entry.
 
 ### 6.5 P1: Deploy exposes non-backend files
 The whole repo is extracted into the webroot, so `schema.sql`, `setup.sh`, `flutter_app/` and `.github/` are publicly
@@ -202,11 +230,29 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ### 6.6 P2: Cleanup
 - Remove `backend/seed_test_user.php` and `backend/composer.json` (unused).
 - Remove the test-token bypass before launch (see 4.3).
-- Save AI-generated flashcards into a deck (UI currently only displays them).
 
 ---
 
 ## 7. Changelog
+
+### 2026-12-05
+- **UI redesign v2, compact Telegram style** (see section 5): new palette and Roboto, shared widget library, 5-tab bottom bar,
+  search in every list, pull-to-refresh, shimmer skeletons, empty and error states with retry. Real API error messages are shown everywhere.
+- Groups shown as a Telegram chat list. Group chat has a wallpaper, green and white bubbles with inline time and tick, sender names,
+  avatars, date pills, and a check-in sheet with hours chips.
+- Decks: exam-coloured square avatars, My decks / Community tabs, ⋮ menu → delete with confirm. New-deck form with ✓ FAB.
+- Practice: progress in the app bar, calmer flip card, "Don't know / Know it" buttons, score ring on the result screen.
+  **New:** add cards manually (Add card sheet, "Save & add another").
+- AI Tutor: "Ask" is now a bot chat with suggested questions, a typing indicator, selectable answers and bold rendering.
+  Flashcards tab is a clean form, shows errors inline, and has "Save as deck" with progress.
+- Partners: contact-style rows, match % colour, Connect → "Sent" state, profile bottom sheet.
+- **New Settings tab:** profile header; edit name, city, exam and target year; study preferences; streak; About; Log out.
+- Onboarding: Telegram-style phone and code screens with a round → FAB, "Your info" step, study style as checkmark lists.
+- Test login persists across restarts. Dio timeouts added. Profile cached via `ApiService.me()`.
+- Backend: `GET /api/users/me`. The tutor prompt asks for plain chat-friendly text (no tables or LaTeX).
+- Tests: replaced the broken template test with unit tests for the avatar, date and markdown helpers.
+- Verified: `flutter analyze` clean, `flutter test` passing, `flutter build apk --debug` OK, plus a web-preview walkthrough
+  (decks, add card, practice, groups create, AI ask and flashcard error, onboarding).
 
 ### 2026-12-04
 - Initial scaffold: PHP API, Flutter screens, schema.
