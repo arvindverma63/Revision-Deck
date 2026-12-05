@@ -28,7 +28,7 @@ scheduled decks with phone reminders, and a Notifications page with a bell badge
 | AI Tutor chat (Groq `openai/gpt-oss-20b`) | ✅ Live; new UI verified in web preview |
 | AI Flashcard Generator | ⚠️ Live server still Gemini-only (invalid key); Groq fallback awaits deploy |
 | Test login (no Firebase OTP) | ✅ Working, persists across restarts |
-| Google sign-in | ⏳ Code done (app + `verify.php` + migration 006); needs Firebase console setup, see 6.2 |
+| Google sign-in | ⏳ Code done; debug SHA-1 registered and new `google-services.json` installed (gitignored, keep a copy). Needs a test on a phone |
 | Real Phone OTP login | 🙈 Hidden (`kPhoneLoginEnabled = false` in onboarding_screen.dart); needs Firebase billing |
 | Group chat (Firestore) | 🔧 Hero-tag and empty-document-path crashes fixed; needs device re-test (rules unknown) |
 | UI (compact Telegram style + animations) | ✅ analyze clean, 8 tests pass, APK builds |
@@ -289,6 +289,7 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 - Backend: `verify.php` fixed and now stores email/name; migration 006 adds `users.email` and makes `phone` nullable; `/users/me` returns email.
 - Settings shows the Google email and signs out of Google on log out.
 - Pending: Firebase console steps in 6.2. analyze clean, 16 tests pass, APK builds.
+- Removed the "Use test account (dev)" button from sign-in. The backend `RD_TEST_BYPASS_2026` token still exists (remove before launch).
 
 ### 2026-12-05 (night, 4)
 - **Practice history:** every finished round (including "review missed" rounds, tagged) is saved via `POST /practice/log`.

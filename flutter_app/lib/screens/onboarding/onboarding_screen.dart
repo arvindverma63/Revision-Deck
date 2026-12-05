@@ -50,11 +50,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  Future<void> _testLogin() async {
-    await ApiService.setTestMode(true);
-    if (mounted) _goHome();
-  }
-
   Future<void> _googleLogin() async {
     setState(() => _loading = true);
     try {
@@ -189,13 +184,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   _otpSent = false;
                   _otp.clear();
                 }),
-                onTestLogin: _testLogin,
               )
             else
               _SignInPage(
                 loading: _loading,
                 onGoogle: _googleLogin,
-                onTestLogin: _testLogin,
                 onPhone: kPhoneLoginEnabled ? () => setState(() => _usePhone = true) : null,
               ),
             _ProfilePage(
@@ -258,10 +251,9 @@ class _Header extends StatelessWidget {
 class _SignInPage extends StatelessWidget {
   final bool loading;
   final VoidCallback onGoogle;
-  final VoidCallback onTestLogin;
   final VoidCallback? onPhone;
 
-  const _SignInPage({required this.loading, required this.onGoogle, required this.onTestLogin, this.onPhone});
+  const _SignInPage({required this.loading, required this.onGoogle, this.onPhone});
 
   @override
   Widget build(BuildContext context) {
@@ -312,15 +304,6 @@ class _SignInPage extends StatelessWidget {
             textAlign: TextAlign.center,
             style: tgStyle(13, color: kSub),
           ),
-          const SizedBox(height: 40),
-          Center(
-            child: TextButton.icon(
-              onPressed: loading ? null : onTestLogin,
-              icon: const Icon(Icons.science_outlined, size: 18),
-              label: const Text('Use test account (dev)'),
-              style: TextButton.styleFrom(foregroundColor: kSub, textStyle: tgStyle(14, w: FontWeight.w500)),
-            ),
-          ),
         ],
       ),
     );
@@ -350,8 +333,6 @@ class _PhonePage extends StatelessWidget {
   final bool loading;
   final VoidCallback onResend;
   final VoidCallback onEditNumber;
-  final VoidCallback onTestLogin;
-
   const _PhonePage({
     required this.phone,
     required this.otp,
@@ -359,7 +340,6 @@ class _PhonePage extends StatelessWidget {
     required this.loading,
     required this.onResend,
     required this.onEditNumber,
-    required this.onTestLogin,
   });
 
   @override
@@ -425,15 +405,6 @@ class _PhonePage extends StatelessWidget {
               ],
             ),
           ],
-          const SizedBox(height: 40),
-          Center(
-            child: TextButton.icon(
-              onPressed: loading ? null : onTestLogin,
-              icon: const Icon(Icons.science_outlined, size: 18),
-              label: const Text('Use test account (dev)'),
-              style: TextButton.styleFrom(foregroundColor: kSub, textStyle: tgStyle(14, w: FontWeight.w500)),
-            ),
-          ),
         ],
       ),
     );
