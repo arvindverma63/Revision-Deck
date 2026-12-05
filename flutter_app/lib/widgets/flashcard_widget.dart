@@ -1,12 +1,15 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/deck_model.dart';
 import '../app_theme.dart';
 
+/// A flip card. Give it a new `key` per card so each one starts on the question side.
 class FlashcardWidget extends StatefulWidget {
   final CardModel card;
+  final String? label;
 
-  const FlashcardWidget({super.key, required this.card});
+  const FlashcardWidget({super.key, required this.card, this.label});
 
   @override
   State<FlashcardWidget> createState() => _FlashcardWidgetState();
@@ -14,19 +17,13 @@ class FlashcardWidget extends StatefulWidget {
 
 class _FlashcardWidgetState extends State<FlashcardWidget> with SingleTickerProviderStateMixin {
   late final AnimationController _controller =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 380));
-  late final Animation<double> _animation =
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut);
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+  late final Animation<double> _animation = CurvedAnimation(parent: _controller, curve: Curves.easeInOutCubic);
 
-  @override
-  void didUpdateWidget(FlashcardWidget old) {
-    super.didUpdateWidget(old);
-    if (old.card.id != widget.card.id) _controller.value = 0;
+  void _flip() {
+    HapticFeedback.selectionClick();
+    _controller.value < 0.5 ? _controller.forward() : _controller.reverse();
   }
-
-  void _flip() => _controller.isDismissed || _controller.status == AnimationStatus.reverse
-      ? _controller.forward()
-      : _controller.reverse();
 
   @override
   Widget build(BuildContext context) {
@@ -40,14 +37,14 @@ class _FlashcardWidgetState extends State<FlashcardWidget> with SingleTickerProv
           return Transform(
             alignment: Alignment.center,
             transform: Matrix4.identity()
-              ..setEntry(3, 2, 0.001)
+              ..setEntry(3, 2, 0.0012)
               ..rotateY(angle),
             child: front
-                ? _Face(text: widget.card.question, label: 'Question', accent: kPrimary, front: true)
+                ? _Face(card: widget.card, label: widget.label, front: true)
                 : Transform(
                     alignment: Alignment.center,
                     transform: Matrix4.identity()..rotateY(math.pi),
-                    child: _Face(text: widget.card.answer, label: 'Answer', accent: kSuccess, front: false),
+                    child: _Face(card: widget.card, label: widget.label, front: false),
                   ),
           );
         },
@@ -63,50 +60,103 @@ class _FlashcardWidgetState extends State<FlashcardWidget> with SingleTickerProv
 }
 
 class _Face extends StatelessWidget {
-  final String text;
-  final String label;
-  final Color accent;
+  final CardModel card;
+  final String? label;
   final bool front;
 
-  const _Face({required this.text, required this.label, required this.accent, required this.front});
+  const _Face({required this.card, required this.label, required this.front});
+
+  double _size(String t) => t.length < 70 ? 23 : (t.length < 160 ? 20 : 17);
 
   @override
   Widget build(BuildContext context) {
+    final accent = front ? kPrimary : kSuccess;
+    final text = front ? card.question : card.answer;
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: front ? kSurface : const Color(0xFFF4FBF2),
-        borderRadius: BorderRadius.circular(16),
-        border: Border(top: BorderSide(color: accent, width: 4)),
+        color: kSurface,
+        borderRadius: BorderRadius.circular(22),
         boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.07), blurRadius: 12, offset: const Offset(0, 4)),
+          BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 24, offset: const Offset(0, 10)),
+          BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 2, offset: const Offset(0, 1)),
         ],
       ),
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
-      child: Column(
-        children: [
-          Text(label.toUpperCase(),
-              style: tgStyle(12, w: FontWeight.w500, color: accent, letterSpacing: 1.2)),
-          Expanded(
-            child: Center(
-              child: SingleChildScrollView(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: Column(
+          children: [
+            Container(height: 5, color: accent),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(front ? Icons.help_outline : Icons.lightbulb_outline, size: 14, color: accent),
+                        const SizedBox(width: 4),
+                        Text(front ? 'Question' : 'Answer',
+                            style: tgStyle(12.5, w: FontWeight.w500, color: accent)),
+                      ],
+                    ),
+                  ),
+                  const Spacer(),
+                  if (label != null) Text(label!, style: tgStyle(13, w: FontWeight.w500, color: kHint)),
+                ],
+              ),
+            ),
+            if (!front)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
                 child: Text(
-                  text,
+                  card.question,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
-                  style: tgStyle(front ? 20 : 18, w: front ? FontWeight.w500 : FontWeight.w400, height: 1.45),
+                  style: tgStyle(14, color: kSub, height: 1.35),
+                ),
+              ),
+            if (!front) const Padding(padding: EdgeInsets.fromLTRB(60, 12, 60, 0), child: Divider()),
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                  child: Text(
+                    text,
+                    textAlign: TextAlign.center,
+                    style: tgStyle(
+                      _size(text),
+                      w: front ? FontWeight.w500 : FontWeight.w400,
+                      height: 1.45,
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.touch_app_outlined, size: 15, color: kHint),
-              const SizedBox(width: 4),
-              Text(front ? 'Tap to show answer' : 'Tap to see question', style: tgStyle(13, color: kHint)),
-            ],
-          ),
-        ],
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(color: kBg, borderRadius: BorderRadius.circular(20)),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(front ? Icons.touch_app_outlined : Icons.flip, size: 15, color: kSub),
+                    const SizedBox(width: 6),
+                    Text(front ? 'Tap to reveal answer' : 'Tap to flip back', style: tgStyle(13, color: kSub)),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

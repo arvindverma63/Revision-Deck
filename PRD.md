@@ -10,16 +10,14 @@ _Last updated: 2026-12-05_
 
 ## 1. Current status (start here)
 
-**Last completed step (2026-12-05, evening):** Aspirant profile + personalised AI Tutor (quick actions, follow-ups,
-chat memory, Groq flashcard fallback), animations, and fixes for the two group-chat crashes. All committed **locally only**.
+**Last completed step (2026-12-05, late):** Professional practice mode (swipe cards, counters, undo, review-missed
+results). Earlier the same day: aspirant profile, personalised AI Tutor and animations, now deployed.
 
 **Next step:**
-1. **Fix git push credentials (6.0).** 4+ commits are local; push is rejected (403). Nothing below is live until pushed.
-2. Push → CI deploys: runs `backend/migrations/002_aspirant_profiles.sql`, adds `/users/me` and `/profile/aspirant`,
-   personalised tutor and Groq flashcard fallback.
-3. On a phone: hot-restart, open **Settings → Aspirant profile**, fill it in, then test AI Tutor quick actions,
-   "Make flashcards", and a group chat (send a message).
-4. Optional: replace the invalid Gemini key (6.1). Flashcards work without it once deployed (Groq fallback).
+1. On a phone: practise a deck (swipe and buttons), fill in **Settings → Aspirant profile**, try the AI Tutor quick actions,
+   and send a message in a group chat (Firestore rules still unverified, 6.4).
+2. Fix real OTP login (6.2) and restrict what the deploy exposes publicly (6.5).
+3. Optional: replace the invalid Gemini key (6.1). Flashcards already work via the Groq fallback.
 
 | Area | State |
 |---|---|
@@ -248,6 +246,15 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ---
 
 ## 7. Changelog
+
+### 2026-12-05 (late)
+- Push credentials fixed by user. Aspirant profile, personalised AI and Groq flashcards are **live**
+  (`/profile/aspirant` returns 200).
+- **Practice mode redesign:** stacked-card look. Swipe right = know, left = still learning, with a colour tint and stamp
+  while dragging. Round ✗ / undo / ✓ buttons, animated Learning and Known counters, "N left", shuffle, haptics.
+  The answer side shows the question for context, and text size adapts to length.
+- **Results screen:** animated score ring, Known / Learning / Time tiles, "Review N missed cards" (re-runs only the misses),
+  "Practise all again".
 
 ### 2026-12-05 (evening)
 - **Fixed group chat crashes:** "multiple heroes share the same tag" (each FAB now has a unique `heroTag`, needed because
