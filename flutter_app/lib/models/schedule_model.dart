@@ -16,6 +16,7 @@ class DeckSchedule {
   final String notes;
   final int quantity;
   final String level;
+  final String language; // english | hinglish | hindi
   final String frequency; // daily | weekly
   final String localTime; // HH:mm on the device that created it
   final int? weekday; // 1 = Monday … 7 = Sunday
@@ -30,6 +31,7 @@ class DeckSchedule {
     this.notes = '',
     required this.quantity,
     required this.level,
+    this.language = 'english',
     required this.frequency,
     required this.localTime,
     this.weekday,
@@ -45,6 +47,7 @@ class DeckSchedule {
         notes: (j['notes'] ?? '') as String,
         quantity: (j['quantity'] as num?)?.toInt() ?? 10,
         level: (j['level'] ?? 'medium') as String,
+        language: (j['language'] ?? 'english') as String,
         frequency: (j['frequency'] ?? 'daily') as String,
         localTime: (j['local_time'] ?? '19:00') as String,
         weekday: (j['weekday'] as num?)?.toInt(),
@@ -62,7 +65,8 @@ class DeckSchedule {
     final when = frequency == 'weekly' && weekday != null
         ? 'Every ${kWeekdays[(weekday! - 1).clamp(0, 6)]} · $timeLabel'
         : 'Daily · $timeLabel';
-    return '$when · $quantity ${kDeckLevels[level]?.toLowerCase() ?? level} cards';
+    final lang = language == 'english' ? '' : ' · ${language == 'hindi' ? 'Hindi' : 'Hinglish'}';
+    return '$when · $quantity ${kDeckLevels[level]?.toLowerCase() ?? level} cards$lang';
   }
 
   DeckSchedule copyWith({bool? active}) => DeckSchedule(
@@ -72,6 +76,7 @@ class DeckSchedule {
         notes: notes,
         quantity: quantity,
         level: level,
+        language: language,
         frequency: frequency,
         localTime: localTime,
         weekday: weekday,

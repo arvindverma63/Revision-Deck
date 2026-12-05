@@ -13,7 +13,11 @@ import '../decks/practice_screen.dart';
 
 class DeckBuilderScreen extends StatefulWidget {
   final String? initialTopic;
-  const DeckBuilderScreen({super.key, this.initialTopic});
+
+  /// When set, the screen edits this schedule instead of creating a new deck.
+  final DeckSchedule? editSchedule;
+
+  const DeckBuilderScreen({super.key, this.initialTopic, this.editSchedule});
 
   @override
   State<DeckBuilderScreen> createState() => _DeckBuilderScreenState();
@@ -25,6 +29,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
   String _exam = 'GATE';
   int _quantity = 15;
   String _level = 'medium';
+  String _language = 'english';
   String _repeat = 'once'; // once | daily | weekly
   TimeOfDay _time = const TimeOfDay(hour: 19, minute: 0);
   int _weekday = DateTime.now().weekday;
@@ -35,24 +40,105 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
   List<DeckSchedule> _schedules = [];
   bool _schedulesLoading = true;
 
+  bool get _editing => widget.editSchedule != null;
+
   @override
   void initState() {
     super.initState();
+    final s = widget.editSchedule;
+    if (s != null) {
+      _topic.text = s.topic;
+      _notes.text = s.notes;
+      if (kExams.contains(s.exam)) _exam = s.exam;
+      _quantity = s.quantity.clamp(5, 30);
+      _level = s.level;
+      _language = s.language;
+      _repeat = s.frequency;
+      _time = TimeOfDay(hour: s.hour, minute: s.minute);
+      _weekday = s.weekday ?? _weekday;
+      _firstNow = false;
+    }
     _loadContext();
-    _loadSchedules();
+    if (!_editing) _loadSchedules();
   }
 
   Future<void> _loadContext() async {
     final api = context.read<ApiService>();
-    try {
-      final me = await api.me();
-      final exam = (me['exam'] as String?) ?? '';
-      if (kExams.contains(exam) && mounted) setState(() => _exam = exam);
-    } catch (_) {}
+    if (!_editing) {
+      try {
+        final me = await api.me();
+        final exam = (me['exam'] as String?) ?? '';
+        if (kExams.contains(exam) && mounted) setState(() => _exam = exam);
+      } catch (_) {}
+    }
     try {
       final p = await api.aspirant();
-      if (mounted) setState(() => _profile = p);
+      if (!mounted) return;
+      setState(() {
+        _profile = p;
+        if (!_editing && p != null && kAiLanguages.containsKey(p.language)) _language = p.language;
+      });
     } catch (_) {}
+  }
+
+  String get _localTime => '${_time.hour.toString().padLeft(2, '0')}:${_time.minute.toString().padLeft(2, '0')}';
+
+  DeckSchedule _scheduleFromForm(int id, DateTime next) => DeckSchedule(
+        id: id,
+        topic: _topic.text.trim(),
+        exam: _exam,
+        notes: _notes.text.trim(),
+        quantity: _quantity,
+        level: _level,
+        language: _language,
+        frequency: _repeat,
+        localTime: _localTime,
+        weekday: _repeat == 'weekly' ? _weekday : null,
+        active: true,
+        nextRunAt: next,
+        lastDeckId: widget.editSchedule?.lastDeckId,
+      );
+
+  Map<String, dynamic> _schedulePayload(DateTime first) => {
+        'topic': _topic.text.trim(),
+        'exam': _exam,
+        'notes': _notes.text.trim(),
+        'quantity': _quantity,
+        'level': _level,
+        'language': _language,
+        'frequency': _repeat,
+        'local_time': _localTime,
+        'weekday': _repeat == 'weekly' ? _weekday : null,
+        'first_run_at': first.toUtc().toIso8601String(),
+      };
+
+  Future<void> _saveEdit() async {
+    FocusScope.of(context).unfocus();
+    if (_topic.text.trim().isEmpty) {
+      setState(() => _error = 'Enter a topic for your scheduled deck.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final s = widget.editSchedule!;
+      final first = nextOccurrence(hour: _time.hour, minute: _time.minute, weekday: _repeat == 'weekly' ? _weekday : null);
+      await context.read<ApiService>().post('/schedules/update', {'id': s.id, ..._schedulePayload(first)});
+      final updated = _scheduleFromForm(s.id, first);
+      await NotificationService.instance.scheduleReminder(updated);
+      if (!mounted) return;
+      showTgSnack(context, 'Schedule updated');
+      Navigator.pop(context, updated);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = apiErrorMessage(e);
+        });
+      }
+    }
   }
 
   Future<void> _loadSchedules() async {
@@ -83,6 +169,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
     required String notes,
     required int quantity,
     required String level,
+    required String language,
   }) async {
     final api = context.read<ApiService>();
     showDialog<void>(
@@ -97,6 +184,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
         'notes': notes,
         'quantity': quantity,
         'level': level,
+        'language': language,
       });
       ApiService.decksChanged.value++;
       return Map<String, dynamic>.from(res.data['data'] as Map);
@@ -127,31 +215,9 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
           minute: _time.minute,
           weekday: _repeat == 'weekly' ? _weekday : null,
         );
-        final res = await api.post('/schedules/create', {
-          'topic': topic,
-          'exam': _exam,
-          'notes': notes,
-          'quantity': _quantity,
-          'level': _level,
-          'frequency': _repeat,
-          'local_time': '${_time.hour.toString().padLeft(2, '0')}:${_time.minute.toString().padLeft(2, '0')}',
-          'weekday': _repeat == 'weekly' ? _weekday : null,
-          'first_run_at': first.toUtc().toIso8601String(),
-        });
+        final res = await api.post('/schedules/create', _schedulePayload(first));
         final id = (res.data['data']['id'] as num).toInt();
-        final schedule = DeckSchedule(
-          id: id,
-          topic: topic,
-          exam: _exam,
-          notes: notes,
-          quantity: _quantity,
-          level: _level,
-          frequency: _repeat,
-          localTime: '${_time.hour.toString().padLeft(2, '0')}:${_time.minute.toString().padLeft(2, '0')}',
-          weekday: _repeat == 'weekly' ? _weekday : null,
-          active: true,
-          nextRunAt: first,
-        );
+        final schedule = _scheduleFromForm(id, first);
         final allowed = await NotificationService.instance.requestPermission();
         await NotificationService.instance.scheduleReminder(schedule);
         if (!mounted) return;
@@ -162,7 +228,8 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
       }
 
       if (_repeat == 'once' || _firstNow) {
-        final deck = await _generateDeck(topic: topic, exam: _exam, notes: notes, quantity: _quantity, level: _level);
+        final deck = await _generateDeck(
+            topic: topic, exam: _exam, notes: notes, quantity: _quantity, level: _level, language: _language);
         if (deck != null && mounted) await _showReady(deck);
       } else if (mounted) {
         showTgSnack(context, 'Scheduled. Your first deck arrives ${_repeatLabel()}.');
@@ -242,6 +309,16 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
     }
   }
 
+  Future<void> _editSchedule(DeckSchedule s) async {
+    final updated = await Navigator.push<DeckSchedule>(
+      context,
+      MaterialPageRoute(builder: (_) => DeckBuilderScreen(editSchedule: s)),
+    );
+    if (updated != null && mounted) {
+      setState(() => _schedules = [for (final x in _schedules) x.id == updated.id ? updated : x]);
+    }
+  }
+
   Future<void> _deleteSchedule(DeckSchedule s) async {
     final ok = await confirmTg(context,
         title: 'Delete schedule',
@@ -261,7 +338,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
   Future<void> _generateNow(DeckSchedule s) async {
     try {
       final deck = await _generateDeck(
-          topic: s.topic, exam: s.exam, notes: s.notes, quantity: s.quantity, level: s.level);
+          topic: s.topic, exam: s.exam, notes: s.notes, quantity: s.quantity, level: s.level, language: s.language);
       if (deck != null && mounted) await _showReady(deck);
     } catch (e) {
       if (mounted) showTgSnack(context, apiErrorMessage(e));
@@ -273,7 +350,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: kBg,
-      appBar: AppBar(title: const Text('AI deck builder')),
+      appBar: AppBar(title: Text(_editing ? 'Edit schedule' : 'AI deck builder')),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
@@ -292,9 +369,13 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Build a deck with AI', style: tgStyle(17, w: FontWeight.w500)),
+                        Text(_editing ? 'Edit scheduled deck' : 'Build a deck with AI',
+                            style: tgStyle(17, w: FontWeight.w500)),
                         const SizedBox(height: 2),
-                        Text('Pick a topic and level, then get it once or on a daily/weekly schedule.',
+                        Text(
+                            _editing
+                                ? 'Changes apply to future decks. Decks already created stay as they are.'
+                                : 'Pick a topic, level and language, then get it once or on a daily/weekly schedule.',
                             style: tgStyle(14, color: kSub)),
                       ],
                     ),
@@ -409,6 +490,34 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                         onSelectionChanged: (s) => setState(() => _level = s.first),
                       ),
                     ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Text('Card language', style: tgStyle(14, w: FontWeight.w500, color: kSub)),
+                        const Spacer(),
+                        if (_profile != null && _language == _profile!.language)
+                          Text('from your profile', style: tgStyle(12.5, color: kHint)),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<String>(
+                        segments: const [
+                          ButtonSegment(value: 'english', label: Text('English')),
+                          ButtonSegment(value: 'hinglish', label: Text('Hinglish')),
+                          ButtonSegment(value: 'hindi', label: Text('हिंदी')),
+                        ],
+                        selected: {_language},
+                        showSelectedIcon: false,
+                        style: SegmentedButton.styleFrom(
+                          selectedBackgroundColor: kPrimary.withValues(alpha: 0.12),
+                          selectedForegroundColor: kPrimary,
+                          textStyle: tgStyle(14, w: FontWeight.w500),
+                        ),
+                        onSelectionChanged: (s) => setState(() => _language = s.first),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -423,10 +532,11 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                 child: SizedBox(
                   width: double.infinity,
                   child: SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'once', icon: Icon(Icons.bolt, size: 18), label: Text('Once')),
-                      ButtonSegment(value: 'daily', icon: Icon(Icons.today, size: 18), label: Text('Daily')),
-                      ButtonSegment(value: 'weekly', icon: Icon(Icons.date_range, size: 18), label: Text('Weekly')),
+                    segments: [
+                      if (!_editing)
+                        const ButtonSegment(value: 'once', icon: Icon(Icons.bolt, size: 18), label: Text('Once')),
+                      const ButtonSegment(value: 'daily', icon: Icon(Icons.today, size: 18), label: Text('Daily')),
+                      const ButtonSegment(value: 'weekly', icon: Icon(Icons.date_range, size: 18), label: Text('Weekly')),
                     ],
                     selected: {_repeat},
                     showSelectedIcon: false,
@@ -460,16 +570,17 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: FilledButton.icon(
-              onPressed: _busy ? null : _submit,
+              onPressed: _busy ? null : (_editing ? _saveEdit : _submit),
               icon: _busy
                   ? const SizedBox(width: 18, height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : Icon(_repeat == 'once' ? Icons.auto_awesome : Icons.event_repeat, size: 20),
-              label: Text(_repeat == 'once' ? 'Generate deck' : 'Save schedule'),
+                  : Icon(_editing ? Icons.check : (_repeat == 'once' ? Icons.auto_awesome : Icons.event_repeat),
+                      size: 20),
+              label: Text(_editing ? 'Save changes' : (_repeat == 'once' ? 'Generate deck' : 'Save schedule')),
             ),
           ),
           const SizedBox(height: 20),
-          _schedulesSection(),
+          if (!_editing) _schedulesSection(),
         ],
       ),
     );
@@ -512,13 +623,14 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
             if (t != null) setState(() => _time = t);
           },
         ),
-        TgSettingsRow(
-          icon: Icons.flash_on_outlined,
-          title: 'Create the first deck now',
-          showDivider: false,
-          onTap: () => setState(() => _firstNow = !_firstNow),
-          trailing: Switch(value: _firstNow, onChanged: (v) => setState(() => _firstNow = v)),
-        ),
+        if (!_editing)
+          TgSettingsRow(
+            icon: Icons.flash_on_outlined,
+            title: 'Create the first deck now',
+            showDivider: false,
+            onTap: () => setState(() => _firstNow = !_firstNow),
+            trailing: Switch(value: _firstNow, onChanged: (v) => setState(() => _firstNow = v)),
+          ),
       ],
     );
   }
@@ -542,6 +654,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
               onMore: () {
                 final s = _schedules[i];
                 showTgActions(context, title: s.topic, actions: [
+                  TgAction(Icons.edit_outlined, 'Edit schedule', () => _editSchedule(s)),
                   TgAction(Icons.auto_awesome, 'Generate a deck now', () => _generateNow(s)),
                   TgAction(Icons.delete_outline, 'Delete schedule', () => _deleteSchedule(s), danger: true),
                 ]);

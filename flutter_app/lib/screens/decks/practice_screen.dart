@@ -8,6 +8,7 @@ import '../../widgets/flashcard_widget.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/animations.dart';
 import '../../app_theme.dart';
+import 'deck_edit_screen.dart';
 
 class PracticeScreen extends StatefulWidget {
   final DeckModel deck;
@@ -102,7 +103,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
     final added = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _AddCardSheet(deckId: widget.deck.id),
+      builder: (_) => AddCardSheet(deckId: widget.deck.id),
     );
     if (added == true) _loadCards();
   }
@@ -139,7 +140,17 @@ class _PracticeScreenState extends State<PracticeScreen> {
               },
             ),
           if (widget.canEdit)
-            IconButton(icon: const Icon(Icons.add_card_outlined), tooltip: 'Add card', onPressed: _addCard),
+            IconButton(
+              icon: const Icon(Icons.edit_outlined),
+              tooltip: 'Edit deck and cards',
+              onPressed: () async {
+                final changed = await Navigator.push<bool>(
+                  context,
+                  MaterialPageRoute(builder: (_) => DeckEditScreen(deck: widget.deck)),
+                );
+                if (changed == true) _loadCards();
+              },
+            ),
         ],
         bottom: inSession
             ? PreferredSize(
@@ -666,15 +677,15 @@ class _StatTile extends StatelessWidget {
 }
 
 // ─── Add card ────────────────────────────────────────────────────────────────
-class _AddCardSheet extends StatefulWidget {
+class AddCardSheet extends StatefulWidget {
   final int deckId;
-  const _AddCardSheet({required this.deckId});
+  const AddCardSheet({super.key, required this.deckId});
 
   @override
-  State<_AddCardSheet> createState() => _AddCardSheetState();
+  State<AddCardSheet> createState() => AddCardSheetState();
 }
 
-class _AddCardSheetState extends State<_AddCardSheet> {
+class AddCardSheetState extends State<AddCardSheet> {
   final _question = TextEditingController();
   final _answer = TextEditingController();
   bool _saving = false;

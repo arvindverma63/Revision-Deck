@@ -270,6 +270,16 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 
 ## 7. Changelog
 
+### 2026-12-05 (night, 2)
+- **Card language** (English / Hinglish / हिंदी) in the deck builder. It defaults to the aspirant profile language and is stored per schedule
+  (migration 004 adds `deck_schedules.language` idempotently via information_schema + PREPARE). Applied through
+  `cardLanguageInstruction()` in generation. Verified: a Hinglish deck reads naturally.
+- **Edit after creating:** schedules (⋮ → Edit schedule) reuse the builder in edit mode with all fields, and the reminder is re-scheduled
+  (`POST /schedules/update` does a full edit when `topic` is sent, pause/resume otherwise). Decks: new **Edit deck** screen (⋮ menu, or the pencil in
+  the practice header) for title, subject, exam, public, plus tap-to-edit and delete of cards and adding cards.
+  New endpoints `POST /decks/update`, `/cards/update`, `/cards/delete` (owner-checked; card_count kept in sync).
+- Verified live (API and web preview): schedule edit daily → weekly Sat, hard, English; deck rename; card answer edit.
+
 ### 2026-12-05 (night)
 - **AI deck builder** (`screens/ai/deck_builder_screen.dart`): topic with profile-based chips, exam, optional pasted material,
   5–30 cards, Easy/Medium/Hard/Mixed, and Once/Daily/Weekly with time, weekday and a "create first deck now" switch. It shows a

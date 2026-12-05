@@ -29,6 +29,13 @@ void main() {
       'next_run_at': '2026-12-07T01:35:00Z',
     });
     expect(s.summary, 'Every Mon · 7:05 AM · 15 hard cards');
+    final hindi = DeckSchedule.fromJson({
+      'id': 2, 'topic': 'Polity', 'exam': 'UPSC', 'quantity': 10, 'level': 'easy', 'language': 'hindi',
+      'frequency': 'daily', 'local_time': '19:00', 'active': true,
+    });
+    expect(hindi.language, 'hindi');
+    expect(hindi.summary, 'Daily · 7:00 PM · 10 easy cards · Hindi');
+    expect(hindi.copyWith(active: false).language, 'hindi');
     expect(formatClock(0, 0), '12:00 AM');
     expect(formatClock(13, 30), '1:30 PM');
   });

@@ -6,6 +6,7 @@ import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/animations.dart';
 import 'create_deck_screen.dart';
+import 'deck_edit_screen.dart';
 import '../ai/deck_builder_screen.dart';
 import '../notifications/notifications_screen.dart';
 import 'practice_screen.dart';
@@ -89,6 +90,10 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
   void _showDeckActions(DeckModel deck) {
     showTgActions(context, title: deck.title, actions: [
       TgAction(Icons.play_circle_outline, 'Practise', () => _openDeck(deck, mine: true)),
+      TgAction(Icons.edit_outlined, 'Edit deck and cards', () async {
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => DeckEditScreen(deck: deck)));
+        _load();
+      }),
       TgAction(Icons.delete_outline, 'Delete deck', () => _deleteDeck(deck), danger: true),
     ]);
   }
