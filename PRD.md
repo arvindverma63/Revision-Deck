@@ -210,7 +210,8 @@ Tip: on Windows PowerShell 5.1 use `curl.exe`. `Invoke-WebRequest` hides error-r
 
 ## 6. Backlog / known issues (priority order)
 
-### 6.0 P0: Git push rejected (credentials)
+### 6.0 ~~P0: Git push rejected (credentials)~~ (resolved 2026-12-05)
+If it happens again:
 `git push` fails with `403: Permission to arvindverma63/Revision-Deck.git denied to arvindverma-source`. The machine's saved
 GitHub credential is for a different account. Fix it by signing in as `arvindverma63` in Git Credential Manager
 (or remove the stored `git:https://github.com` entry in Windows Credential Manager), or by giving `arvindverma-source` write access.
