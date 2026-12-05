@@ -1,0 +1,134 @@
+<?php
+require_once __DIR__ . '/ai.php';
+
+const DECK_LEVELS = ['easy', 'medium', 'hard', 'mixed'];
+
+function levelInstruction(string $level): string {
+    return match ($level) {
+        'easy'  => 'Difficulty: EASY — definitions, core facts and direct recall for building basics.',
+        'hard'  => 'Difficulty: HARD — exam-level application, tricky edge cases, multi-step reasoning and common traps.',
+        'mixed' => 'Difficulty: MIXED — roughly one third easy recall, one third medium understanding, one third hard exam-level.',
+        default => 'Difficulty: MEDIUM — conceptual understanding and standard exam-style questions.',
+    };
+}
+
+/**
+ * Generates flashcards with Groq (falls back to Gemini).
+ * @return array<int, array{question: string, answer: string}>
+ * @throws RuntimeException with a user-presentable message
+ */
+function generateCards(array $profile, string $exam, string $topic, string $notes, int $quantity, string $level): array {
+    $quantity = max(5, min(30, $quantity));
+    $context  = aspirantContext($profile, $exam);
+
+    $source = match (true) {
+        $topic !== '' && $notes !== '' =>
+            "Create $quantity flashcards on the topic \"$topic\", using this study material as the main source:\n"
+            . mb_substr($notes, 0, 12000),
+        $notes !== '' =>
+            "Create $quantity flashcards from the following study material:\n" . mb_substr($notes, 0, 12000),
+        default =>
+            "Create $quantity flashcards covering the most exam-relevant concepts of this topic: $topic",
+    };
+
+    $prompt = "You are an expert exam-prep author for Indian $exam aspirants.\n"
+        . ($context !== '' ? "$context\n" : '')
+        . levelInstruction($level) . "\n"
+        . "$source\n\n"
+        . 'Rules: no duplicate questions; each question tests one idea; answers are accurate and under 60 words; '
+        . 'plain text only (no markdown, HTML or LaTeX). '
+        . 'Return ONLY JSON in this exact shape: {"cards": [{"question": "...", "answer": "..."}]}';
+
+    $error = 'AI did not return valid flashcards. Try a more specific topic.';
+    try {
+        $cards = parseFlashcards(groqChat([
+            ['role' => 'system', 'content' => 'You output only valid JSON.'],
+            ['role' => 'user', 'content' => $prompt],
+        ], 4000, true));
+        if ($cards) return array_slice($cards, 0, $quantity);
+    } catch (RuntimeException $e) {
+        $error = $e->getMessage();
+    }
+    try {
+        $cards = parseFlashcards(geminiText($prompt));
+        if ($cards) return array_slice($cards, 0, $quantity);
+    } catch (RuntimeException $e) {
+        // Keep the Groq error: it is the primary provider.
+    }
+    throw new RuntimeException($error);
+}
+
+function createDeckWithCards(PDO $db, string $uid, string $title, string $exam, string $subject, array $cards, string $level): int {
+    $difficulty = in_array($level, ['easy', 'medium', 'hard'], true) ? $level : 'medium';
+    $db->beginTransaction();
+    try {
+        $db->prepare('INSERT INTO decks (user_id, title, exam, subject, is_public, card_count) VALUES (?, ?, ?, ?, 0, ?)')
+           ->execute([$uid, mb_substr($title, 0, 200), $exam, mb_substr($subject, 0, 100), count($cards)]);
+        $deckId = (int) $db->lastInsertId();
+        $stmt = $db->prepare('INSERT INTO cards (deck_id, question, answer, difficulty) VALUES (?, ?, ?, ?)');
+        foreach ($cards as $c) {
+            $stmt->execute([$deckId, $c['question'], $c['answer'], $difficulty]);
+        }
+        $db->commit();
+        return $deckId;
+    } catch (Throwable $e) {
+        $db->rollBack();
+        throw $e;
+    }
+}
+
+function addNotification(PDO $db, string $uid, string $type, string $title, string $body = '', ?int $deckId = null): void {
+    $db->prepare('INSERT INTO notifications (user_id, type, title, body, deck_id, created_at) VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP())')
+       ->execute([$uid, $type, mb_substr($title, 0, 200), mb_substr($body, 0, 500), $deckId]);
+}
+
+function deckTitle(string $topic, string $level): string {
+    return $topic . ' · ' . ucfirst($level) . ' · ' . gmdate('j M');
+}
+
+/** Advances a UTC run time by whole days/weeks until it is in the future (keeps the time of day). */
+function nextRunAfterNow(string $currentUtc, string $frequency): string {
+    $tz   = new DateTimeZone('UTC');
+    $next = new DateTime($currentUtc, $tz);
+    $now  = new DateTime('now', $tz);
+    $step = $frequency === 'weekly' ? '+7 days' : '+1 day';
+    do {
+        $next->modify($step);
+    } while ($next <= $now);
+    return $next->format('Y-m-d H:i:s');
+}
+
+/** Runs due schedules (optionally for one user). Returns the number of decks generated. */
+function runDueSchedules(PDO $db, ?string $uid, int $limit): int {
+    $sql = 'SELECT * FROM deck_schedules WHERE active = 1 AND next_run_at <= UTC_TIMESTAMP()'
+         . ($uid !== null ? ' AND user_id = ?' : '')
+         . ' ORDER BY next_run_at LIMIT ' . max(1, $limit);
+    $stmt = $db->prepare($sql);
+    $stmt->execute($uid !== null ? [$uid] : []);
+
+    $generated = 0;
+    foreach ($stmt->fetchAll() as $s) {
+        // Claim the run by advancing next_run_at first, so concurrent requests can't double-generate.
+        $claim = $db->prepare('UPDATE deck_schedules SET next_run_at = ? WHERE id = ? AND next_run_at = ?');
+        $claim->execute([nextRunAfterNow($s['next_run_at'], $s['frequency']), $s['id'], $s['next_run_at']]);
+        if ($claim->rowCount() !== 1) continue;
+
+        $label = $s['frequency'] === 'weekly' ? 'weekly' : 'daily';
+        try {
+            $profile = loadAspirant($db, $s['user_id']);
+            $cards   = generateCards($profile, $s['exam'], $s['topic'], (string) ($s['notes'] ?? ''),
+                                     (int) $s['quantity'], $s['level']);
+            $deckId  = createDeckWithCards($db, $s['user_id'], deckTitle($s['topic'], $s['level']),
+                                           $s['exam'], $s['topic'], $cards, $s['level']);
+            $db->prepare('UPDATE deck_schedules SET last_run_at = UTC_TIMESTAMP(), last_deck_id = ? WHERE id = ?')
+               ->execute([$deckId, $s['id']]);
+            addNotification($db, $s['user_id'], 'deck_ready', "Your $label deck is ready",
+                count($cards) . " {$s['level']} cards on {$s['topic']}. Tap to practise now.", $deckId);
+            $generated++;
+        } catch (Throwable $e) {
+            addNotification($db, $s['user_id'], 'error', "Couldn't create your $label deck",
+                "{$s['topic']}: " . $e->getMessage() . ' Use "Generate now" to try again.');
+        }
+    }
+    return $generated;
+}
