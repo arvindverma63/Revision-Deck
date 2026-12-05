@@ -1,10 +1,37 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
+  static bool _googleReady = false;
 
   User? get currentUser => _auth.currentUser;
   Stream<User?> get authStateChanges => _auth.authStateChanges();
+
+  Future<void> _initGoogle() async {
+    if (_googleReady) return;
+    await GoogleSignIn.instance.initialize();
+    _googleReady = true;
+  }
+
+  /// Signs in with a Google account and links it to Firebase.
+  /// Returns null if the user closed the account picker.
+  Future<UserCredential?> signInWithGoogle() async {
+    await _initGoogle();
+    final GoogleSignInAccount account;
+    try {
+      account = await GoogleSignIn.instance.authenticate();
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled ||
+          e.code == GoogleSignInExceptionCode.interrupted) {
+        return null;
+      }
+      rethrow;
+    }
+    final idToken = account.authentication.idToken;
+    if (idToken == null) throw Exception('Google did not return an ID token');
+    return _auth.signInWithCredential(GoogleAuthProvider.credential(idToken: idToken));
+  }
 
   Future<void> sendOTP({
     required String phoneNumber,
@@ -37,5 +64,11 @@ class AuthService {
     return _auth.signInWithCredential(credential);
   }
 
-  Future<void> signOut() => _auth.signOut();
+  Future<void> signOut() async {
+    try {
+      await _initGoogle();
+      await GoogleSignIn.instance.signOut();
+    } catch (_) {}
+    await _auth.signOut();
+  }
 }

@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart' show DioException;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +9,10 @@ import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
 import 'vibe_check_screen.dart';
 import '../home/home_screen.dart';
+
+/// Phone-number OTP login is hidden for now (needs Firebase billing).
+/// Flip to true to show it under the Google button again.
+const bool kPhoneLoginEnabled = false;
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -25,6 +30,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   String? _verificationId;
   bool _otpSent = false;
   bool _loading = false;
+  bool _usePhone = false;
 
   final _name = TextEditingController();
   final _city = TextEditingController();
@@ -47,6 +53,47 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _testLogin() async {
     await ApiService.setTestMode(true);
     if (mounted) _goHome();
+  }
+
+  Future<void> _googleLogin() async {
+    setState(() => _loading = true);
+    try {
+      final auth = context.read<AuthService>();
+      final api = context.read<ApiService>();
+      final cred = await auth.signInWithGoogle();
+      if (cred == null) {
+        if (mounted) setState(() => _loading = false);
+        return;
+      }
+      await ApiService.setTestMode(false);
+      final idToken = await cred.user?.getIdToken();
+      final res = await api.post('/auth/verify', {'id_token': idToken});
+      final body = res.data;
+      final data = (body is Map && body['data'] is Map) ? body['data'] as Map : const {};
+      final savedName = (data['name'] as String?)?.trim() ?? '';
+      if (!mounted) return;
+      setState(() => _loading = false);
+      if (data['is_new'] != true && savedName.isNotEmpty) {
+        _goHome();
+        return;
+      }
+      if (_name.text.isEmpty) _name.text = cred.user?.displayName ?? '';
+      _goTo(1);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      showTgSnack(context, _googleError(e));
+    }
+  }
+
+  String _googleError(Object e) {
+    final s = e.toString();
+    if (s.contains('clientConfigurationError') || s.contains('serverClientId') || s.contains('DEVELOPER_ERROR')) {
+      return 'Google sign-in is not set up for this build yet (Firebase SHA-1 / OAuth client).';
+    }
+    if (s.contains('network')) return 'No internet connection. Try again.';
+    if (e is DioException) return apiErrorMessage(e);
+    return "Couldn't sign in with Google. Try again.";
   }
 
   Future<void> _sendOtp() async {
@@ -131,18 +178,26 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           controller: _pages,
           physics: const NeverScrollableScrollPhysics(),
           children: [
-            _PhonePage(
-              phone: _phone,
-              otp: _otp,
-              otpSent: _otpSent,
-              loading: _loading,
-              onResend: _sendOtp,
-              onEditNumber: () => setState(() {
-                _otpSent = false;
-                _otp.clear();
-              }),
-              onTestLogin: _testLogin,
-            ),
+            if (_usePhone)
+              _PhonePage(
+                phone: _phone,
+                otp: _otp,
+                otpSent: _otpSent,
+                loading: _loading,
+                onResend: _sendOtp,
+                onEditNumber: () => setState(() {
+                  _otpSent = false;
+                  _otp.clear();
+                }),
+                onTestLogin: _testLogin,
+              )
+            else
+              _SignInPage(
+                loading: _loading,
+                onGoogle: _googleLogin,
+                onTestLogin: _testLogin,
+                onPhone: kPhoneLoginEnabled ? () => setState(() => _usePhone = true) : null,
+              ),
             _ProfilePage(
               name: _name,
               city: _city,
@@ -154,7 +209,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             VibeCheckScreen(buttonLabel: 'Start studying', onComplete: _goHome),
           ],
         ),
-        floatingActionButton: _page < 2
+        floatingActionButton: (_page == 1 || (_page == 0 && _usePhone))
             ? FloatingActionButton(
                 heroTag: 'fab-onboarding',
                 onPressed: _fabAction,
@@ -196,6 +251,94 @@ class _Header extends StatelessWidget {
         const SizedBox(height: 8),
         Text(subtitle, textAlign: TextAlign.center, style: tgStyle(15, color: kSub, height: 1.4)),
       ],
+    );
+  }
+}
+
+class _SignInPage extends StatelessWidget {
+  final bool loading;
+  final VoidCallback onGoogle;
+  final VoidCallback onTestLogin;
+  final VoidCallback? onPhone;
+
+  const _SignInPage({required this.loading, required this.onGoogle, required this.onTestLogin, this.onPhone});
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(32, 64, 32, 32),
+        children: [
+          const _Header(
+            icon: Icons.style_rounded,
+            title: 'Welcome to RevisionDeck',
+            subtitle: 'Flashcards, study groups and an AI tutor for your exam.\nSign in to save your progress.',
+          ),
+          const SizedBox(height: 40),
+          SizedBox(
+            height: 50,
+            child: OutlinedButton(
+              onPressed: loading ? null : onGoogle,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: kText,
+                side: const BorderSide(color: kDivider, width: 1.2),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                textStyle: tgStyle(16, w: FontWeight.w500),
+              ),
+              child: loading
+                  ? const SizedBox(width: 22, height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2.5, color: kPrimary))
+                  : const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _GoogleLogo(),
+                        SizedBox(width: 12),
+                        Text('Continue with Google'),
+                      ],
+                    ),
+            ),
+          ),
+          if (onPhone != null) ...[
+            const SizedBox(height: 12),
+            TextButton.icon(
+              onPressed: loading ? null : onPhone,
+              icon: const Icon(Icons.smartphone, size: 18),
+              label: const Text('Use phone number instead'),
+            ),
+          ],
+          const SizedBox(height: 16),
+          Text(
+            'We only use your name and email to set up your account.',
+            textAlign: TextAlign.center,
+            style: tgStyle(13, color: kSub),
+          ),
+          const SizedBox(height: 40),
+          Center(
+            child: TextButton.icon(
+              onPressed: loading ? null : onTestLogin,
+              icon: const Icon(Icons.science_outlined, size: 18),
+              label: const Text('Use test account (dev)'),
+              style: TextButton.styleFrom(foregroundColor: kSub, textStyle: tgStyle(14, w: FontWeight.w500)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Multi-colour "G" mark drawn with text so no image asset is needed.
+class _GoogleLogo extends StatelessWidget {
+  const _GoogleLogo();
+
+  @override
+  Widget build(BuildContext context) {
+    return ShaderMask(
+      shaderCallback: (r) => const SweepGradient(
+        colors: [Color(0xFFEA4335), Color(0xFFFBBC05), Color(0xFF34A853), Color(0xFF4285F4), Color(0xFFEA4335)],
+        stops: [0.0, 0.3, 0.55, 0.8, 1.0],
+      ).createShader(r),
+      child: Text('G', style: tgStyle(22, w: FontWeight.w700, color: Colors.white, height: 1)),
     );
   }
 }

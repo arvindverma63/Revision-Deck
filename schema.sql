@@ -4,7 +4,8 @@
 CREATE TABLE users (
     id          VARCHAR(36)  PRIMARY KEY,          -- Firebase UID
     name        VARCHAR(100),
-    phone       VARCHAR(15)  UNIQUE NOT NULL,
+    phone       VARCHAR(15)  UNIQUE NULL,
+    email       VARCHAR(190) NULL,
     exam        VARCHAR(50)  NOT NULL DEFAULT '',
     target_year INT,
     city        VARCHAR(100),

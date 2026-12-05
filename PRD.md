@@ -28,7 +28,8 @@ scheduled decks with phone reminders, and a Notifications page with a bell badge
 | AI Tutor chat (Groq `openai/gpt-oss-20b`) | ✅ Live; new UI verified in web preview |
 | AI Flashcard Generator | ⚠️ Live server still Gemini-only (invalid key); Groq fallback awaits deploy |
 | Test login (no Firebase OTP) | ✅ Working, persists across restarts |
-| Real Phone OTP login | ❌ Broken (`verify.php` bug + Firebase billing not enabled) |
+| Google sign-in | ⏳ Code done (app + `verify.php` + migration 006); needs Firebase console setup, see 6.2 |
+| Real Phone OTP login | 🙈 Hidden (`kPhoneLoginEnabled = false` in onboarding_screen.dart); needs Firebase billing |
 | Group chat (Firestore) | 🔧 Hero-tag and empty-document-path crashes fixed; needs device re-test (rules unknown) |
 | UI (compact Telegram style + animations) | ✅ analyze clean, 8 tests pass, APK builds |
 | CI/CD deploy | ✅ Works on push, but push currently blocked (6.0) |
@@ -52,7 +53,7 @@ isolation, struggle to find serious study partners, and lack India-focused revis
 
 | # | Feature | Description | Status |
 |---|---|---|---|
-| F1 | Phone OTP onboarding | Firebase Phone Auth → profile → "vibe check" (study style/time/level) | Partial (test login only) |
+| F1 | Onboarding | Google sign-in (Firebase) → profile → "vibe check" (study style/time/level). Phone OTP hidden | Partial (needs Firebase Google setup) |
 | F2 | Decks | Create, list (mine/public), delete deck | ✅ |
 | F3 | Cards | Add/list cards, practice mode with progress and score | ✅ |
 | F4 | AI flashcards | Paste notes → Gemini returns 15 Q/A cards | ❌ key |
@@ -247,10 +248,18 @@ Then push `main`. All 2026-12-05 work is in local commits waiting for this.
 ### 6.1 P0: Gemini API key invalid
 Generate a key at https://aistudio.google.com/apikey, update the `GEMINI_API_KEY` secret, re-run the deploy and test `/ai/generate-flashcards`.
 
-### 6.2 P0: Real OTP login broken
-- `backend/api/auth/verify.php` calls undefined `getFirebaseAuth()` (leftover from the Firebase SDK).
-  Replace it with `verifyFirebaseToken($idToken)` from `config/firebase.php` and read `sub` / `phone_number` from the returned array.
-- Firebase Phone Auth needs the Blaze (billing) plan, or test phone numbers added in the Firebase console.
+### 6.2 P0: Google sign-in needs Firebase console setup
+Code is done: `AuthService.signInWithGoogle()` (google_sign_in 7.x), "Continue with Google" on the sign-in page,
+`verify.php` fixed (uses `verifyFirebaseToken`, stores email/name; returning users with a name skip onboarding),
+migration 006 (`users.email`, `phone` nullable), `/users/me` returns email, Settings shows it and signs out of Google.
+To make it work on a phone:
+1. Firebase console → Authentication → Sign-in method → enable **Google**.
+2. Project settings → Android app `com.revisiondeck.app` → add the debug fingerprints
+   SHA-1 `AD:7E:B9:9E:1C:6E:68:B2:75:58:09:A5:BC:CF:9B:AD:D9:2E:17:53` and
+   SHA-256 `80:86:E7:C5:20:8A:78:A3:C2:FA:E7:0C:E5:39:BA:26:96:68:21:2F:24:9A:2F:C8:CD:6C:F3:2A:CF:AB:B0:1D`
+   (from `gradlew :app:signingReport`; add the release key's too before publishing).
+3. Download the new `google-services.json` (its `oauth_client` must no longer be empty) into `flutter_app/android/app/`, rebuild.
+Phone OTP is hidden; to bring it back set `kPhoneLoginEnabled = true` (needs the Blaze plan or Firebase test numbers).
 
 ### 6.3 ~~P1: Test mode isn't persisted~~ (done 2026-12-05)
 Now stored in `shared_preferences` (`ApiService.setTestMode`). The splash screen checks it.
@@ -274,6 +283,12 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ---
 
 ## 7. Changelog
+
+### 2026-12-05 (night, 5)
+- Google sign-in added (Continue with Google + dev test account); phone-number login hidden behind `kPhoneLoginEnabled`.
+- Backend: `verify.php` fixed and now stores email/name; migration 006 adds `users.email` and makes `phone` nullable; `/users/me` returns email.
+- Settings shows the Google email and signs out of Google on log out.
+- Pending: Firebase console steps in 6.2. analyze clean, 16 tests pass, APK builds.
 
 ### 2026-12-05 (night, 4)
 - **Practice history:** every finished round (including "review missed" rounds, tagged) is saved via `POST /practice/log`.

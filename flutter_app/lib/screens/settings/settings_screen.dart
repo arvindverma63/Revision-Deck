@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 import '../../services/api_service.dart';
+import '../../services/auth_service.dart';
 import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
@@ -99,7 +99,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await ApiService.setTestMode(false);
     ApiService.clearSession();
     try {
-      await FirebaseAuth.instance.signOut();
+      await AuthService().signOut();
     } catch (_) {}
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
@@ -113,6 +113,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final me = _me;
     final name = (me?['name'] as String?)?.trim() ?? '';
     final phone = (me?['phone'] as String?) ?? '';
+    final email = (me?['email'] as String?) ?? '';
     final exam = (me?['exam'] as String?) ?? '';
     final year = me?['target_year'];
     final city = (me?['city'] as String?) ?? '';
@@ -146,7 +147,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          ApiService.testMode ? 'Test account' : (phone.isNotEmpty ? phone : 'Online'),
+                          ApiService.testMode
+                              ? 'Test account'
+                              : (email.isNotEmpty ? email : (phone.isNotEmpty ? phone : 'Online')),
                           style: tgStyle(14, color: Colors.white.withValues(alpha: 0.75)),
                         ),
                       ],
@@ -174,6 +177,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     subtitle: 'Tap to change your name',
                     onTap: () => _editText('name', 'Your name'),
                   ),
+                  if (email.isNotEmpty) TgSettingsRow(title: email, subtitle: 'Google account'),
                   if (phone.isNotEmpty) TgSettingsRow(title: phone, subtitle: 'Phone'),
                   TgSettingsRow(
                     title: city.isEmpty ? 'Not set' : city,
