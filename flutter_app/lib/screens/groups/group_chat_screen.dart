@@ -21,7 +21,9 @@ class GroupChatScreen extends StatefulWidget {
 class _GroupChatScreenState extends State<GroupChatScreen> {
   final _input = TextEditingController();
   final _chat = ChatService();
-  late final String _firestoreId = widget.group.firestoreId ?? widget.group.id.toString();
+  late final String _firestoreId = (widget.group.firestoreId ?? '').trim().isNotEmpty
+      ? widget.group.firestoreId!.trim()
+      : widget.group.id.toString();
   late final Stream<QuerySnapshot> _messages = _chat.getMessages(_firestoreId);
   String _myName = 'Student';
 

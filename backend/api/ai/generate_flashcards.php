@@ -2,60 +2,55 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
+require_once __DIR__ . '/../../utils/ai.php';
 
-authenticate();
+$uid = authenticate();
 
-$input = json_decode(file_get_contents('php://input'), true);
+$input = json_decode(file_get_contents('php://input'), true) ?? [];
 $text  = trim($input['text'] ?? '');
-$exam  = $input['exam'] ?? 'General';
+$topic = trim($input['topic'] ?? '');
+$count = max(5, min(20, (int) ($input['count'] ?? 15)));
 
-if (empty($text)) {
-    sendError('text content is required');
+if ($text === '' && $topic === '') {
+    sendError('Provide study notes or a topic');
 }
 
-$apiKey = $_ENV['GEMINI_API_KEY'];
-$model  = $_ENV['GEMINI_MODEL'] ?? 'gemini-2.5-flash';
-$url    = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey";
+$profile = loadAspirant(getDB(), $uid);
+$exam    = trim($input['exam'] ?? '') ?: ($profile['exam'] ?? 'General');
+$context = aspirantContext($profile, $exam);
 
-$prompt = "You are an exam prep assistant for Indian $exam students.
-Create 15 flashcards from the following study content.
-Return ONLY a valid JSON array — no markdown, no explanation:
-[{\"question\": \"...\", \"answer\": \"...\"}]
+$source = $text !== ''
+    ? "Create $count flashcards from the following study content.\n\nContent:\n" . mb_substr($text, 0, 12000)
+    : "Create $count flashcards that cover the most exam-relevant concepts of this topic: $topic";
 
-Content:
-$text";
+$prompt = "You are an exam prep assistant for Indian $exam aspirants.\n"
+    . ($context !== '' ? "$context\nMatch the difficulty to this student's level and stage.\n" : '')
+    . "$source\n\n"
+    . 'Keep each question focused and each answer under 60 words. Plain text only (no markdown, HTML or LaTeX). '
+    . 'Return ONLY JSON in this exact shape: {"cards": [{"question": "...", "answer": "..."}]}';
 
-$payload = json_encode([
-    'contents' => [['parts' => [['text' => $prompt]]]],
-]);
+$cards = [];
+$lastError = 'AI did not return valid flashcards. Try with more content.';
 
-$ch = curl_init($url);
-curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_POST           => true,
-    CURLOPT_POSTFIELDS     => $payload,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
-]);
-curl_setopt($ch, CURLOPT_TIMEOUT, 60);
-$response = curl_exec($ch);
-$curlErr  = curl_error($ch);
-curl_close($ch);
-
-$result  = json_decode($response ?: '', true);
-$rawText = $result['candidates'][0]['content']['parts'][0]['text'] ?? '';
-
-if ($rawText === '') {
-    sendError('AI service error: ' . ($result['error']['message'] ?? $curlErr ?: 'empty response'), 422);
+try {
+    $cards = parseFlashcards(geminiText($prompt));
+} catch (RuntimeException $e) {
+    $lastError = $e->getMessage();
 }
 
-preg_match('/\[[\s\S]*\]/', $rawText, $matches);
-if (empty($matches)) {
-    sendError('AI did not return valid flashcards. Try with more content.');
+if (!$cards) {
+    try {
+        $cards = parseFlashcards(groqChat([
+            ['role' => 'system', 'content' => 'You output only valid JSON.'],
+            ['role' => 'user', 'content' => $prompt],
+        ], 3000, true));
+    } catch (RuntimeException $e) {
+        $lastError = $e->getMessage();
+    }
 }
 
-$flashcards = json_decode($matches[0], true);
-if (!is_array($flashcards)) {
-    sendError('Could not parse flashcard JSON from AI response');
+if (!$cards) {
+    sendError($lastError, 422);
 }
 
-sendSuccess($flashcards, 'Flashcards generated successfully');
+sendSuccess(array_slice($cards, 0, $count), 'Flashcards generated successfully');

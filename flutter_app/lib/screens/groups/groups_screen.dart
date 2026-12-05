@@ -5,6 +5,7 @@ import '../../models/group_model.dart';
 import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
+import '../../widgets/animations.dart';
 import 'group_chat_screen.dart';
 
 class GroupsScreen extends StatefulWidget {
@@ -80,6 +81,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
               child: _buildBody(),
             ),
       floatingActionButton: FloatingActionButton(
+        heroTag: 'fab-groups',
         onPressed: _createGroup,
         tooltip: 'New group',
         child: const Icon(Icons.edit),
@@ -119,7 +121,8 @@ class _GroupsScreenState extends State<GroupsScreen> {
         child: TgEmptyState(icon: Icons.search_off, title: 'No results', message: 'No groups match "$_query".'),
       );
     }
-    return ListView.builder(
+    return FadeSlideIn(
+      child: ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: 88),
       itemCount: items.length,
@@ -141,6 +144,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
           ),
         );
       },
+      ),
     );
   }
 }

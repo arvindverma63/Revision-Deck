@@ -7,6 +7,7 @@ import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../onboarding/vibe_check_screen.dart';
+import '../profile/aspirant_profile_screen.dart';
 
 const _kAppVersion = '1.0.0';
 
@@ -183,6 +184,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               TgSection(
                 header: 'Preparation',
                 children: [
+                  TgSettingsRow(
+                    icon: Icons.auto_awesome_outlined,
+                    title: 'Aspirant profile',
+                    subtitle: 'Subjects, goal and AI language for personalised help',
+                    chevron: true,
+                    onTap: () async {
+                      await Navigator.push(context,
+                          MaterialPageRoute(builder: (_) => const AspirantProfileScreen()));
+                      _load(refresh: true);
+                    },
+                  ),
                   TgSettingsRow(
                     icon: Icons.school_outlined,
                     title: 'Target exam',

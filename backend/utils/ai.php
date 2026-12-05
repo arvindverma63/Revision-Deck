@@ -1,0 +1,126 @@
+<?php
+
+function loadAspirant(PDO $db, string $uid): array {
+    $stmt = $db->prepare('SELECT name, exam, target_year, city, level, study_time, study_style FROM users WHERE id = ?');
+    $stmt->execute([$uid]);
+    $user = $stmt->fetch() ?: [];
+
+    $profile = [];
+    try {
+        $stmt = $db->prepare('SELECT * FROM aspirant_profiles WHERE user_id = ?');
+        $stmt->execute([$uid]);
+        $profile = $stmt->fetch() ?: [];
+    } catch (PDOException $e) {
+        // Table not migrated yet: personalise from the users row only.
+    }
+
+    $decode = fn($v) => is_string($v) && $v !== '' ? (json_decode($v, true) ?: []) : [];
+    return array_merge($user, $profile, [
+        'strong_subjects' => $decode($profile['strong_subjects'] ?? ''),
+        'weak_subjects'   => $decode($profile['weak_subjects'] ?? ''),
+    ]);
+}
+
+function aspirantContext(array $p, string $exam = ''): string {
+    $exam = $exam !== '' ? $exam : ($p['exam'] ?? '');
+    $lines = [];
+    $prep = trim($exam . (!empty($p['branch']) ? " ({$p['branch']})" : '') . (!empty($p['target_year']) ? " {$p['target_year']}" : ''));
+    if ($prep !== '') $lines[] = "Preparing for: $prep";
+    if (!empty($p['attempt']))     $lines[] = 'Attempt number: ' . (int) $p['attempt'];
+    if (!empty($p['prep_stage']))  $lines[] = 'Preparation stage: ' . str_replace('_', ' ', $p['prep_stage']);
+    if (!empty($p['level']))       $lines[] = "Level: {$p['level']}";
+    if (!empty($p['daily_hours'])) $lines[] = "Studies about {$p['daily_hours']} hours per day";
+    if (!empty($p['study_time']))  $lines[] = "Prefers studying in the {$p['study_time']}";
+    if (!empty($p['weak_subjects']))   $lines[] = 'Weak subjects: ' . implode(', ', $p['weak_subjects']);
+    if (!empty($p['strong_subjects'])) $lines[] = 'Strong subjects: ' . implode(', ', $p['strong_subjects']);
+    if (!empty($p['goal']))        $lines[] = "Goal: {$p['goal']}";
+    return $lines ? "Student profile:\n- " . implode("\n- ", $lines) : '';
+}
+
+function languageInstruction(?string $lang): string {
+    return match ($lang) {
+        'hinglish' => 'Reply in Hinglish (Hindi written in Roman script, mixed naturally with English technical terms).',
+        'hindi'    => 'Reply in simple Hindi (Devanagari), keeping standard English technical terms where natural.',
+        default    => 'Reply in clear, simple English.',
+    };
+}
+
+/** @throws RuntimeException with a user-presentable message */
+function groqChat(array $messages, int $maxTokens = 1200, bool $json = false): string {
+    $payload = [
+        'model'            => $_ENV['GROQ_MODEL'] ?? 'openai/gpt-oss-20b',
+        'messages'         => $messages,
+        'temperature'      => 0.6,
+        'max_tokens'       => $maxTokens,
+        'reasoning_effort' => 'low',
+    ];
+    if ($json) $payload['response_format'] = ['type' => 'json_object'];
+
+    $ch = curl_init('https://api.groq.com/openai/v1/chat/completions');
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => json_encode($payload),
+        CURLOPT_TIMEOUT        => 60,
+        CURLOPT_HTTPHEADER     => [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . ($_ENV['GROQ_API_KEY'] ?? ''),
+        ],
+    ]);
+    $response = curl_exec($ch);
+    $curlErr  = curl_error($ch);
+    curl_close($ch);
+
+    $result  = json_decode($response ?: '', true);
+    $content = $result['choices'][0]['message']['content'] ?? null;
+    if (!is_string($content) || trim($content) === '') {
+        throw new RuntimeException('AI service error: ' . ($result['error']['message'] ?? $curlErr ?: 'empty response'));
+    }
+    return $content;
+}
+
+/** @throws RuntimeException */
+function geminiText(string $prompt): string {
+    $key = $_ENV['GEMINI_API_KEY'] ?? '';
+    if ($key === '') throw new RuntimeException('Gemini is not configured');
+    $model = $_ENV['GEMINI_MODEL'] ?? 'gemini-2.5-flash';
+
+    $ch = curl_init("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key");
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => json_encode(['contents' => [['parts' => [['text' => $prompt]]]]]),
+        CURLOPT_TIMEOUT        => 60,
+        CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
+    ]);
+    $response = curl_exec($ch);
+    $curlErr  = curl_error($ch);
+    curl_close($ch);
+
+    $result = json_decode($response ?: '', true);
+    $text   = $result['candidates'][0]['content']['parts'][0]['text'] ?? '';
+    if ($text === '') {
+        throw new RuntimeException('AI service error: ' . ($result['error']['message'] ?? $curlErr ?: 'empty response'));
+    }
+    return $text;
+}
+
+/** Extracts a list of {question, answer} cards from raw model output. */
+function parseFlashcards(string $raw): array {
+    $data = json_decode($raw, true);
+    if (is_array($data) && isset($data['cards']) && is_array($data['cards'])) {
+        $data = $data['cards'];
+    }
+    if (!is_array($data) || !array_is_list($data)) {
+        if (preg_match('/\[[\s\S]*\]/', $raw, $m)) $data = json_decode($m[0], true);
+    }
+    if (!is_array($data)) return [];
+
+    $cards = [];
+    foreach ($data as $c) {
+        $q = trim((string) ($c['question'] ?? ''));
+        $a = trim((string) ($c['answer'] ?? ''));
+        if ($q !== '' && $a !== '') $cards[] = ['question' => $q, 'answer' => $a];
+    }
+    return $cards;
+}

@@ -119,6 +119,7 @@ class _CreateDeckScreenState extends State<CreateDeckScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton(
+        heroTag: 'fab-create-deck',
         onPressed: _saving ? null : _create,
         tooltip: 'Create deck',
         child: _saving

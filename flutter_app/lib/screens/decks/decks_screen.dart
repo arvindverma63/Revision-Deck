@@ -4,6 +4,7 @@ import '../../services/api_service.dart';
 import '../../models/deck_model.dart';
 import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
+import '../../widgets/animations.dart';
 import 'create_deck_screen.dart';
 import 'practice_screen.dart';
 
@@ -133,6 +134,7 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
               children: [_buildList(mine: true), _buildList(mine: false)],
             ),
       floatingActionButton: FloatingActionButton(
+        heroTag: 'fab-decks',
         onPressed: _newDeck,
         tooltip: 'New deck',
         child: const Icon(Icons.add),
@@ -176,7 +178,7 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
         child: TgEmptyState(icon: Icons.search_off, title: 'No results', message: 'No decks match "$_query".'),
       );
     } else {
-      content = ListView.builder(
+      content = FadeSlideIn(child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.only(bottom: 88),
         itemCount: items.length,
@@ -210,7 +212,7 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
             onLongPress: mine ? () => _showDeckActions(d) : null,
           );
         },
-      );
+      ));
     }
 
     return RefreshIndicator(color: kPrimary, onRefresh: _load, child: content);

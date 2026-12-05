@@ -4,6 +4,7 @@ import '../../services/api_service.dart';
 import '../../models/user_model.dart';
 import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
+import '../../widgets/animations.dart';
 
 String _cap(String s) => s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
 
@@ -178,7 +179,11 @@ class _MatchScreenState extends State<MatchScreen> {
             padding: EdgeInsets.only(top: 40),
             child: TgEmptyState(icon: Icons.search_off, title: 'No results'),
           ),
-        for (var i = 0; i < items.length; i++) _row(items[i].user, items[i].score, i == items.length - 1),
+        for (var i = 0; i < items.length; i++)
+          FadeSlideIn(
+            delay: Duration(milliseconds: 50 * (i < 8 ? i : 8)),
+            child: _row(items[i].user, items[i].score, i == items.length - 1),
+          ),
         const TgFootnote('Matches are based on your exam, city, target year, level and study habits.'),
       ],
     );

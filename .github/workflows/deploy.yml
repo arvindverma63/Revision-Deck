@@ -41,6 +41,11 @@ jobs:
               echo "==> schema already present, skipping import"
             fi
 
+            # Apply idempotent migrations
+            for f in "$BACKEND"/migrations/*.sql; do
+              [ -f "$f" ] && $MYSQL < "$f" && echo "==> migration applied: $(basename "$f")"
+            done
+
             # Seed test user
             $MYSQL -e "INSERT IGNORE INTO users (id, name, phone, exam, target_year, city) VALUES ('test_user_rd_2026', 'Test User Dev', '+919999999999', 'GATE', 2027, 'Mumbai');"
             echo "==> test user seeded"

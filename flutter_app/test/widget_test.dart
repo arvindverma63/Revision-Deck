@@ -2,8 +2,29 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:revision_deck/app_theme.dart';
 import 'package:revision_deck/widgets/chat_widgets.dart';
+import 'package:revision_deck/models/aspirant_profile.dart';
 
 void main() {
+  test('AspirantProfile round-trips JSON and reports completeness', () {
+    final p = AspirantProfile.fromJson({
+      'branch': 'Computer Science',
+      'attempt': 2,
+      'daily_hours': '5.5',
+      'prep_stage': 'revising',
+      'strong_subjects': ['DBMS'],
+      'weak_subjects': ['Operating Systems'],
+      'goal': 'AIR under 500',
+      'language': 'hinglish',
+    });
+    expect(p.dailyHours, 5.5);
+    expect(p.isPersonalised, isTrue);
+    expect(p.completeness, 1.0);
+    final copy = p.copy()..weakSubjects.add('COA');
+    expect(p.weakSubjects, ['Operating Systems']);
+    expect(copy.toJson()['weak_subjects'], ['Operating Systems', 'COA']);
+    expect(AspirantProfile().isPersonalised, isFalse);
+  });
+
   test('initials uses up to two words', () {
     expect(initials('Test User Dev'), 'TU');
     expect(initials('gate'), 'G');

@@ -2,57 +2,43 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
+require_once __DIR__ . '/../../utils/ai.php';
 
-authenticate();
+$uid = authenticate();
 
-$input    = json_decode(file_get_contents('php://input'), true);
+$input    = json_decode(file_get_contents('php://input'), true) ?? [];
 $question = trim($input['question'] ?? '');
-$exam     = $input['exam'] ?? 'General';
+$history  = is_array($input['history'] ?? null) ? $input['history'] : [];
 
-if (empty($question)) {
+if ($question === '') {
     sendError('question is required');
 }
 
-$apiKey = $_ENV['GROQ_API_KEY'];
-$url    = 'https://api.groq.com/openai/v1/chat/completions';
+$profile = loadAspirant(getDB(), $uid);
+$exam    = trim($input['exam'] ?? '') ?: ($profile['exam'] ?? 'General');
+$context = aspirantContext($profile, $exam);
 
-$payload = json_encode([
-    'model'       => $_ENV['GROQ_MODEL'] ?? 'openai/gpt-oss-20b',
-    'reasoning_effort' => 'low',
-    'messages'    => [
-        [
-            'role'    => 'system',
-            'content' => "You are a helpful tutor for Indian $exam exam students, replying inside a mobile chat app. Explain concepts clearly and concisely with exam-relevant understanding. Keep answers under 250 words. Write plain text in short paragraphs; for lists use lines starting with '• '. You may use **bold** for key terms. Do not use markdown tables, headings or LaTeX.",
-        ],
-        [
-            'role'    => 'user',
-            'content' => $question,
-        ],
-    ],
-    'temperature' => 0.7,
-    'max_tokens'  => 1200,
-]);
+$system = "You are a friendly, expert tutor for Indian $exam exam aspirants, replying inside a mobile chat app.\n"
+    . "Personalise explanations to the student below: connect topics to their exam, go slower on their weak subjects, "
+    . "and suggest next steps that fit their stage and daily study time.\n"
+    . ($context !== '' ? "$context\n" : '')
+    . languageInstruction($profile['language'] ?? 'english') . "\n"
+    . "Formatting rules: plain text in short paragraphs, under 250 words unless asked for a plan or quiz. "
+    . "Use lines starting with '• ' for lists and '1. ' for steps. Use **bold** only for key terms. "
+    . "Never use markdown tables, headings, HTML tags or LaTeX.";
 
-$ch = curl_init($url);
-curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_POST           => true,
-    CURLOPT_POSTFIELDS     => $payload,
-    CURLOPT_HTTPHEADER     => [
-        'Content-Type: application/json',
-        "Authorization: Bearer $apiKey",
-    ],
-]);
-curl_setopt($ch, CURLOPT_TIMEOUT, 45);
-$response = curl_exec($ch);
-$curlErr  = curl_error($ch);
-curl_close($ch);
+$messages = [['role' => 'system', 'content' => $system]];
+foreach (array_slice($history, -6) as $turn) {
+    $role    = ($turn['role'] ?? '') === 'assistant' ? 'assistant' : 'user';
+    $content = mb_substr(trim((string) ($turn['content'] ?? '')), 0, 2000);
+    if ($content !== '') $messages[] = ['role' => $role, 'content' => $content];
+}
+$messages[] = ['role' => 'user', 'content' => $question];
 
-$result = json_decode($response ?: '', true);
-$answer = $result['choices'][0]['message']['content'] ?? null;
-
-if ($answer === null) {
-    sendError('AI service error: ' . ($result['error']['message'] ?? $curlErr ?: 'empty response'), 422);
+try {
+    $answer = groqChat($messages, 1500);
+} catch (RuntimeException $e) {
+    sendError($e->getMessage(), 422);
 }
 
 sendSuccess(['answer' => $answer], 'Doubt solved');

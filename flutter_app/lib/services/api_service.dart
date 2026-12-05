@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/aspirant_profile.dart';
 
 class ApiService {
   final Dio _dio = Dio(BaseOptions(
@@ -15,6 +16,8 @@ class ApiService {
 
   static bool testMode = false;
   static Map<String, dynamic>? _me;
+  static AspirantProfile? _aspirant;
+  static bool _aspirantLoaded = false;
 
   static Future<void> loadTestMode() async {
     final prefs = await SharedPreferences.getInstance();
@@ -23,7 +26,7 @@ class ApiService {
 
   static Future<void> setTestMode(bool value) async {
     testMode = value;
-    _me = null;
+    clearSession();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_testModeKey, value);
   }
@@ -31,7 +34,11 @@ class ApiService {
   static String? get currentUid =>
       testMode ? testUid : FirebaseAuth.instance.currentUser?.uid;
 
-  static void clearSession() => _me = null;
+  static void clearSession() {
+    _me = null;
+    _aspirant = null;
+    _aspirantLoaded = false;
+  }
 
   Future<String?> _getToken() async {
     if (testMode) return _testToken;
@@ -63,6 +70,22 @@ class ApiService {
     final res = await get('/users/me');
     _me = Map<String, dynamic>.from(res.data['data'] as Map);
     return _me!;
+  }
+
+  /// Returns null when the student hasn't created an aspirant profile yet.
+  Future<AspirantProfile?> aspirant({bool refresh = false}) async {
+    if (_aspirantLoaded && !refresh) return _aspirant;
+    final res = await get('/profile/aspirant');
+    final data = res.data['data'];
+    _aspirant = data is Map ? AspirantProfile.fromJson(Map<String, dynamic>.from(data)) : null;
+    _aspirantLoaded = true;
+    return _aspirant;
+  }
+
+  Future<void> saveAspirant(AspirantProfile profile) async {
+    await post('/profile/aspirant', profile.toJson());
+    _aspirant = profile.copy();
+    _aspirantLoaded = true;
   }
 }
 

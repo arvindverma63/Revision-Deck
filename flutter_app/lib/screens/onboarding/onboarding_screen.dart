@@ -156,6 +156,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
         floatingActionButton: _page < 2
             ? FloatingActionButton(
+                heroTag: 'fab-onboarding',
                 onPressed: _fabAction,
                 tooltip: 'Next',
                 child: _loading

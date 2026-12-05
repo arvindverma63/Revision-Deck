@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../models/aspirant_profile.dart';
 import '../../services/api_service.dart';
 import '../../models/deck_model.dart';
 import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
+import '../../widgets/animations.dart';
+import '../profile/aspirant_profile_screen.dart';
 import 'doubt_solver_screen.dart';
 
 class AiGeneratorScreen extends StatefulWidget {
@@ -16,28 +19,73 @@ class AiGeneratorScreen extends StatefulWidget {
 
 class _AiGeneratorScreenState extends State<AiGeneratorScreen> with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 2, vsync: this);
+  final _askKey = GlobalKey<DoubtSolverScreenState>();
+  final _cardsKey = GlobalKey<FlashcardGeneratorState>();
   String _exam = 'GATE';
+  String _name = '';
+  int? _targetYear;
+  AspirantProfile? _profile;
 
   @override
   void initState() {
     super.initState();
-    _loadExam();
+    _tabs.addListener(() => setState(() {}));
+    _loadProfile();
   }
 
-  Future<void> _loadExam() async {
+  Future<void> _loadProfile({bool refresh = false}) async {
+    final api = context.read<ApiService>();
     try {
-      final me = await context.read<ApiService>().me();
+      final me = await api.me(refresh: refresh);
       final exam = (me['exam'] as String?) ?? '';
-      if (kExams.contains(exam) && mounted) setState(() => _exam = exam);
+      if (mounted) {
+        setState(() {
+          if (kExams.contains(exam)) _exam = exam;
+          _name = (me['name'] as String?) ?? '';
+          _targetYear = me['target_year'] as int?;
+        });
+      }
     } catch (_) {}
+    try {
+      final p = await api.aspirant(refresh: refresh);
+      if (mounted) setState(() => _profile = p);
+    } catch (_) {}
+  }
+
+  Future<void> _editProfile() async {
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const AspirantProfileScreen()),
+    );
+    if (saved == true) _loadProfile(refresh: true);
+  }
+
+  String? _pendingCardsText;
+
+  void _makeFlashcards(String text) {
+    final clean = normalizeAiText(text).replaceAll('**', '');
+    _tabs.animateTo(1);
+    final generator = _cardsKey.currentState;
+    if (generator != null) {
+      generator.generateFrom(clean);
+    } else {
+      setState(() => _pendingCardsText = clean);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final onAsk = _tabs.index == 0;
     return Scaffold(
       appBar: AppBar(
         title: const Text('AI Tutor'),
         actions: [
+          if (onAsk)
+            IconButton(
+              icon: const Icon(Icons.add_comment_outlined),
+              tooltip: 'New chat',
+              onPressed: () => _askKey.currentState?.clear(),
+            ),
           TgAppBarChip(
             label: _exam,
             onTap: () async {
@@ -56,8 +104,22 @@ class _AiGeneratorScreenState extends State<AiGeneratorScreen> with SingleTicker
       body: TabBarView(
         controller: _tabs,
         children: [
-          DoubtSolverScreen(exam: _exam),
-          _FlashcardGenerator(exam: _exam),
+          DoubtSolverScreen(
+            key: _askKey,
+            exam: _exam,
+            name: _name,
+            profile: _profile,
+            targetYear: _targetYear,
+            onEditProfile: _editProfile,
+            onMakeFlashcards: _makeFlashcards,
+          ),
+          FlashcardGenerator(
+            key: _cardsKey,
+            exam: _exam,
+            profile: _profile,
+            pendingText: _pendingCardsText,
+            onPendingConsumed: () => _pendingCardsText = null,
+          ),
         ],
       ),
     );
@@ -70,16 +132,28 @@ class _AiGeneratorScreenState extends State<AiGeneratorScreen> with SingleTicker
   }
 }
 
-class _FlashcardGenerator extends StatefulWidget {
+class FlashcardGenerator extends StatefulWidget {
   final String exam;
-  const _FlashcardGenerator({required this.exam});
+  final AspirantProfile? profile;
+  final String? pendingText;
+  final VoidCallback? onPendingConsumed;
+  const FlashcardGenerator({
+    super.key,
+    required this.exam,
+    required this.profile,
+    this.pendingText,
+    this.onPendingConsumed,
+  });
 
   @override
-  State<_FlashcardGenerator> createState() => _FlashcardGeneratorState();
+  State<FlashcardGenerator> createState() => FlashcardGeneratorState();
 }
 
-class _FlashcardGeneratorState extends State<_FlashcardGenerator> with AutomaticKeepAliveClientMixin {
+class FlashcardGeneratorState extends State<FlashcardGenerator> with AutomaticKeepAliveClientMixin {
   final _notes = TextEditingController();
+  final _topic = TextEditingController();
+  bool _fromTopic = false;
+  int _count = 10;
   List<CardModel> _cards = [];
   bool _loading = false;
   bool _saving = false;
@@ -89,9 +163,35 @@ class _FlashcardGeneratorState extends State<_FlashcardGenerator> with Automatic
   @override
   bool get wantKeepAlive => true;
 
+  @override
+  void initState() {
+    super.initState();
+    final pending = widget.pendingText;
+    if (pending != null) {
+      widget.onPendingConsumed?.call();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) generateFrom(pending);
+      });
+    }
+  }
+
+  void generateFrom(String text) {
+    setState(() {
+      _fromTopic = false;
+      _notes.text = text;
+    });
+    _generate();
+  }
+
   Future<void> _generate() async {
     FocusScope.of(context).unfocus();
-    if (_notes.text.trim().length < 40) {
+    final notes = _notes.text.trim();
+    final topic = _topic.text.trim();
+    if (_fromTopic && topic.isEmpty) {
+      setState(() => _error = 'Enter a topic, e.g. "Paging in operating systems".');
+      return;
+    }
+    if (!_fromTopic && notes.length < 40) {
       setState(() => _error = 'Paste a bit more text (at least a few sentences) so the AI has enough to work with.');
       return;
     }
@@ -102,8 +202,9 @@ class _FlashcardGeneratorState extends State<_FlashcardGenerator> with Automatic
     });
     try {
       final res = await context.read<ApiService>().post('/ai/generate-flashcards', {
-        'text': _notes.text.trim(),
+        if (_fromTopic) 'topic': topic else 'text': notes,
         'exam': widget.exam,
+        'count': _count,
       });
       if (!mounted) return;
       setState(() {
@@ -122,12 +223,10 @@ class _FlashcardGeneratorState extends State<_FlashcardGenerator> with Automatic
   }
 
   Future<void> _saveToDeck() async {
-    final name = await promptTgText(
-      context,
-      title: 'Save as deck',
-      initial: '${widget.exam} — AI flashcards',
-      hint: 'Deck name',
-    );
+    final suggested = _fromTopic && _topic.text.trim().isNotEmpty
+        ? _topic.text.trim()
+        : '${widget.exam} — AI flashcards';
+    final name = await promptTgText(context, title: 'Save as deck', initial: suggested, hint: 'Deck name');
     if (name == null || name.isEmpty || !mounted) return;
     setState(() {
       _saving = true;
@@ -138,7 +237,7 @@ class _FlashcardGeneratorState extends State<_FlashcardGenerator> with Automatic
       final res = await api.post('/decks/create', {
         'title': name,
         'exam': widget.exam,
-        'subject': 'AI generated',
+        'subject': _fromTopic ? _topic.text.trim() : 'AI generated',
       });
       final deckId = res.data['data']['deck_id'];
       for (final card in _cards) {
@@ -153,6 +252,12 @@ class _FlashcardGeneratorState extends State<_FlashcardGenerator> with Automatic
     }
   }
 
+  List<String> get _topicIdeas {
+    final weak = widget.profile?.weakSubjects ?? const <String>[];
+    final all = kExamSubjects[widget.exam] ?? const <String>[];
+    return [...weak, ...all.where((s) => !weak.contains(s))].take(8).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -161,27 +266,67 @@ class _FlashcardGeneratorState extends State<_FlashcardGenerator> with Automatic
       child: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          TgSection(
-            header: 'Your notes',
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: TextField(
-                  controller: _notes,
-                  minLines: 5,
-                  maxLines: 12,
-                  textCapitalization: TextCapitalization.sentences,
-                  style: tgStyle(15, height: 1.4),
-                  decoration: const InputDecoration(
-                    hintText: 'Paste a chapter summary, class notes or any topic text…',
-                  ),
-                ),
+          Container(
+            color: kSurface,
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+            child: SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, icon: Icon(Icons.notes, size: 18), label: Text('From notes')),
+                ButtonSegment(value: true, icon: Icon(Icons.topic_outlined, size: 18), label: Text('From topic')),
+              ],
+              selected: {_fromTopic},
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                selectedBackgroundColor: kPrimary.withValues(alpha: 0.12),
+                selectedForegroundColor: kPrimary,
+                textStyle: tgStyle(14, w: FontWeight.w500),
               ),
-            ],
+              onSelectionChanged: (s) => setState(() {
+                _fromTopic = s.first;
+                _error = null;
+              }),
+            ),
           ),
-          TgFootnote('The AI turns your notes into up to 15 question-and-answer cards for ${widget.exam}.'),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            transitionBuilder: (child, anim) => FadeTransition(
+              opacity: anim,
+              child: SizeTransition(sizeFactor: anim, child: child),
+            ),
+            child: _fromTopic ? _topicInput() : _notesInput(),
+          ),
+          Container(
+            color: kSurface,
+            padding: const EdgeInsets.fromLTRB(20, 4, 16, 12),
+            child: Row(
+              children: [
+                Text('Cards', style: tgStyle(15, color: kSub)),
+                const SizedBox(width: 12),
+                for (final n in const [10, 15, 20])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text('$n'),
+                      selected: _count == n,
+                      showCheckmark: false,
+                      labelStyle: tgStyle(14, w: FontWeight.w500, color: _count == n ? Colors.white : kText),
+                      selectedColor: kPrimary,
+                      backgroundColor: kBg,
+                      side: BorderSide.none,
+                      shape: const StadiumBorder(),
+                      onSelected: (_) => setState(() => _count = n),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          TgFootnote(widget.profile?.isPersonalised == true
+              ? 'Cards are pitched at your level for ${widget.exam}, using your aspirant profile.'
+              : 'Tip: set up your aspirant profile in Settings so cards match your level.'),
           if (_error != null)
-            Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: TgInlineError(_error!)),
+            FadeSlideIn(
+              child: Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: TgInlineError(_error!)),
+            ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: FilledButton.icon(
@@ -190,7 +335,7 @@ class _FlashcardGeneratorState extends State<_FlashcardGenerator> with Automatic
                   ? const SizedBox(width: 18, height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                   : const Icon(Icons.auto_awesome, size: 20),
-              label: Text(_loading ? 'Generating…' : 'Generate flashcards'),
+              label: Text(_loading ? 'Generating $_count cards…' : 'Generate flashcards'),
             ),
           ),
           if (_cards.isNotEmpty) ...[
@@ -199,7 +344,11 @@ class _FlashcardGeneratorState extends State<_FlashcardGenerator> with Automatic
               header: '${_cards.length} flashcards',
               children: [
                 for (var i = 0; i < _cards.length; i++)
-                  _GeneratedCard(index: i + 1, card: _cards[i], showDivider: i != _cards.length - 1),
+                  FadeSlideIn(
+                    key: ValueKey('card-${_cards[i].question}'),
+                    delay: Duration(milliseconds: 40 * (i < 12 ? i : 12)),
+                    child: _GeneratedCard(index: i + 1, card: _cards[i], showDivider: i != _cards.length - 1),
+                  ),
               ],
             ),
             const SizedBox(height: 12),
@@ -217,9 +366,60 @@ class _FlashcardGeneratorState extends State<_FlashcardGenerator> with Automatic
     );
   }
 
+  Widget _notesInput() => Container(
+        key: const ValueKey('notes'),
+        color: kSurface,
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+        child: TextField(
+          controller: _notes,
+          minLines: 5,
+          maxLines: 12,
+          textCapitalization: TextCapitalization.sentences,
+          style: tgStyle(15, height: 1.4),
+          decoration: const InputDecoration(
+            hintText: 'Paste a chapter summary, class notes or any topic text…',
+          ),
+        ),
+      );
+
+  Widget _topicInput() => Container(
+        key: const ValueKey('topic'),
+        color: kSurface,
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _topic,
+              textCapitalization: TextCapitalization.sentences,
+              style: tgStyle(16),
+              decoration: const InputDecoration(labelText: 'Topic', hintText: 'e.g. Paging in operating systems'),
+              onSubmitted: (_) => _generate(),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final idea in _topicIdeas)
+                  ActionChip(
+                    label: Text(idea),
+                    labelStyle: tgStyle(13),
+                    backgroundColor: kBg,
+                    side: BorderSide.none,
+                    shape: const StadiumBorder(),
+                    onPressed: () => setState(() => _topic.text = idea),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+
   @override
   void dispose() {
     _notes.dispose();
+    _topic.dispose();
     super.dispose();
   }
 }
@@ -244,9 +444,7 @@ class _GeneratedCardState extends State<_GeneratedCard> {
       child: Container(
         padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
         decoration: BoxDecoration(
-          border: widget.showDivider
-              ? const Border(bottom: BorderSide(color: kDivider, width: 0.7))
-              : null,
+          border: widget.showDivider ? const Border(bottom: BorderSide(color: kDivider, width: 0.7)) : null,
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -272,7 +470,11 @@ class _GeneratedCardState extends State<_GeneratedCard> {
                 ],
               ),
             ),
-            Icon(_open ? Icons.expand_less : Icons.expand_more, color: kHint),
+            AnimatedRotation(
+              turns: _open ? 0.5 : 0,
+              duration: const Duration(milliseconds: 180),
+              child: const Icon(Icons.expand_more, color: kHint),
+            ),
           ],
         ),
       ),

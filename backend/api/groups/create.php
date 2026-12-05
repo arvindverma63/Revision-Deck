@@ -8,7 +8,7 @@ $input = json_decode(file_get_contents('php://input'), true);
 
 $name        = trim($input['name'] ?? '');
 $exam        = $input['exam'] ?? '';
-$firestoreId = $input['firestore_id'] ?? '';
+$firestoreId = trim($input['firestore_id'] ?? '') ?: null;
 
 if (empty($name)) {
     sendError('Group name is required');

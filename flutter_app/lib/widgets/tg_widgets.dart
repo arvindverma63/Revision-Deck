@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
 import '../app_theme.dart';
+import 'animations.dart';
 
 // ─── Avatar ──────────────────────────────────────────────────────────────────
 class TgAvatar extends StatelessWidget {
@@ -367,16 +368,20 @@ class TgEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: FadeSlideIn(
+        child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 96,
-              height: 96,
-              decoration: BoxDecoration(color: color.withValues(alpha: 0.1), shape: BoxShape.circle),
-              child: Icon(icon, size: 44, color: color),
+            PopIn(
+              delay: const Duration(milliseconds: 60),
+              child: Container(
+                width: 96,
+                height: 96,
+                decoration: BoxDecoration(color: color.withValues(alpha: 0.1), shape: BoxShape.circle),
+                child: Icon(icon, size: 44, color: color),
+              ),
             ),
             const SizedBox(height: 18),
             Text(title, textAlign: TextAlign.center, style: tgStyle(18, w: FontWeight.w500)),
@@ -393,6 +398,7 @@ class TgEmptyState extends StatelessWidget {
               ),
             ],
           ],
+        ),
         ),
       ),
     );

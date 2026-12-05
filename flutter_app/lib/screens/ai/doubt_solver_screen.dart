@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../models/aspirant_profile.dart';
 import '../../services/api_service.dart';
 import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
+import '../../widgets/animations.dart';
 
 const _kSuggestions = {
   'GATE': ['Explain deadlock with an example', 'TCP vs UDP — key differences', 'What is normalization in DBMS?'],
@@ -18,22 +21,39 @@ const _kDefaultSuggestions = [
 ];
 
 class _ChatMsg {
+  static int _seq = 0;
+  final int id = _seq++;
   final String text;
   final bool fromUser;
   final bool error;
-  final DateTime time;
-  _ChatMsg(this.text, {required this.fromUser, this.error = false}) : time = DateTime.now();
+  final String? retryPrompt;
+  final DateTime time = DateTime.now();
+  _ChatMsg(this.text, {required this.fromUser, this.error = false, this.retryPrompt});
 }
 
 class DoubtSolverScreen extends StatefulWidget {
   final String exam;
-  const DoubtSolverScreen({super.key, required this.exam});
+  final String name;
+  final AspirantProfile? profile;
+  final int? targetYear;
+  final VoidCallback onEditProfile;
+  final ValueChanged<String> onMakeFlashcards;
+
+  const DoubtSolverScreen({
+    super.key,
+    required this.exam,
+    required this.name,
+    required this.profile,
+    required this.targetYear,
+    required this.onEditProfile,
+    required this.onMakeFlashcards,
+  });
 
   @override
-  State<DoubtSolverScreen> createState() => _DoubtSolverScreenState();
+  State<DoubtSolverScreen> createState() => DoubtSolverScreenState();
 }
 
-class _DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeepAliveClientMixin {
+class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeepAliveClientMixin {
   final _input = TextEditingController();
   final List<_ChatMsg> _messages = [];
   bool _thinking = false;
@@ -41,84 +61,120 @@ class _DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKee
   @override
   bool get wantKeepAlive => true;
 
-  Future<void> _ask([String? preset]) async {
+  bool get hasMessages => _messages.isNotEmpty;
+
+  void clear() => setState(() {
+        _messages.clear();
+        _thinking = false;
+      });
+
+  AspirantProfile? get _p => widget.profile;
+
+  List<String> get _subjects {
+    final weak = _p?.weakSubjects ?? const <String>[];
+    final all = kExamSubjects[widget.exam] ?? const <String>[];
+    return [...weak, ...all.where((s) => !weak.contains(s))];
+  }
+
+  String get _focus {
+    final weak = _p?.weakSubjects ?? const <String>[];
+    return weak.isEmpty ? 'the topics most likely to be asked' : weak.take(3).join(', ');
+  }
+
+  Future<void> ask([String? preset, String? display]) async {
     final question = (preset ?? _input.text).trim();
     if (question.isEmpty || _thinking) return;
-    _input.clear();
+    if (preset == null) _input.clear();
+    FocusScope.of(context).unfocus();
+
+    final history = _messages
+        .where((m) => !m.error)
+        .map((m) => {'role': m.fromUser ? 'user' : 'assistant', 'content': m.text})
+        .toList();
+    final historyTail = history.length > 6 ? history.sublist(history.length - 6) : history;
+
     setState(() {
-      _messages.add(_ChatMsg(question, fromUser: true));
+      _messages.add(_ChatMsg(display ?? question, fromUser: true));
       _thinking = true;
     });
     try {
       final res = await context.read<ApiService>().post('/ai/solve-doubt', {
         'question': question,
         'exam': widget.exam,
+        'history': historyTail,
       });
       if (!mounted) return;
       setState(() => _messages.add(_ChatMsg(res.data['data']['answer'] as String, fromUser: false)));
     } catch (e) {
       if (!mounted) return;
-      setState(() => _messages.add(_ChatMsg(apiErrorMessage(e), fromUser: false, error: true)));
+      setState(() => _messages.add(_ChatMsg(apiErrorMessage(e), fromUser: false, error: true, retryPrompt: question)));
     } finally {
       if (mounted) setState(() => _thinking = false);
     }
   }
 
+  // ─── Quick actions ─────────────────────────────────────────────────────────
+  void _todayPlan() {
+    final hours = _p?.dailyHours ?? 4;
+    final h = hours == hours.roundToDouble() ? hours.toInt().toString() : hours.toStringAsFixed(1);
+    ask(
+      'Make me a focused study plan for today with about $h hours of study, split into timed blocks with short breaks. '
+          'Prioritise $_focus. End with one quick revision task and one tip to stay consistent.',
+      "Plan my study day ($h h)",
+    );
+  }
+
+  Future<void> _quiz() async {
+    final subject = await _pickSubject('Quiz me on…');
+    if (subject == null) return;
+    ask(
+      'Give me a 5-question multiple-choice quiz on $subject for ${widget.exam}, at my level. '
+          'Number the questions and give options A to D on separate lines. '
+          'After all questions, write "Answers:" and list each answer with a one-line explanation.',
+      'Quiz me on $subject',
+    );
+  }
+
+  Future<void> _explain() async {
+    final subject = await _pickSubject('Which subject?');
+    if (subject == null || !mounted) return;
+    final topic = await promptTgText(context, title: 'Topic in $subject', hint: 'e.g. Paging, Rotational motion');
+    if (topic == null || topic.isEmpty) return;
+    ask(
+      'Explain "$topic" ($subject) step by step from the basics, then give one solved example of the kind asked in '
+          '${widget.exam}, and finish with 2 common mistakes students make.',
+      'Explain $topic',
+    );
+  }
+
+  void _strategy() {
+    final year = widget.targetYear != null ? ' ${widget.targetYear}' : '';
+    ask(
+      'Give me a 2-week revision strategy for ${widget.exam}$year based on my profile. '
+          'Prioritise $_focus, mention when to take mock tests, and how to review mistakes.',
+      'My 2-week revision strategy',
+    );
+  }
+
+  Future<String?> _pickSubject(String title) async {
+    final options = _subjects;
+    if (options.isEmpty) {
+      return promptTgText(context, title: title, hint: 'Subject', capitalization: TextCapitalization.words);
+    }
+    return showTgPicker<String>(context, title: title, options: options, selected: '');
+  }
+
+  // ─── UI ────────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final suggestions = _kSuggestions[widget.exam] ?? _kDefaultSuggestions;
-    final items = <Widget>[
-      TgBubble(
-        text: "Hi! I'm your AI tutor for ${widget.exam}. Ask me any concept or doubt from your syllabus "
-            'and I\'ll explain it step by step.',
-        isMe: false,
-        senderName: 'AI Tutor',
-        time: _messages.isEmpty ? DateTime.now() : _messages.first.time,
-        showAvatarSpace: true,
-        avatar: const TgAvatar(name: 'AI', size: 34, icon: Icons.auto_awesome),
-      ),
-      for (var i = 0; i < _messages.length; i++) _bubble(i),
-      if (_thinking)
-        const Padding(
-          padding: EdgeInsets.only(left: 40),
-          child: TgTypingBubble(label: 'thinking'),
-        ),
-    ];
-
     return TgChatBackground(
       child: Column(
         children: [
-          Expanded(
-            child: SelectionArea(
-              child: ListView(
-                reverse: true,
-                padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-                children: items.reversed.toList(),
-              ),
-            ),
-          ),
-          if (_messages.isEmpty)
-            SizedBox(
-              height: 44,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                itemCount: suggestions.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 6),
-                itemBuilder: (_, i) => ActionChip(
-                  label: Text(suggestions[i]),
-                  labelStyle: tgStyle(14, color: kText),
-                  backgroundColor: Colors.white.withValues(alpha: 0.9),
-                  side: BorderSide.none,
-                  shape: const StadiumBorder(),
-                  onPressed: () => _ask(suggestions[i]),
-                ),
-              ),
-            ),
+          Expanded(child: _messages.isEmpty && !_thinking ? _buildHome() : _buildChat()),
           TgChatInput(
             controller: _input,
-            onSend: _ask,
+            onSend: ask,
             enabled: !_thinking,
             hint: 'Ask a doubt…',
           ),
@@ -127,22 +183,241 @@ class _DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKee
     );
   }
 
-  Widget _bubble(int i) {
-    final m = _messages[i];
-    final next = i < _messages.length - 1 ? _messages[i + 1] : null;
-    final lastOfRun = next == null || next.fromUser != m.fromUser;
-    final prev = i > 0 ? _messages[i - 1] : null;
-    final firstOfRun = !m.fromUser && (prev == null || prev.fromUser);
-    return TgBubble(
-      text: m.error ? '⚠ ${m.text}' : m.text,
-      isMe: m.fromUser,
-      senderName: firstOfRun ? 'AI Tutor' : null,
-      time: m.time,
-      tail: lastOfRun || _thinking,
-      rich: !m.fromUser && !m.error,
-      textColor: m.error ? kDanger : null,
-      showAvatarSpace: true,
-      avatar: const TgAvatar(name: 'AI', size: 34, icon: Icons.auto_awesome),
+  Widget _buildHome() {
+    final firstName = widget.name.trim().split(' ').first;
+    final weak = _p?.weakSubjects ?? const <String>[];
+    final suggestions = weak.isNotEmpty
+        ? [
+            'Explain the basics of ${weak.first}',
+            if (weak.length > 1) 'Most important topics in ${weak[1]}',
+            'Common mistakes in ${weak.first}',
+          ]
+        : (_kSuggestions[widget.exam] ?? _kDefaultSuggestions);
+
+    final actions = [
+      (Icons.event_note, 'Plan my day', 'Timed study blocks', const [Color(0xFF72D5FD), Color(0xFF2A9EF1)], _todayPlan),
+      (Icons.quiz_outlined, 'Quiz me', '5 quick MCQs', const [Color(0xFFFFCD6A), Color(0xFFFFA85C)], _quiz),
+      (Icons.lightbulb_outline, 'Explain a topic', 'Step by step', const [Color(0xFFA0DE7E), Color(0xFF54CB68)], _explain),
+      (Icons.route_outlined, 'Revision plan', 'Next 2 weeks', const [Color(0xFF82B1FF), Color(0xFF665FFF)], _strategy),
+    ];
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+      children: [
+        FadeSlideIn(
+          child: TgBubble(
+            text: "Hi${firstName.isNotEmpty ? ' $firstName' : ''}! I'm your AI tutor for ${widget.exam}. "
+                'Pick a quick action below or ask me anything from your syllabus.',
+            isMe: false,
+            senderName: 'AI Tutor',
+            time: DateTime.now(),
+            showAvatarSpace: true,
+            avatar: const TgAvatar(name: 'AI', size: 34, icon: Icons.auto_awesome),
+          ),
+        ),
+        const SizedBox(height: 4),
+        FadeSlideIn(delay: const Duration(milliseconds: 80), child: _profileCard()),
+        const SizedBox(height: 12),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 1.75,
+          children: [
+            for (var i = 0; i < actions.length; i++)
+              FadeSlideIn(
+                delay: Duration(milliseconds: 140 + i * 60),
+                child: _ActionCard(
+                  icon: actions[i].$1,
+                  title: actions[i].$2,
+                  subtitle: actions[i].$3,
+                  colors: actions[i].$4,
+                  onTap: actions[i].$5,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        FadeSlideIn(
+          delay: const Duration(milliseconds: 420),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final s in suggestions)
+                ActionChip(
+                  label: Text(s),
+                  labelStyle: tgStyle(14),
+                  backgroundColor: Colors.white.withValues(alpha: 0.92),
+                  side: BorderSide.none,
+                  shape: const StadiumBorder(),
+                  onPressed: () => ask(s),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _profileCard() {
+    final p = _p;
+    final personalised = p != null && p.isPersonalised;
+    return Material(
+      color: kSurface,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: widget.onEditProfile,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: personalised
+              ? Row(
+                  children: [
+                    const Icon(Icons.verified, color: kSuccess, size: 22),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Tuned for you', style: tgStyle(15, w: FontWeight.w500)),
+                          const SizedBox(height: 2),
+                          Text(
+                            [
+                              '${widget.exam}${widget.targetYear != null ? ' ${widget.targetYear}' : ''}',
+                              if (p.weakSubjects.isNotEmpty) 'Focus: ${p.weakSubjects.take(2).join(', ')}',
+                              kAiLanguages[p.language] ?? 'English',
+                            ].join(' · '),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: tgStyle(13, color: kSub),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.edit_outlined, color: kHint, size: 20),
+                  ],
+                )
+              : Row(
+                  children: [
+                    const Pulse(
+                      child: TgAvatar(name: 'P', size: 40, icon: Icons.person_search,
+                          colors: [Color(0xFFE0A2F3), Color(0xFFD669ED)]),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Personalise your tutor', style: tgStyle(15, w: FontWeight.w500)),
+                          const SizedBox(height: 2),
+                          Text('Add your weak subjects and goal for tailored plans and quizzes.',
+                              style: tgStyle(13, color: kSub)),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right, color: kPrimary),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChat() {
+    final lastAi = _messages.lastIndexWhere((m) => !m.fromUser);
+    final items = <Widget>[];
+    for (var i = 0; i < _messages.length; i++) {
+      final m = _messages[i];
+      final next = i < _messages.length - 1 ? _messages[i + 1] : null;
+      final prev = i > 0 ? _messages[i - 1] : null;
+      final lastOfRun = next == null || next.fromUser != m.fromUser;
+      items.add(FadeSlideIn(
+        key: ValueKey('msg-${m.id}'),
+        offset: Offset(m.fromUser ? 0.08 : -0.08, 0.02),
+        child: Column(
+          crossAxisAlignment: m.fromUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          children: [
+            TgBubble(
+              text: m.error ? '⚠ ${m.text}' : m.text,
+              isMe: m.fromUser,
+              senderName: !m.fromUser && (prev == null || prev.fromUser) ? 'AI Tutor' : null,
+              time: m.time,
+              tail: lastOfRun || (i == _messages.length - 1 && _thinking),
+              rich: !m.fromUser && !m.error,
+              textColor: m.error ? kDanger : null,
+              showAvatarSpace: true,
+              avatar: const TgAvatar(name: 'AI', size: 34, icon: Icons.auto_awesome),
+            ),
+            if (!m.fromUser) _messageActions(m, isLatest: i == lastAi && !_thinking),
+          ],
+        ),
+      ));
+    }
+    if (_thinking) {
+      items.add(const Padding(
+        key: ValueKey('typing'),
+        padding: EdgeInsets.only(left: 40),
+        child: TgTypingBubble(label: 'thinking'),
+      ));
+    }
+
+    return SelectionArea(
+      child: ListView(
+        reverse: true,
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+        children: items.reversed.toList(),
+      ),
+    );
+  }
+
+  Widget _messageActions(_ChatMsg m, {required bool isLatest}) {
+    if (m.error) {
+      return Padding(
+        padding: const EdgeInsets.only(left: 40, bottom: 6),
+        child: _SmallChip(icon: Icons.refresh, label: 'Retry', onTap: () => ask(m.retryPrompt)),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(left: 40, bottom: 8),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          _SmallChip(
+            icon: Icons.copy,
+            label: 'Copy',
+            onTap: () {
+              Clipboard.setData(ClipboardData(text: normalizeAiText(m.text).replaceAll('**', '')));
+              showTgSnack(context, 'Copied to clipboard');
+            },
+          ),
+          _SmallChip(icon: Icons.style_outlined, label: 'Make flashcards', onTap: () => widget.onMakeFlashcards(m.text)),
+          if (isLatest) ...[
+            _SmallChip(
+              icon: Icons.child_care,
+              label: 'Explain simpler',
+              onTap: () => ask('Explain your last answer more simply, as if I am a beginner, with an everyday analogy.',
+                  'Explain simpler'),
+            ),
+            _SmallChip(
+              icon: Icons.science_outlined,
+              label: 'Give an example',
+              onTap: () => ask('Give me one more solved example on this, at exam level.', 'Give an example'),
+            ),
+            _SmallChip(
+              icon: Icons.quiz_outlined,
+              label: 'Quiz me on this',
+              onTap: () => ask(
+                  'Quiz me with 3 multiple-choice questions on what you just explained. '
+                  'Put the answers with explanations at the end under "Answers:".',
+                  'Quiz me on this'),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -150,5 +425,86 @@ class _DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKee
   void dispose() {
     _input.dispose();
     super.dispose();
+  }
+}
+
+class _ActionCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final List<Color> colors;
+  final VoidCallback onTap;
+
+  const _ActionCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.colors,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: kSurface,
+      borderRadius: BorderRadius.circular(14),
+      elevation: 0.5,
+      shadowColor: Colors.black26,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              TgAvatar(name: title, size: 40, icon: icon, colors: colors),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: tgStyle(14.5, w: FontWeight.w500)),
+                    const SizedBox(height: 2),
+                    Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(12.5, color: kSub)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SmallChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  const _SmallChip({required this.icon, required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.85),
+      shape: const StadiumBorder(),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: kPrimary),
+              const SizedBox(width: 4),
+              Text(label, style: tgStyle(13, w: FontWeight.w500, color: kPrimary)),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
