@@ -1,4 +1,4 @@
-﻿# RevisionDeck â€” Product Requirements & Working Status
+# RevisionDeck — Product Requirements & Working Status
 
 > **This is the living source of truth for the project.** Update the "Current status" and
 > "Changelog" sections at the end of every work session so the next session can resume
@@ -23,15 +23,15 @@ scheduled decks with phone reminders, and a Notifications page with a bell badge
 
 | Area | State |
 |---|---|
-| Backend API (decks, cards, groups, match, users) | âœ… Working on production |
-| `/users/me`, `/profile/aspirant`, personalised AI, Groq flashcards | â³ Written and linted, **not deployed** (push blocked) |
-| AI Tutor chat (Groq `openai/gpt-oss-20b`) | âœ… Live; new UI verified in web preview |
-| AI Flashcard Generator | âš ï¸ Live server still Gemini-only (invalid key); Groq fallback awaits deploy |
-| Test login (no Firebase OTP) | âœ… Working, persists across restarts |
-| Real Phone OTP login | âŒ Broken (`verify.php` bug + Firebase billing not enabled) |
-| Group chat (Firestore) | ðŸ”§ Hero-tag and empty-document-path crashes fixed; needs device re-test (rules unknown) |
-| UI (compact Telegram style + animations) | âœ… analyze clean, 8 tests pass, APK builds |
-| CI/CD deploy | âœ… Works on push, but push currently blocked (6.0) |
+| Backend API (decks, cards, groups, match, users) | ✅ Working on production |
+| `/users/me`, `/profile/aspirant`, personalised AI, Groq flashcards | ⏳ Written and linted, **not deployed** (push blocked) |
+| AI Tutor chat (Groq `openai/gpt-oss-20b`) | ✅ Live; new UI verified in web preview |
+| AI Flashcard Generator | ⚠️ Live server still Gemini-only (invalid key); Groq fallback awaits deploy |
+| Test login (no Firebase OTP) | ✅ Working, persists across restarts |
+| Real Phone OTP login | ❌ Broken (`verify.php` bug + Firebase billing not enabled) |
+| Group chat (Firestore) | 🔧 Hero-tag and empty-document-path crashes fixed; needs device re-test (rules unknown) |
+| UI (compact Telegram style + animations) | ✅ analyze clean, 8 tests pass, APK builds |
+| CI/CD deploy | ✅ Works on push, but push currently blocked (6.0) |
 
 ---
 
@@ -52,14 +52,14 @@ isolation, struggle to find serious study partners, and lack India-focused revis
 
 | # | Feature | Description | Status |
 |---|---|---|---|
-| F1 | Phone OTP onboarding | Firebase Phone Auth â†’ profile â†’ "vibe check" (study style/time/level) | Partial (test login only) |
-| F2 | Decks | Create, list (mine/public), delete deck | âœ… |
-| F3 | Cards | Add/list cards, practice mode with progress and score | âœ… |
-| F4 | AI flashcards | Paste notes â†’ Gemini returns 15 Q/A cards | âŒ key |
-| F5 | AI doubt solver | Ask a question â†’ Groq answer tailored to exam | âœ… |
-| F6 | Peer matching | Score-based suggestions + match requests | âœ… (API) |
-| F7 | Study groups | Create/join/list groups, daily check-in | âœ… (API) |
-| F8 | Group chat | Firestore real-time messages | âš ï¸ |
+| F1 | Phone OTP onboarding | Firebase Phone Auth → profile → "vibe check" (study style/time/level) | Partial (test login only) |
+| F2 | Decks | Create, list (mine/public), delete deck | ✅ |
+| F3 | Cards | Add/list cards, practice mode with progress and score | ✅ |
+| F4 | AI flashcards | Paste notes → Gemini returns 15 Q/A cards | ❌ key |
+| F5 | AI doubt solver | Ask a question → Groq answer tailored to exam | ✅ |
+| F6 | Peer matching | Score-based suggestions + match requests | ✅ (API) |
+| F7 | Study groups | Create/join/list groups, daily check-in | ✅ (API) |
+| F8 | Group chat | Firestore real-time messages | ⚠️ |
 | F9 | Streaks | User/group streaks | Partial |
 
 ### 2.2 Phase 2 (not started)
@@ -73,10 +73,10 @@ isolation, struggle to find serious study partners, and lack India-focused revis
 ## 3. Architecture
 
 ```
-Flutter app (Android)  â”€â”€HTTPS + Bearer tokenâ”€â”€â–¶  PHP REST API (Hostinger)  â”€â”€â–¶  MySQL
-        â”‚                                              â”‚
-        â”œâ”€â”€ Firebase Auth (Phone OTP)                   â”œâ”€â”€ Gemini API (flashcards)
-        â””â”€â”€ Firestore (group chat)                      â””â”€â”€ Groq API (doubt solver)
+Flutter app (Android)  ──HTTPS + Bearer token──▶  PHP REST API (Hostinger)  ──▶  MySQL
+        │                                              │
+        ├── Firebase Auth (Phone OTP)                   ├── Gemini API (flashcards)
+        └── Firestore (group chat)                      └── Groq API (doubt solver)
 ```
 
 ### 3.1 Stack
@@ -91,7 +91,7 @@ Flutter app (Android)  â”€â”€HTTPS + Bearer tokenâ”€â”€â–
 ### 3.2 Repository layout
 ```
 backend/
-  index.php              # router: URI + method â†’ api/<area>/<file>.php
+  index.php              # router: URI + method → api/<area>/<file>.php
   .htaccess              # rewrites all requests to index.php
   config/                # env.php (.env parser), database.php (PDO), firebase.php (JWT verify)
   middleware/auth.php    # authenticate(): Firebase token OR test token
@@ -125,18 +125,18 @@ except `/auth/verify` and `/health`.
 | GET | `/cards/list?deck_id=` | List cards |
 | GET | `/match/suggest` | Peer suggestions |
 | POST | `/match/request` | Send match request |
-| POST | `/groups/create` Â· `/groups/join` Â· `/groups/checkin` | Group actions |
+| POST | `/groups/create` · `/groups/join` · `/groups/checkin` | Group actions |
 | GET | `/groups/list` | My groups |
-| POST | `/ai/generate-deck` | body `{topic, exam, notes, quantity 5â€“30, level easy\|medium\|hard\|mixed}` â†’ creates and saves a deck, returns `{deck_id, title, card_count}` |
+| POST | `/ai/generate-deck` | body `{topic, exam, notes, quantity 5–30, level easy\|medium\|hard\|mixed}` → creates and saves a deck, returns `{deck_id, title, card_count}` |
 | GET | `/schedules/list` | User's deck schedules (`next_run_at` in UTC ISO) |
-| POST | `/schedules/create` | `{topic, exam, notes, quantity, level, frequency daily\|weekly, local_time HH:MM, weekday 1â€“7, first_run_at ISO}` (max 10) |
-| POST | `/schedules/update` Â· `/schedules/delete` | `{id, active}` / `{id}` |
+| POST | `/schedules/create` | `{topic, exam, notes, quantity, level, frequency daily\|weekly, local_time HH:MM, weekday 1–7, first_run_at ISO}` (max 10) |
+| POST | `/schedules/update` · `/schedules/delete` | `{id, active}` / `{id}` |
 | POST | `/schedules/run-due` | Generates up to 2 due decks for the user (called on app open/resume) |
 | GET | `/notifications/list` | Latest 50 notifications (with linked deck) + `unread` |
 | GET | `/notifications/unread-count` | Badge count |
 | POST | `/notifications/read` | `{id}` or `{all: true}` |
-| POST | `/ai/generate-flashcards` | body `{text \| topic, exam, count}` â†’ Gemini, falling back to Groq (JSON mode); personalised by profile |
-| POST | `/ai/solve-doubt` | body `{question, exam, history[]}` â†’ Groq; system prompt includes aspirant profile and language |
+| POST | `/ai/generate-flashcards` | body `{text \| topic, exam, count}` → Gemini, falling back to Groq (JSON mode); personalised by profile |
+| POST | `/ai/solve-doubt` | body `{question, exam, history[]}` → Groq; system prompt includes aspirant profile and language |
 | GET | `/backend/health` | Health check (no `/api` prefix) |
 
 Response shape: `{"success": true, "message": "...", "data": ...}` or `{"success": false, "error": "..."}`.
@@ -153,7 +153,7 @@ runs every `*.sql` there on each push. Don't edit `schema.sql` for existing depl
 `backend/utils/ai.php`: `loadAspirant()` merges the `users` row with the aspirant profile. `aspirantContext()` turns it into a
 "Student profile" block for prompts, and `languageInstruction()` handles English, Hinglish or Hindi. `groqChat()` and `geminiText()`
 are the shared clients, and `parseFlashcards()` handles robust JSON extraction. The app also cleans AI text
-(`normalizeAiText`: tables, HTML, markdown, LaTeX â†’ readable text).
+(`normalizeAiText`: tables, HTML, markdown, LaTeX → readable text).
 
 ---
 
@@ -177,13 +177,13 @@ Schema changes after the first import are **not** applied automatically. Add a m
 ### 4.3 Test mode (dev only)
 - The app's onboarding screen has a **"Test Login (Dev mode)"** button. It sets `ApiService.testMode = true`.
 - In test mode the app sends `Bearer RD_TEST_BYPASS_2026`. The backend maps this to `test_user_rd_2026` without Firebase.
-- âš ï¸ **Security:** this bypass is live in production. Remove it (or gate it by env flag) before public launch.
+- ⚠️ **Security:** this bypass is live in production. Remove it (or gate it by env flag) before public launch.
 
 ### 4.7 Scheduled decks: how they run
 - **App side:** `NotificationService` (`flutter_local_notifications`) schedules a repeating local reminder per active schedule
   at the user's local time (inexact mode, so no exact-alarm permission is needed). Reminders are re-synced from the server on every app open.
   On open and resume, the app calls `POST /schedules/run-due`, which generates any due decks and adds notifications.
-- **Server side (optional, recommended):** add a Hostinger cron job (hPanel â†’ Advanced â†’ Cron Jobs, every 15 min):
+- **Server side (optional, recommended):** add a Hostinger cron job (hPanel → Advanced → Cron Jobs, every 15 min):
   `/usr/bin/php /home/u527601478/domains/fakepicker.com/public_html/revision/backend/cron/run_schedules.php`.
   The script is CLI-only (404 over HTTP, and `backend/cron/.htaccess` denies access).
 - Runs are claimed atomically by advancing `next_run_at` first, so the app and cron can't double-generate.
@@ -219,13 +219,13 @@ Tip: on Windows PowerShell 5.1 use `curl.exe`. `Invoke-WebRequest` hides error-r
   `showTgActions`, `confirmTg`, `promptTgText`, `showTgSnack`, `TgInlineError`) and `lib/widgets/chat_widgets.dart`
   (`TgChatBackground`, `TgBubble` with inline time and tick, `TgDatePill`, `TgChatInput`, `TgTypingBubble`, `richMessage`).
   **Build new screens from these.** Don't hand-roll styles.
-- **Navigation:** 5-tab bottom bar: Decks Â· Groups Â· Partners Â· AI Tutor Â· Settings. Blue app bars with search,
-  folder-style tabs, round FABs (âœŽ new group, + new deck, âœ“ save), pull-to-refresh, shimmer loading, empty/error states with retry.
-- **Patterns:** forms use underline fields and pickers in bottom sheets. Destructive actions use a â‹® menu or long-press, then a confirm dialog.
+- **Navigation:** 5-tab bottom bar: Decks · Groups · Partners · AI Tutor · Settings. Blue app bars with search,
+  folder-style tabs, round FABs (✎ new group, + new deck, ✓ save), pull-to-refresh, shimmer loading, empty/error states with retry.
+- **Patterns:** forms use underline fields and pickers in bottom sheets. Destructive actions use a ⋮ menu or long-press, then a confirm dialog.
   AI Tutor "Ask" is a bot chat. API errors are shown using `apiErrorMessage(e)` (server's `error` text).
 - **Visual QA without a phone:** temporarily `flutter create --platforms web .`, add a `tool/ui_preview_main.dart`
   that sets `ApiService.testMode = true` and runs `HomeScreen` without Firebase, `flutter build web -t tool/ui_preview_main.dart`,
-  serve `build/web`, and view at 375Ã—812. Delete `web/` and `tool/` afterwards. Restore `.metadata` and
+  serve `build/web`, and view at 375×812. Delete `web/` and `tool/` afterwards. Restore `.metadata` and
   `analysis_options.yaml`, which `flutter create` modifies. Group chat (Firestore) can't run in this preview.
 
 ---
@@ -271,29 +271,33 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ## 7. Changelog
 
 ### 2026-12-05 (night, 3)
-- **Professional bottom navigation** (`widgets/tg_bottom_nav.dart`): custom Telegram-style bar with a soft shadow, an animated tinted pill behind the active tab, filled active icons with a bounce, bold active labels, haptic tick, and an unread-notifications badge on Decks. `FadeIndexedStack` keeps tabs alive and cross-fades between them (the fade sits outside `TickerMode`, so the outgoing tab finishes fading).
+- **Professional bottom navigation** (`widgets/tg_bottom_nav.dart`): custom Telegram-style bar with a soft shadow, an animated
+  tinted pill behind the active tab, filled active icons with a bounce, bold active labels, haptic tick, and an unread-notifications
+  badge on Decks. `FadeIndexedStack` keeps tabs alive and cross-fades between them (the fade sits outside `TickerMode`, so the
+  outgoing tab finishes fading).
+- Note for future edits: don't rewrite PRD.md with PowerShell `Get-Content`/`Set-Content` (5.1 mangles UTF-8). Use the edit tool.
 
 ### 2026-12-05 (night, 2)
-- **Card language** (English / Hinglish / à¤¹à¤¿à¤‚à¤¦à¥€) in the deck builder. It defaults to the aspirant profile language and is stored per schedule
+- **Card language** (English / Hinglish / हिंदी) in the deck builder. It defaults to the aspirant profile language and is stored per schedule
   (migration 004 adds `deck_schedules.language` idempotently via information_schema + PREPARE). Applied through
   `cardLanguageInstruction()` in generation. Verified: a Hinglish deck reads naturally.
-- **Edit after creating:** schedules (â‹® â†’ Edit schedule) reuse the builder in edit mode with all fields, and the reminder is re-scheduled
-  (`POST /schedules/update` does a full edit when `topic` is sent, pause/resume otherwise). Decks: new **Edit deck** screen (â‹® menu, or the pencil in
+- **Edit after creating:** schedules (⋮ → Edit schedule) reuse the builder in edit mode with all fields, and the reminder is re-scheduled
+  (`POST /schedules/update` does a full edit when `topic` is sent, pause/resume otherwise). Decks: new **Edit deck** screen (⋮ menu, or the pencil in
   the practice header) for title, subject, exam, public, plus tap-to-edit and delete of cards and adding cards.
   New endpoints `POST /decks/update`, `/cards/update`, `/cards/delete` (owner-checked; card_count kept in sync).
-- Verified live (API and web preview): schedule edit daily â†’ weekly Sat, hard, English; deck rename; card answer edit.
+- Verified live (API and web preview): schedule edit daily → weekly Sat, hard, English; deck rename; card answer edit.
 
 ### 2026-12-05 (night)
 - **AI deck builder** (`screens/ai/deck_builder_screen.dart`): topic with profile-based chips, exam, optional pasted material,
-  5â€“30 cards, Easy/Medium/Hard/Mixed, and Once/Daily/Weekly with time, weekday and a "create first deck now" switch. It shows a
-  generation dialog, a "Deck ready â†’ Practise now" sheet, and a scheduled-decks list (pause, generate now, delete).
-  Reached from the Decks + button ("Generate with AI"), an AI Tutor Flashcards banner, Settings â†’ Study tools, and Notifications.
+  5–30 cards, Easy/Medium/Hard/Mixed, and Once/Daily/Weekly with time, weekday and a "create first deck now" switch. It shows a
+  generation dialog, a "Deck ready → Practise now" sheet, and a scheduled-decks list (pause, generate now, delete).
+  Reached from the Decks + button ("Generate with AI"), an AI Tutor Flashcards banner, Settings → Study tools, and Notifications.
 - **Notifications:** bell with unread badge (Decks and AI Tutor headers), a Notifications page grouped by day (unread highlight,
   tap to practise the linked deck, mark all read), local phone reminders, tap-to-open, plus catch-up generation on app open and resume.
 - **Backend:** migration 003, `utils/deckgen.php` (generation with Groq first, Gemini fallback; strict level instructions,
   medium reasoning effort for non-easy decks), endpoints listed in 3.3, CLI cron script.
-  Generated decks are titled by topic, with subtitle "Level Â· date".
-- Verified: API end to end (generate â†’ schedule â†’ run-due â†’ notification â†’ next run +1 day). Hard decks now produce GATE-style
+  Generated decks are titled by topic, with subtitle "Level · date".
+- Verified: API end to end (generate → schedule → run-due → notification → next run +1 day). Hard decks now produce GATE-style
   numericals. Web preview of bell, Notifications, builder (weekly options) and the full "Once" generation flow. 13 unit tests pass,
   analyze is clean, APK builds.
 
@@ -301,7 +305,7 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 - Push credentials fixed by user. Aspirant profile, personalised AI and Groq flashcards are **live**
   (`/profile/aspirant` returns 200).
 - **Practice mode redesign:** stacked-card look. Swipe right = know, left = still learning, with a colour tint and stamp
-  while dragging. Round âœ— / undo / âœ“ buttons, animated Learning and Known counters, "N left", shuffle, haptics.
+  while dragging. Round ✗ / undo / ✓ buttons, animated Learning and Known counters, "N left", shuffle, haptics.
   The answer side shows the question for context, and text size adapts to length.
 - **Results screen:** animated score ring, Known / Learning / Time tiles, "Review N missed cards" (re-runs only the misses),
   "Practise all again".
@@ -329,14 +333,14 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
   search in every list, pull-to-refresh, shimmer skeletons, empty and error states with retry. Real API error messages are shown everywhere.
 - Groups shown as a Telegram chat list. Group chat has a wallpaper, green and white bubbles with inline time and tick, sender names,
   avatars, date pills, and a check-in sheet with hours chips.
-- Decks: exam-coloured square avatars, My decks / Community tabs, â‹® menu â†’ delete with confirm. New-deck form with âœ“ FAB.
+- Decks: exam-coloured square avatars, My decks / Community tabs, ⋮ menu → delete with confirm. New-deck form with ✓ FAB.
 - Practice: progress in the app bar, calmer flip card, "Don't know / Know it" buttons, score ring on the result screen.
   **New:** add cards manually (Add card sheet, "Save & add another").
 - AI Tutor: "Ask" is now a bot chat with suggested questions, a typing indicator, selectable answers and bold rendering.
   Flashcards tab is a clean form, shows errors inline, and has "Save as deck" with progress.
-- Partners: contact-style rows, match % colour, Connect â†’ "Sent" state, profile bottom sheet.
+- Partners: contact-style rows, match % colour, Connect → "Sent" state, profile bottom sheet.
 - **New Settings tab:** profile header; edit name, city, exam and target year; study preferences; streak; About; Log out.
-- Onboarding: Telegram-style phone and code screens with a round â†’ FAB, "Your info" step, study style as checkmark lists.
+- Onboarding: Telegram-style phone and code screens with a round → FAB, "Your info" step, study style as checkmark lists.
 - Test login persists across restarts. Dio timeouts added. Profile cached via `ApiService.me()`.
 - Backend: `GET /api/users/me`. The tutor prompt asks for plain chat-friendly text (no tables or LaTeX).
 - AI replies are normalised in the app (`normalizeAiText` in `chat_widgets.dart`). Markdown tables become
@@ -356,4 +360,3 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
   stripped the BOM, and changed the deploy to ship the full backend and auto-import the schema.
 - AI: Groq model switched to `openai/gpt-oss-20b` (works). Gemini model updated to `gemini-2.5-flash`, but the key is invalid.
   Upstream AI errors are now returned to the client.
-
