@@ -22,7 +22,9 @@ function levelInstruction(string $level): string {
  * @return array<int, array{question: string, answer: string}>
  * @throws RuntimeException with a user-presentable message
  */
-function generateCards(array $profile, string $exam, string $topic, string $notes, int $quantity, string $level): array {
+function generateCards(array $profile, string $exam, string $topic, string $notes, int $quantity, string $level,
+                       ?string $language = null): array {
+    $language = in_array($language, AI_LANGUAGES, true) ? $language : ($profile['language'] ?? 'english');
     $quantity = max(5, min(30, $quantity));
     $context  = aspirantContext($profile, $exam);
 
@@ -39,6 +41,7 @@ function generateCards(array $profile, string $exam, string $topic, string $note
     $prompt = "You are an expert exam-prep author for Indian $exam aspirants.\n"
         . ($context !== '' ? "$context\n" : '')
         . levelInstruction($level) . "\n"
+        . cardLanguageInstruction($language) . "\n"
         . "$source\n\n"
         . 'Rules: no duplicate questions; each question tests one idea; answers are accurate and under 60 words; '
         . 'plain text only (no markdown, HTML or LaTeX). '
@@ -87,6 +90,41 @@ function addNotification(PDO $db, string $uid, string $type, string $title, stri
        ->execute([$uid, $type, mb_substr($title, 0, 200), mb_substr($body, 0, 500), $deckId]);
 }
 
+/**
+ * Validates schedule fields shared by create and update.
+ * @return array{fields: array<string, mixed>, next_run_at: string}
+ */
+function parseScheduleInput(array $input): array {
+    $topic = mb_substr(trim((string) ($input['topic'] ?? '')), 0, 200);
+    if ($topic === '') {
+        sendError('Enter a topic for your scheduled deck');
+    }
+    $frequency = ($input['frequency'] ?? '') === 'weekly' ? 'weekly' : 'daily';
+    $fields = [
+        'topic'      => $topic,
+        'exam'       => mb_substr(trim((string) ($input['exam'] ?? '')), 0, 50),
+        'notes'      => mb_substr(trim((string) ($input['notes'] ?? '')), 0, 12000),
+        'quantity'   => max(5, min(30, (int) ($input['quantity'] ?? 10))),
+        'level'      => in_array($input['level'] ?? '', DECK_LEVELS, true) ? $input['level'] : 'medium',
+        'language'   => in_array($input['language'] ?? '', AI_LANGUAGES, true) ? $input['language'] : 'english',
+        'frequency'  => $frequency,
+        'local_time' => preg_match('/^\d{2}:\d{2}$/', (string) ($input['local_time'] ?? '')) ? $input['local_time'] : '19:00',
+        'weekday'    => $frequency === 'weekly' ? max(1, min(7, (int) ($input['weekday'] ?? 1))) : null,
+    ];
+
+    try {
+        $first = new DateTime((string) ($input['first_run_at'] ?? 'now'));
+    } catch (Exception $e) {
+        sendError('first_run_at must be an ISO date-time');
+    }
+    $first->setTimezone(new DateTimeZone('UTC'));
+    $next = $first->format('Y-m-d H:i:s');
+    if ($first <= new DateTime('now', new DateTimeZone('UTC'))) {
+        $next = nextRunAfterNow($next, $frequency);
+    }
+    return ['fields' => $fields, 'next_run_at' => $next];
+}
+
 /** Shown as the deck subtitle, so scheduled decks on the same topic stay distinguishable. */
 function deckSubtitle(string $level): string {
     return ucfirst($level) . ' · ' . gmdate('j M');
@@ -123,7 +161,7 @@ function runDueSchedules(PDO $db, ?string $uid, int $limit): int {
         try {
             $profile = loadAspirant($db, $s['user_id']);
             $cards   = generateCards($profile, $s['exam'], $s['topic'], (string) ($s['notes'] ?? ''),
-                                     (int) $s['quantity'], $s['level']);
+                                     (int) $s['quantity'], $s['level'], $s['language'] ?? null);
             $deckId  = createDeckWithCards($db, $s['user_id'], $s['topic'], $s['exam'],
                                            deckSubtitle($s['level']), $cards, $s['level']);
             $db->prepare('UPDATE deck_schedules SET last_run_at = UTC_TIMESTAMP(), last_deck_id = ? WHERE id = ?')

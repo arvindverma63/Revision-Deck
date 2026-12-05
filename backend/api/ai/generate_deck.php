@@ -21,7 +21,7 @@ $profile = loadAspirant($db, $uid);
 $exam    = trim((string) ($input['exam'] ?? '')) ?: ($profile['exam'] ?? 'General');
 
 try {
-    $cards = generateCards($profile, $exam, $topic, $notes, $quantity, $level);
+    $cards = generateCards($profile, $exam, $topic, $notes, $quantity, $level, $input['language'] ?? null);
 } catch (RuntimeException $e) {
     sendError($e->getMessage(), 422);
 }

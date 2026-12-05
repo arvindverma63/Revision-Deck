@@ -45,6 +45,18 @@ function languageInstruction(?string $lang): string {
     };
 }
 
+const AI_LANGUAGES = ['english', 'hinglish', 'hindi'];
+
+function cardLanguageInstruction(?string $lang): string {
+    return match ($lang) {
+        'hinglish' => 'Language: write every question and answer in Hinglish (Hindi in Roman script, naturally mixed '
+                    . 'with English technical terms), e.g. "Paging ka main purpose kya hai?".',
+        'hindi'    => 'Language: write every question and answer in simple Hindi (Devanagari script). Keep formulas, '
+                    . 'units and standard technical terms in English where that is how students learn them.',
+        default    => 'Language: write in clear, simple English.',
+    };
+}
+
 /** @throws RuntimeException with a user-presentable message */
 function groqChat(array $messages, int $maxTokens = 1200, bool $json = false, string $effort = 'low'): string {
     $payload = [
