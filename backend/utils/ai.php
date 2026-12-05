@@ -46,13 +46,13 @@ function languageInstruction(?string $lang): string {
 }
 
 /** @throws RuntimeException with a user-presentable message */
-function groqChat(array $messages, int $maxTokens = 1200, bool $json = false): string {
+function groqChat(array $messages, int $maxTokens = 1200, bool $json = false, string $effort = 'low'): string {
     $payload = [
         'model'            => $_ENV['GROQ_MODEL'] ?? 'openai/gpt-oss-20b',
         'messages'         => $messages,
         'temperature'      => 0.6,
         'max_tokens'       => $maxTokens,
-        'reasoning_effort' => 'low',
+        'reasoning_effort' => $effort,
     ];
     if ($json) $payload['response_format'] = ['type' => 'json_object'];
 

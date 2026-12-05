@@ -5,10 +5,15 @@ const DECK_LEVELS = ['easy', 'medium', 'hard', 'mixed'];
 
 function levelInstruction(string $level): string {
     return match ($level) {
-        'easy'  => 'Difficulty: EASY — definitions, core facts and direct recall for building basics.',
-        'hard'  => 'Difficulty: HARD — exam-level application, tricky edge cases, multi-step reasoning and common traps.',
-        'mixed' => 'Difficulty: MIXED — roughly one third easy recall, one third medium understanding, one third hard exam-level.',
-        default => 'Difficulty: MEDIUM — conceptual understanding and standard exam-style questions.',
+        'easy'  => 'Difficulty: EASY. Definitions, key terms, core facts and simple one-step recall to build basics.',
+        'hard'  => 'Difficulty: HARD (previous-year-paper level). At least half the cards must be problems with given '
+                 . 'values to compute (numericals) or multi-step reasoning; the rest are tricky conceptual traps, edge '
+                 . 'cases or "which statement is FALSE" style checks. Do NOT ask plain "What is X?" or "Explain X" '
+                 . 'definition questions. Answers give the final result plus the key step in one or two lines.',
+        'mixed' => 'Difficulty: MIXED. About one third easy recall, one third conceptual "why/how" questions, and one '
+                 . 'third hard exam-level problems or numericals with the key step in the answer.',
+        default => 'Difficulty: MEDIUM. Conceptual "why/how/compare" questions and standard one- or two-step '
+                 . 'exam-style problems; avoid pure definitions.',
     };
 }
 
@@ -44,7 +49,7 @@ function generateCards(array $profile, string $exam, string $topic, string $note
         $cards = parseFlashcards(groqChat([
             ['role' => 'system', 'content' => 'You output only valid JSON.'],
             ['role' => 'user', 'content' => $prompt],
-        ], 4000, true));
+        ], 6000, true, $level === 'easy' ? 'low' : 'medium'));
         if ($cards) return array_slice($cards, 0, $quantity);
     } catch (RuntimeException $e) {
         $error = $e->getMessage();
