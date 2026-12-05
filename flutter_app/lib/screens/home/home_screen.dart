@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../app_theme.dart';
+import '../../widgets/tg_bottom_nav.dart';
 import '../../services/api_service.dart';
 import '../../services/notification_service.dart';
 import '../decks/decks_screen.dart';
@@ -72,42 +72,22 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(index: _index, children: _pages),
-      bottomNavigationBar: DecoratedBox(
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: kDivider, width: 0.7)),
-        ),
-        child: BottomNavigationBar(
-          currentIndex: _index,
-          onTap: (i) => setState(() => _index = i),
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.style_outlined),
-              activeIcon: Icon(Icons.style),
-              label: 'Decks',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.forum_outlined),
-              activeIcon: Icon(Icons.forum),
-              label: 'Groups',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.people_alt_outlined),
-              activeIcon: Icon(Icons.people_alt),
-              label: 'Partners',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.auto_awesome_outlined),
-              activeIcon: Icon(Icons.auto_awesome),
-              label: 'AI Tutor',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.settings_outlined),
-              activeIcon: Icon(Icons.settings),
-              label: 'Settings',
-            ),
-          ],
-        ),
+      body: FadeIndexedStack(index: _index, children: _pages),
+      bottomNavigationBar: TgBottomNav(
+        currentIndex: _index,
+        onTap: (i) => setState(() => _index = i),
+        items: [
+          TgNavItem(
+            icon: Icons.style_outlined,
+            activeIcon: Icons.style,
+            label: 'Decks',
+            badge: NotificationService.instance.unread,
+          ),
+          const TgNavItem(icon: Icons.forum_outlined, activeIcon: Icons.forum, label: 'Groups'),
+          const TgNavItem(icon: Icons.people_alt_outlined, activeIcon: Icons.people_alt, label: 'Partners'),
+          const TgNavItem(icon: Icons.auto_awesome_outlined, activeIcon: Icons.auto_awesome, label: 'AI Tutor'),
+          const TgNavItem(icon: Icons.settings_outlined, activeIcon: Icons.settings, label: 'Settings'),
+        ],
       ),
     );
   }
