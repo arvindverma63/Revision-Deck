@@ -23,5 +23,27 @@ if ($type === 'public') {
 
 $stmt = $db->prepare($sql);
 $stmt->execute($params);
+$decks = $stmt->fetchAll();
 
-sendSuccess($stmt->fetchAll());
+// Attach the user's own practice stats per deck (table may not exist before migration 005).
+try {
+    $ps = $db->prepare(
+        "SELECT deck_id, COUNT(*) AS sessions,
+                DATE_FORMAT(MAX(created_at), '%Y-%m-%dT%H:%i:%sZ') AS last_practiced_at,
+                SUBSTRING_INDEX(GROUP_CONCAT(ROUND(known * 100 / NULLIF(total, 0)) ORDER BY created_at DESC), ',', 1) AS last_score
+         FROM practice_sessions WHERE user_id = ? GROUP BY deck_id"
+    );
+    $ps->execute([$uid]);
+    $stats = [];
+    foreach ($ps->fetchAll() as $r) $stats[(int) $r['deck_id']] = $r;
+    foreach ($decks as &$d) {
+        $st = $stats[(int) $d['id']] ?? null;
+        $d['sessions']          = $st ? (int) $st['sessions'] : 0;
+        $d['last_practiced_at'] = $st['last_practiced_at'] ?? null;
+        $d['last_score']        = $st && $st['last_score'] !== null ? (int) $st['last_score'] : null;
+    }
+    unset($d);
+} catch (PDOException $e) {
+}
+
+sendSuccess($decks);
