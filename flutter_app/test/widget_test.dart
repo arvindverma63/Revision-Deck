@@ -3,8 +3,44 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:revision_deck/app_theme.dart';
 import 'package:revision_deck/widgets/chat_widgets.dart';
 import 'package:revision_deck/models/aspirant_profile.dart';
+import 'package:revision_deck/models/schedule_model.dart';
 
 void main() {
+  group('nextOccurrence', () {
+    final from = DateTime(2026, 12, 5, 18, 30); // Saturday 18:30
+
+    test('daily later today stays today', () {
+      expect(nextOccurrence(hour: 19, minute: 0, from: from), DateTime(2026, 12, 5, 19, 0));
+    });
+    test('daily earlier today moves to tomorrow', () {
+      expect(nextOccurrence(hour: 8, minute: 0, from: from), DateTime(2026, 12, 6, 8, 0));
+    });
+    test('weekly picks the next matching weekday', () {
+      expect(nextOccurrence(hour: 7, minute: 0, weekday: DateTime.monday, from: from), DateTime(2026, 12, 7, 7, 0));
+      expect(nextOccurrence(hour: 18, minute: 0, weekday: DateTime.saturday, from: from),
+          DateTime(2026, 12, 12, 18, 0));
+    });
+  });
+
+  test('DeckSchedule summary and clock formatting', () {
+    final s = DeckSchedule.fromJson({
+      'id': 1, 'topic': 'Paging', 'exam': 'GATE', 'quantity': 15, 'level': 'hard',
+      'frequency': 'weekly', 'local_time': '07:05', 'weekday': 1, 'active': true,
+      'next_run_at': '2026-12-07T01:35:00Z',
+    });
+    expect(s.summary, 'Every Mon · 7:05 AM · 15 hard cards');
+    expect(formatClock(0, 0), '12:00 AM');
+    expect(formatClock(13, 30), '1:30 PM');
+  });
+
+  test('timeAgo buckets', () {
+    final now = DateTime(2026, 12, 5, 12);
+    expect(timeAgo(now.subtract(const Duration(seconds: 20)), now: now), 'now');
+    expect(timeAgo(now.subtract(const Duration(minutes: 5)), now: now), '5m');
+    expect(timeAgo(now.subtract(const Duration(hours: 3)), now: now), '3h');
+    expect(timeAgo(now.subtract(const Duration(days: 2)), now: now), '2d');
+  });
+
   test('AspirantProfile round-trips JSON and reports completeness', () {
     final p = AspirantProfile.fromJson({
       'branch': 'Computer Science',

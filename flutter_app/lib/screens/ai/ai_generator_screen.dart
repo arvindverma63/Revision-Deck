@@ -9,6 +9,8 @@ import '../../widgets/chat_widgets.dart';
 import '../../widgets/animations.dart';
 import '../profile/aspirant_profile_screen.dart';
 import 'doubt_solver_screen.dart';
+import 'deck_builder_screen.dart';
+import '../notifications/notifications_screen.dart';
 
 class AiGeneratorScreen extends StatefulWidget {
   const AiGeneratorScreen({super.key});
@@ -78,6 +80,7 @@ class _AiGeneratorScreenState extends State<AiGeneratorScreen> with SingleTicker
               tooltip: 'New chat',
               onPressed: () => _askKey.currentState?.clear(),
             ),
+          const NotificationBell(),
           TgAppBarChip(
             label: _exam,
             onTap: () async {
@@ -233,6 +236,42 @@ class FlashcardGeneratorState extends State<FlashcardGenerator> with AutomaticKe
       child: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
+          FadeSlideIn(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              child: Material(
+                color: kPrimary.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(14),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => DeckBuilderScreen(initialTopic: _topic.text.trim()))),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        const TgAvatar(name: 'sched', size: 40, icon: Icons.event_repeat,
+                            colors: [Color(0xFF82B1FF), Color(0xFF665FFF)]),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('AI deck builder', style: tgStyle(15, w: FontWeight.w500)),
+                              Text('Choose level and quantity, get decks daily or weekly with reminders',
+                                  style: tgStyle(13, color: kSub)),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right, color: kPrimary),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
           Container(
             color: kSurface,
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),

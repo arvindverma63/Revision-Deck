@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/aspirant_profile.dart';
@@ -15,6 +16,9 @@ class ApiService {
   static const String _testModeKey = 'test_mode';
 
   static bool testMode = false;
+
+  /// Bumped whenever decks are created elsewhere (AI builder, schedules) so lists can reload.
+  static final ValueNotifier<int> decksChanged = ValueNotifier<int>(0);
   static Map<String, dynamic>? _me;
   static AspirantProfile? _aspirant;
   static bool _aspirantLoaded = false;

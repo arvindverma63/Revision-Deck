@@ -19,11 +19,11 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
-// Force all plugin subprojects to compile against SDK 36
+// Force all plugin subprojects to compile against SDK 37 (flutter_local_notifications needs 37)
 subprojects {
     plugins.withId("com.android.library") {
         extensions.configure<com.android.build.gradle.LibraryExtension> {
-            compileSdk = 36
+            compileSdk = 37
         }
     }
 }

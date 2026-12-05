@@ -6,6 +6,8 @@ import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/animations.dart';
 import 'create_deck_screen.dart';
+import '../ai/deck_builder_screen.dart';
+import '../notifications/notifications_screen.dart';
 import 'practice_screen.dart';
 
 class DecksScreen extends StatefulWidget {
@@ -27,6 +29,7 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
   void initState() {
     super.initState();
     _load();
+    ApiService.decksChanged.addListener(_load);
   }
 
   Future<void> _load() async {
@@ -73,6 +76,16 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
     if (created == true) _reload();
   }
 
+  void _showNewDeckOptions() {
+    showTgActions(context, title: 'New deck', actions: [
+      TgAction(Icons.auto_awesome, 'Generate with AI (once, daily or weekly)', () async {
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => const DeckBuilderScreen()));
+        _load();
+      }),
+      TgAction(Icons.edit_note, 'Create manually', _newDeck),
+    ]);
+  }
+
   void _showDeckActions(DeckModel deck) {
     showTgActions(context, title: deck.title, actions: [
       TgAction(Icons.play_circle_outline, 'Practise', () => _openDeck(deck, mine: true)),
@@ -117,6 +130,7 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
         title: 'RevisionDeck',
         hint: 'Search decks',
         onSearch: (q) => setState(() => _query = q.trim()),
+        actions: const [NotificationBell()],
         bottom: TabBar(
           controller: _tabs,
           isScrollable: true,
@@ -135,7 +149,7 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
             ),
       floatingActionButton: FloatingActionButton(
         heroTag: 'fab-decks',
-        onPressed: _newDeck,
+        onPressed: _showNewDeckOptions,
         tooltip: 'New deck',
         child: const Icon(Icons.add),
       ),
@@ -165,7 +179,7 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
                 title: 'No decks yet',
                 message: 'Create a deck and add flashcards, or let the AI Tutor make one from your notes.',
                 actionLabel: 'Create deck',
-                onAction: _newDeck,
+                onAction: _showNewDeckOptions,
               )
             : const TgEmptyState(
                 icon: Icons.public,
@@ -220,6 +234,7 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
 
   @override
   void dispose() {
+    ApiService.decksChanged.removeListener(_load);
     _tabs.dispose();
     super.dispose();
   }

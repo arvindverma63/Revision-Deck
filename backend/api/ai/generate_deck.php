@@ -26,8 +26,8 @@ try {
     sendError($e->getMessage(), 422);
 }
 
-$subject = $topic !== '' ? $topic : 'AI generated';
-$title   = trim((string) ($input['title'] ?? '')) ?: deckTitle($topic !== '' ? $topic : 'Study notes', $level);
+$subject = deckSubtitle($level);
+$title   = trim((string) ($input['title'] ?? '')) ?: ($topic !== '' ? $topic : 'My notes');
 $deckId  = createDeckWithCards($db, $uid, $title, $exam, $subject, $cards, $level);
 
 sendSuccess([

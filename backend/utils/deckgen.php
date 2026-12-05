@@ -87,8 +87,9 @@ function addNotification(PDO $db, string $uid, string $type, string $title, stri
        ->execute([$uid, $type, mb_substr($title, 0, 200), mb_substr($body, 0, 500), $deckId]);
 }
 
-function deckTitle(string $topic, string $level): string {
-    return $topic . ' · ' . ucfirst($level) . ' · ' . gmdate('j M');
+/** Shown as the deck subtitle, so scheduled decks on the same topic stay distinguishable. */
+function deckSubtitle(string $level): string {
+    return ucfirst($level) . ' · ' . gmdate('j M');
 }
 
 /** Advances a UTC run time by whole days/weeks until it is in the future (keeps the time of day). */
@@ -123,8 +124,8 @@ function runDueSchedules(PDO $db, ?string $uid, int $limit): int {
             $profile = loadAspirant($db, $s['user_id']);
             $cards   = generateCards($profile, $s['exam'], $s['topic'], (string) ($s['notes'] ?? ''),
                                      (int) $s['quantity'], $s['level']);
-            $deckId  = createDeckWithCards($db, $s['user_id'], deckTitle($s['topic'], $s['level']),
-                                           $s['exam'], $s['topic'], $cards, $s['level']);
+            $deckId  = createDeckWithCards($db, $s['user_id'], $s['topic'], $s['exam'],
+                                           deckSubtitle($s['level']), $cards, $s['level']);
             $db->prepare('UPDATE deck_schedules SET last_run_at = UTC_TIMESTAMP(), last_deck_id = ? WHERE id = ?')
                ->execute([$deckId, $s['id']]);
             addNotification($db, $s['user_id'], 'deck_ready', "Your $label deck is ready",

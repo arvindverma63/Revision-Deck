@@ -10,12 +10,14 @@ _Last updated: 2026-12-05_
 
 ## 1. Current status (start here)
 
-**Last completed step (2026-12-05, late):** Professional practice mode (swipe cards, counters, undo, review-missed
-results). Earlier the same day: aspirant profile, personalised AI Tutor and animations, now deployed.
+**Last completed step (2026-12-05, night):** AI deck builder (topic, exam, your material, quantity, level; once, daily or weekly),
+scheduled decks with phone reminders, and a Notifications page with a bell badge. The backend is deployed and verified end to end.
 
 **Next step:**
-1. On a phone: practise a deck (swipe and buttons), fill in **Settings → Aspirant profile**, try the AI Tutor quick actions,
-   and send a message in a group chat (Firestore rules still unverified, 6.4).
+1. On a phone (rebuild needed: new native plugin): create a daily schedule a few minutes ahead. Allow notifications,
+   check the reminder fires, tap it, and confirm Notifications opens and the deck is generated.
+2. Optional but recommended: add the Hostinger cron job (see 4.7) so decks are ready before the app is opened.
+3. Practise a deck, fill in the aspirant profile, and send a group chat message (Firestore rules still unverified, 6.4).
 2. Fix real OTP login (6.2) and restrict what the deploy exposes publicly (6.5).
 3. Optional: replace the invalid Gemini key (6.1). Flashcards already work via the Groq fallback.
 
@@ -125,6 +127,14 @@ except `/auth/verify` and `/health`.
 | POST | `/match/request` | Send match request |
 | POST | `/groups/create` · `/groups/join` · `/groups/checkin` | Group actions |
 | GET | `/groups/list` | My groups |
+| POST | `/ai/generate-deck` | body `{topic, exam, notes, quantity 5–30, level easy\|medium\|hard\|mixed}` → creates and saves a deck, returns `{deck_id, title, card_count}` |
+| GET | `/schedules/list` | User's deck schedules (`next_run_at` in UTC ISO) |
+| POST | `/schedules/create` | `{topic, exam, notes, quantity, level, frequency daily\|weekly, local_time HH:MM, weekday 1–7, first_run_at ISO}` (max 10) |
+| POST | `/schedules/update` · `/schedules/delete` | `{id, active}` / `{id}` |
+| POST | `/schedules/run-due` | Generates up to 2 due decks for the user (called on app open/resume) |
+| GET | `/notifications/list` | Latest 50 notifications (with linked deck) + `unread` |
+| GET | `/notifications/unread-count` | Badge count |
+| POST | `/notifications/read` | `{id}` or `{all: true}` |
 | POST | `/ai/generate-flashcards` | body `{text \| topic, exam, count}` → Gemini, falling back to Groq (JSON mode); personalised by profile |
 | POST | `/ai/solve-doubt` | body `{question, exam, history[]}` → Groq; system prompt includes aspirant profile and language |
 | GET | `/backend/health` | Health check (no `/api` prefix) |
@@ -133,7 +143,8 @@ Response shape: `{"success": true, "message": "...", "data": ...}` or `{"success
 
 ### 3.4 Database tables
 `users`, `decks`, `cards`, `matches`, `study_groups`, `group_members`, `checkins` (see `schema.sql`), plus
-`aspirant_profiles` (from `backend/migrations/002_aspirant_profiles.sql`).
+`aspirant_profiles` (from `backend/migrations/002_aspirant_profiles.sql`), and `deck_schedules` plus `notifications`
+(from `003_deck_schedules_notifications.sql`; their DATETIMEs are UTC).
 
 **Schema changes:** add a new idempotent file to `backend/migrations/` (for example `CREATE TABLE IF NOT EXISTS`). The deploy
 runs every `*.sql` there on each push. Don't edit `schema.sql` for existing deployments.
@@ -167,6 +178,17 @@ Schema changes after the first import are **not** applied automatically. Add a m
 - The app's onboarding screen has a **"Test Login (Dev mode)"** button. It sets `ApiService.testMode = true`.
 - In test mode the app sends `Bearer RD_TEST_BYPASS_2026`. The backend maps this to `test_user_rd_2026` without Firebase.
 - ⚠️ **Security:** this bypass is live in production. Remove it (or gate it by env flag) before public launch.
+
+### 4.7 Scheduled decks: how they run
+- **App side:** `NotificationService` (`flutter_local_notifications`) schedules a repeating local reminder per active schedule
+  at the user's local time (inexact mode, so no exact-alarm permission is needed). Reminders are re-synced from the server on every app open.
+  On open and resume, the app calls `POST /schedules/run-due`, which generates any due decks and adds notifications.
+- **Server side (optional, recommended):** add a Hostinger cron job (hPanel → Advanced → Cron Jobs, every 15 min):
+  `/usr/bin/php /home/u527601478/domains/fakepicker.com/public_html/revision/backend/cron/run_schedules.php`.
+  The script is CLI-only (404 over HTTP, and `backend/cron/.htaccess` denies access).
+- Runs are claimed atomically by advancing `next_run_at` first, so the app and cron can't double-generate.
+- **Android:** compileSdk **37** (the plugin requires it), core library desugaring, `POST_NOTIFICATIONS` and `RECEIVE_BOOT_COMPLETED`,
+  and the scheduled-notification receivers in `AndroidManifest.xml`.
 
 ### 4.4 Running the app
 ```powershell
@@ -247,6 +269,20 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ---
 
 ## 7. Changelog
+
+### 2026-12-05 (night)
+- **AI deck builder** (`screens/ai/deck_builder_screen.dart`): topic with profile-based chips, exam, optional pasted material,
+  5–30 cards, Easy/Medium/Hard/Mixed, and Once/Daily/Weekly with time, weekday and a "create first deck now" switch. It shows a
+  generation dialog, a "Deck ready → Practise now" sheet, and a scheduled-decks list (pause, generate now, delete).
+  Reached from the Decks + button ("Generate with AI"), an AI Tutor Flashcards banner, Settings → Study tools, and Notifications.
+- **Notifications:** bell with unread badge (Decks and AI Tutor headers), a Notifications page grouped by day (unread highlight,
+  tap to practise the linked deck, mark all read), local phone reminders, tap-to-open, plus catch-up generation on app open and resume.
+- **Backend:** migration 003, `utils/deckgen.php` (generation with Groq first, Gemini fallback; strict level instructions,
+  medium reasoning effort for non-easy decks), endpoints listed in 3.3, CLI cron script.
+  Generated decks are titled by topic, with subtitle "Level · date".
+- Verified: API end to end (generate → schedule → run-due → notification → next run +1 day). Hard decks now produce GATE-style
+  numericals. Web preview of bell, Notifications, builder (weekly options) and the full "Once" generation flow. 13 unit tests pass,
+  analyze is clean, APK builds.
 
 ### 2026-12-05 (late)
 - Push credentials fixed by user. Aspirant profile, personalised AI and Groq flashcards are **live**

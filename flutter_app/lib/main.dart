@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'firebase_options.dart';
 import 'services/auth_service.dart';
 import 'services/api_service.dart';
+import 'services/notification_service.dart';
 import 'screens/splash_screen.dart';
 import 'app_theme.dart';
 
@@ -11,6 +12,11 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await ApiService.loadTestMode();
+  try {
+    await NotificationService.instance.init();
+  } catch (_) {
+    // Reminders are optional; the app works without them.
+  }
   runApp(const RevisionDeckApp());
 }
 

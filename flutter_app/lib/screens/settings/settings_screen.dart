@@ -8,6 +8,8 @@ import '../../widgets/chat_widgets.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../onboarding/vibe_check_screen.dart';
 import '../profile/aspirant_profile_screen.dart';
+import '../ai/deck_builder_screen.dart';
+import '../notifications/notifications_screen.dart';
 
 const _kAppVersion = '1.0.0';
 
@@ -235,6 +237,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
             ],
+            const SizedBox(height: 12),
+            TgSection(
+              header: 'Study tools',
+              children: [
+                TgSettingsRow(
+                  icon: Icons.event_repeat,
+                  title: 'Scheduled AI decks',
+                  subtitle: 'Daily or weekly decks with reminders',
+                  chevron: true,
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DeckBuilderScreen())),
+                ),
+                TgSettingsRow(
+                  icon: Icons.notifications_outlined,
+                  title: 'Notifications',
+                  showDivider: false,
+                  chevron: true,
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen())),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
             TgSection(
               header: 'Help',
