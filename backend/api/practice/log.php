@@ -28,7 +28,8 @@ $db->prepare(
     max(0, min(86400, (int) ($input['duration_sec'] ?? 0))),
     !empty($input['review_round']) ? 1 : 0,
 ]);
+$sessionId = (int) $db->lastInsertId();
 
 $db->prepare('UPDATE users SET last_active = NOW() WHERE id = ?')->execute([$uid]);
 
-sendSuccess(['id' => (int) $db->lastInsertId()], 'Session saved');
+sendSuccess(['id' => $sessionId], 'Session saved');
