@@ -7,6 +7,8 @@ import '../../widgets/tg_widgets.dart';
 import '../../widgets/animations.dart';
 import 'create_deck_screen.dart';
 import 'deck_edit_screen.dart';
+import '../history/practice_history_screen.dart';
+import '../../models/schedule_model.dart' show timeAgo;
 import '../ai/deck_builder_screen.dart';
 import '../notifications/notifications_screen.dart';
 import 'practice_screen.dart';
@@ -90,6 +92,9 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
   void _showDeckActions(DeckModel deck) {
     showTgActions(context, title: deck.title, actions: [
       TgAction(Icons.play_circle_outline, 'Practise', () => _openDeck(deck, mine: true)),
+      TgAction(Icons.history, 'Practice history', () {
+        Navigator.push(context, MaterialPageRoute(builder: (_) => PracticeHistoryScreen(deck: deck)));
+      }),
       TgAction(Icons.edit_outlined, 'Edit deck and cards', () async {
         await Navigator.push(context, MaterialPageRoute(builder: (_) => DeckEditScreen(deck: deck)));
         _load();
@@ -117,6 +122,11 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
     }
   }
 
+  static String _ago(DateTime t) {
+    final label = timeAgo(t);
+    return label == 'now' ? 'just now' : (label.contains('/') ? 'on $label' : '$label ago');
+  }
+
   List<DeckModel> _filter(List<DeckModel> decks) {
     if (_query.isEmpty) return decks;
     final q = _query.toLowerCase();
@@ -135,7 +145,14 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
         title: 'RevisionDeck',
         hint: 'Search decks',
         onSearch: (q) => setState(() => _query = q.trim()),
-        actions: const [NotificationBell()],
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.history),
+            tooltip: 'Practice history',
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PracticeHistoryScreen())),
+          ),
+          const NotificationBell(),
+        ],
         bottom: TabBar(
           controller: _tabs,
           isScrollable: true,
@@ -203,9 +220,14 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
         itemCount: items.length,
         itemBuilder: (_, i) {
           final d = items[i];
+          final practised = d.lastPracticedAt;
           final parts = [
-            d.exam,
-            if (d.subject.isNotEmpty) d.subject,
+            if (practised != null)
+              'Practised ${_ago(practised)}${d.lastScore != null ? ' · ${d.lastScore}%' : ''}'
+            else ...[
+              d.exam,
+              if (d.subject.isNotEmpty) d.subject,
+            ],
             if (!mine && (d.creatorName ?? '').isNotEmpty) 'by ${d.creatorName}',
           ];
           return TgListRow(

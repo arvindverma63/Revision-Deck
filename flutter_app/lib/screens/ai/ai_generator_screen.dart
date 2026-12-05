@@ -74,12 +74,18 @@ class _AiGeneratorScreenState extends State<AiGeneratorScreen> with SingleTicker
       appBar: AppBar(
         title: const Text('AI Tutor'),
         actions: [
-          if (onAsk)
+          if (onAsk) ...[
+            IconButton(
+              icon: const Icon(Icons.history),
+              tooltip: 'Chat history',
+              onPressed: () => _askKey.currentState?.showAllChats(),
+            ),
             IconButton(
               icon: const Icon(Icons.add_comment_outlined),
               tooltip: 'New chat',
               onPressed: () => _askKey.currentState?.clear(),
             ),
+          ],
           const NotificationBell(),
           TgAppBarChip(
             label: _exam,

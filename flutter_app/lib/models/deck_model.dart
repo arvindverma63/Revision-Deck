@@ -31,6 +31,9 @@ class DeckModel {
   final bool isPublic;
   final int cardCount;
   final String? creatorName;
+  final int sessions;
+  final DateTime? lastPracticedAt;
+  final int? lastScore;
 
   const DeckModel({
     required this.id,
@@ -41,6 +44,9 @@ class DeckModel {
     required this.isPublic,
     required this.cardCount,
     this.creatorName,
+    this.sessions = 0,
+    this.lastPracticedAt,
+    this.lastScore,
   });
 
   factory DeckModel.fromJson(Map<String, dynamic> json) => DeckModel(
@@ -52,5 +58,10 @@ class DeckModel {
         isPublic: json['is_public'] == 1 || json['is_public'] == true,
         cardCount: json['card_count'] ?? 0,
         creatorName: json['creator_name'] as String?,
+        sessions: (json['sessions'] as num?)?.toInt() ?? 0,
+        lastPracticedAt: json['last_practiced_at'] is String
+            ? DateTime.tryParse(json['last_practiced_at'] as String)?.toLocal()
+            : null,
+        lastScore: (json['last_score'] as num?)?.toInt(),
       );
 }

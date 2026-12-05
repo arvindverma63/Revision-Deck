@@ -84,6 +84,22 @@ class _PracticeScreenState extends State<PracticeScreen> {
     if (_done) {
       _stopwatch.stop();
       HapticFeedback.mediumImpact();
+      _logSession();
+    }
+  }
+
+  Future<void> _logSession() async {
+    try {
+      await context.read<ApiService>().post('/practice/log', {
+        'deck_id': widget.deck.id,
+        'known': _known,
+        'total': _session.length,
+        'duration_sec': _stopwatch.elapsed.inSeconds,
+        'review_round': _reviewingMissed,
+      });
+      ApiService.decksChanged.value++;
+    } catch (_) {
+      // History is best-effort; never interrupt the result screen.
     }
   }
 

@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../models/aspirant_profile.dart';
+import '../../models/history_model.dart';
+import '../../models/schedule_model.dart' show timeAgo;
 import '../../services/api_service.dart';
 import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
 import '../../widgets/animations.dart';
+import 'chat_history_screen.dart';
 
 const _kSuggestions = {
   'GATE': ['Explain deadlock with an example', 'TCP vs UDP — key differences', 'What is normalization in DBMS?'],
@@ -27,8 +30,10 @@ class _ChatMsg {
   final bool fromUser;
   final bool error;
   final String? retryPrompt;
-  final DateTime time = DateTime.now();
-  _ChatMsg(this.text, {required this.fromUser, this.error = false, this.retryPrompt});
+  final String? retryDisplay;
+  final DateTime time;
+  _ChatMsg(this.text, {required this.fromUser, this.error = false, this.retryPrompt, this.retryDisplay, DateTime? time})
+      : time = time ?? DateTime.now();
 }
 
 class DoubtSolverScreen extends StatefulWidget {
@@ -57,16 +62,85 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
   final _input = TextEditingController();
   final List<_ChatMsg> _messages = [];
   bool _thinking = false;
+  bool _openingChat = false;
+  int? _chatId;
+  String? _topic;
+  List<AiChat> _recent = [];
 
   @override
   bool get wantKeepAlive => true;
 
   bool get hasMessages => _messages.isNotEmpty;
 
-  void clear() => setState(() {
-        _messages.clear();
-        _thinking = false;
+  @override
+  void initState() {
+    super.initState();
+    _loadRecent();
+  }
+
+  Future<void> _loadRecent() async {
+    try {
+      final res = await context.read<ApiService>().get('/chats/list');
+      if (!mounted) return;
+      setState(() => _recent = (res.data['data'] as List)
+          .map((j) => AiChat.fromJson(Map<String, dynamic>.from(j as Map)))
+          .take(3)
+          .toList());
+    } catch (_) {}
+  }
+
+  void clear() {
+    setState(() {
+      _messages.clear();
+      _thinking = false;
+      _chatId = null;
+      _topic = null;
+    });
+    _loadRecent();
+  }
+
+  /// Loads a saved chat so the student can read and continue it.
+  Future<void> openChat(int chatId) async {
+    setState(() {
+      _openingChat = true;
+      _messages.clear();
+    });
+    try {
+      final res = await context.read<ApiService>().get('/chats/messages', params: {'chat_id': chatId});
+      final data = res.data['data'] as Map;
+      if (!mounted) return;
+      setState(() {
+        _chatId = chatId;
+        _topic = (data['chat'] as Map)['topic'] as String?;
+        for (final m in data['messages'] as List) {
+          final fromUser = m['role'] == 'user';
+          final display = m['display'] as String?;
+          _messages.add(_ChatMsg(
+            fromUser ? ((display ?? '').isNotEmpty ? display! : m['content'] as String) : m['content'] as String,
+            fromUser: fromUser,
+            time: DateTime.tryParse((m['created_at'] ?? '') as String)?.toLocal(),
+          ));
+        }
       });
+    } catch (e) {
+      if (mounted) showTgSnack(context, apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _openingChat = false);
+    }
+  }
+
+  Future<void> _renameTopic() async {
+    final id = _chatId;
+    if (id == null) return;
+    final t = await promptTgText(context, title: 'Rename chat', initial: _topic ?? '', hint: 'Topic');
+    if (t == null || t.isEmpty || !mounted) return;
+    try {
+      await context.read<ApiService>().post('/chats/rename', {'chat_id': id, 'topic': t});
+      if (mounted) setState(() => _topic = t);
+    } catch (e) {
+      if (mounted) showTgSnack(context, apiErrorMessage(e));
+    }
+  }
 
   AspirantProfile? get _p => widget.profile;
 
@@ -101,13 +175,20 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
       final res = await context.read<ApiService>().post('/ai/solve-doubt', {
         'question': question,
         'exam': widget.exam,
-        'history': historyTail,
+        if (display != null) 'display': display,
+        if (_chatId != null) 'chat_id': _chatId else 'history': historyTail,
       });
       if (!mounted) return;
-      setState(() => _messages.add(_ChatMsg(res.data['data']['answer'] as String, fromUser: false)));
+      final data = res.data['data'] as Map;
+      setState(() {
+        _messages.add(_ChatMsg(data['answer'] as String, fromUser: false));
+        if (data['chat_id'] != null) _chatId = (data['chat_id'] as num).toInt();
+        if (data['topic'] is String) _topic = data['topic'] as String;
+      });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _messages.add(_ChatMsg(apiErrorMessage(e), fromUser: false, error: true, retryPrompt: question)));
+      setState(() => _messages.add(_ChatMsg(apiErrorMessage(e),
+          fromUser: false, error: true, retryPrompt: question, retryDisplay: display)));
     } finally {
       if (mounted) setState(() => _thinking = false);
     }
@@ -171,7 +252,11 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
     return TgChatBackground(
       child: Column(
         children: [
-          Expanded(child: _messages.isEmpty && !_thinking ? _buildHome() : _buildChat()),
+          Expanded(
+            child: _openingChat
+                ? const Center(child: CircularProgressIndicator(color: Colors.white))
+                : (_messages.isEmpty && !_thinking ? _buildHome() : _buildChat()),
+          ),
           TgChatInput(
             controller: _input,
             onSend: ask,
@@ -258,8 +343,81 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
             ],
           ),
         ),
+        if (_recent.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          FadeSlideIn(
+            delay: const Duration(milliseconds: 480),
+            child: Material(
+              color: kSurface,
+              borderRadius: BorderRadius.circular(14),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 6, 2),
+                    child: Row(
+                      children: [
+                        Text('Recent chats', style: tgStyle(15, w: FontWeight.w500, color: kPrimary)),
+                        const Spacer(),
+                        TextButton(onPressed: showAllChats, child: const Text('See all')),
+                      ],
+                    ),
+                  ),
+                  for (var i = 0; i < _recent.length; i++)
+                    InkWell(
+                      onTap: () => openChat(_recent[i].id),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+                        child: Row(
+                          children: [
+                            TgAvatar(name: _recent[i].topic, size: 38),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(_recent[i].topic,
+                                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                                      style: tgStyle(15, w: FontWeight.w500)),
+                                  Text(
+                                    normalizeAiText(_recent[i].preview).replaceAll('**', '').replaceAll('\n', ' '),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: tgStyle(13, color: kSub),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(timeAgo(_recent[i].updatedAt), style: tgStyle(12, color: kHint)),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ],
     );
+  }
+
+  /// Opens the saved-chats list; continues the chosen chat or starts a new one.
+  Future<void> showAllChats() async {
+    final chosen = await Navigator.push<int>(
+      context,
+      MaterialPageRoute(builder: (_) => const ChatHistoryScreen()),
+    );
+    if (!mounted) return;
+    if (chosen == null) {
+      _loadRecent();
+    } else if (chosen == 0) {
+      clear();
+    } else {
+      openChat(chosen);
+    }
   }
 
   Widget _profileCard() {
@@ -364,12 +522,45 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
       ));
     }
 
-    return SelectionArea(
-      child: ListView(
-        reverse: true,
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-        children: items.reversed.toList(),
-      ),
+    return Column(
+      children: [
+        if (_topic != null)
+          FadeSlideIn(
+            offset: const Offset(0, -0.3),
+            child: Material(
+              color: Colors.white.withValues(alpha: 0.92),
+              child: InkWell(
+                onTap: _renameTopic,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.topic_outlined, size: 18, color: kPrimary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(_topic!,
+                            maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: tgStyle(14.5, w: FontWeight.w500)),
+                      ),
+                      Text('Saved', style: tgStyle(12, color: kSuccess)),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.edit_outlined, size: 16, color: kHint),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        Expanded(
+          child: SelectionArea(
+            child: ListView(
+              reverse: true,
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+              children: items.reversed.toList(),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -377,7 +568,7 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
     if (m.error) {
       return Padding(
         padding: const EdgeInsets.only(left: 40, bottom: 6),
-        child: _SmallChip(icon: Icons.refresh, label: 'Retry', onTap: () => ask(m.retryPrompt)),
+        child: _SmallChip(icon: Icons.refresh, label: 'Retry', onTap: () => ask(m.retryPrompt, m.retryDisplay)),
       );
     }
     return Padding(

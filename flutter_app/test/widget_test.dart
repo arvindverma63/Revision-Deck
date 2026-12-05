@@ -4,8 +4,30 @@ import 'package:revision_deck/app_theme.dart';
 import 'package:revision_deck/widgets/chat_widgets.dart';
 import 'package:revision_deck/models/aspirant_profile.dart';
 import 'package:revision_deck/models/schedule_model.dart';
+import 'package:revision_deck/models/history_model.dart';
 
 void main() {
+  group('practice history helpers', () {
+    final now = DateTime(2026, 12, 5, 20);
+    test('dayStreak counts consecutive days ending today or yesterday', () {
+      expect(dayStreak([now, now.subtract(const Duration(days: 1)), now.subtract(const Duration(days: 2))], now: now), 3);
+      expect(dayStreak([now.subtract(const Duration(days: 1))], now: now), 1);
+      expect(dayStreak([now.subtract(const Duration(days: 3))], now: now), 0);
+    });
+    test('cardsPerDay buckets the last 7 days', () {
+      PracticeSession s(DateTime t, int total) =>
+          PracticeSession(id: 0, known: 0, total: total, durationSec: 0, reviewRound: false, createdAt: t);
+      final counts = cardsPerDay([s(now, 10), s(now, 5), s(now.subtract(const Duration(days: 6)), 3)], now: now);
+      expect(counts, [3, 0, 0, 0, 0, 0, 15]);
+    });
+    test('formatDuration and summary accuracy', () {
+      expect(formatDuration(45), '45s');
+      expect(formatDuration(95), '1m 35s');
+      expect(formatDuration(3720), '1h 2m');
+      expect(PracticeSummary.fromJson({'sessions': 2, 'cards': 18, 'known': 15, 'seconds': 115}).accuracy, 83);
+    });
+  });
+
   group('nextOccurrence', () {
     final from = DateTime(2026, 12, 5, 18, 30); // Saturday 18:30
 

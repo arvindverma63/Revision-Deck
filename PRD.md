@@ -127,6 +127,11 @@ except `/auth/verify` and `/health`.
 | POST | `/match/request` | Send match request |
 | POST | `/groups/create` · `/groups/join` · `/groups/checkin` | Group actions |
 | GET | `/groups/list` | My groups |
+| POST | `/practice/log` | `{deck_id, known, total, duration_sec, review_round}` after each practice round |
+| GET | `/practice/history?deck_id=` | Sessions (latest 200, with deck) + summary `{sessions, cards, known, seconds}` |
+| GET | `/chats/list` | Saved AI chats (topic, exam, updated_at, message_count, preview) |
+| GET | `/chats/messages?chat_id=` | Chat + messages (`content`, optional `display`) |
+| POST | `/chats/rename` · `/chats/delete` | `{chat_id, topic}` / `{chat_id}` |
 | POST | `/ai/generate-deck` | body `{topic, exam, notes, quantity 5–30, level easy\|medium\|hard\|mixed}` → creates and saves a deck, returns `{deck_id, title, card_count}` |
 | GET | `/schedules/list` | User's deck schedules (`next_run_at` in UTC ISO) |
 | POST | `/schedules/create` | `{topic, exam, notes, quantity, level, frequency daily\|weekly, local_time HH:MM, weekday 1–7, first_run_at ISO}` (max 10) |
@@ -269,6 +274,20 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ---
 
 ## 7. Changelog
+
+### 2026-12-05 (night, 4)
+- **Practice history:** every finished round (including "review missed" rounds, tagged) is saved via `POST /practice/log`.
+  The **Practice history** screen (Decks header history icon, deck ⋮ → Practice history, Settings → Study tools) shows
+  Sessions / Cards / Accuracy / Day-streak tiles, a 7-day cards chart, and day-grouped sessions with score rings and durations.
+  Tap a session to practise again. Deck rows show "Practised 5m ago · 80%" (`decks/list` now returns `sessions`,
+  `last_practiced_at`, `last_score`).
+- **Topic-wise AI chats:** `solve-doubt` saves each conversation (`ai_chats` / `ai_messages`; a message stores the full prompt and
+  a short `display` label). New chats get an AI-generated 2–5 word topic title. Follow-ups send `chat_id` and the server builds
+  context from the saved messages. The AI Tutor home has "Recent chats" (top 3), the header has chat history and new chat, and an
+  open chat has a topic header (tap to rename). The **AI chats** screen supports search, open, rename and delete.
+- Backend: migration 005, endpoints `practice/log`, `practice/history`, `chats/list|messages|rename|delete`.
+- Verified live and in preview: 3 logged sessions with summary and stats; chat created ("Study Day Schedule"), continued with context,
+  renamed to "OS study plan", reopened from Recent chats. 16 unit tests pass, analyze is clean, APK builds.
 
 ### 2026-12-05 (night, 3)
 - **Professional bottom navigation** (`widgets/tg_bottom_nav.dart`): custom Telegram-style bar with a soft shadow, an animated

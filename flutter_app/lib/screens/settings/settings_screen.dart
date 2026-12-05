@@ -9,6 +9,7 @@ import '../onboarding/onboarding_screen.dart';
 import '../onboarding/vibe_check_screen.dart';
 import '../profile/aspirant_profile_screen.dart';
 import '../ai/deck_builder_screen.dart';
+import '../history/practice_history_screen.dart';
 import '../notifications/notifications_screen.dart';
 
 const _kAppVersion = '1.0.0';
@@ -247,6 +248,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   subtitle: 'Daily or weekly decks with reminders',
                   chevron: true,
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DeckBuilderScreen())),
+                ),
+                TgSettingsRow(
+                  icon: Icons.history,
+                  title: 'Practice history',
+                  subtitle: 'Scores, time and streak for every session',
+                  chevron: true,
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PracticeHistoryScreen())),
                 ),
                 TgSettingsRow(
                   icon: Icons.notifications_outlined,
