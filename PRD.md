@@ -250,6 +250,9 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 - Onboarding: Telegram-style phone and code screens with a round → FAB, "Your info" step, study style as checkmark lists.
 - Test login persists across restarts. Dio timeouts added. Profile cached via `ApiService.me()`.
 - Backend: `GET /api/users/me`. The tutor prompt asks for plain chat-friendly text (no tables or LaTeX).
+- AI replies are normalised in the app (`normalizeAiText` in `chat_widgets.dart`). Markdown tables become
+  "**Row** / Header: value" lines, and `<br>`, HTML tags, headings, LaTeX and backticks are cleaned up. The server prompt also asks for
+  plain text, but that only takes effect after the push (6.0).
 - Tests: replaced the broken template test with unit tests for the avatar, date and markdown helpers.
 - Verified: `flutter analyze` clean, `flutter test` passing, `flutter build apk --debug` OK, plus a web-preview walkthrough
   (decks, add card, practice, groups create, AI ask and flashcard error, onboarding).

@@ -20,16 +20,72 @@ String formatDay(DateTime t) {
 
 bool isSameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 
-/// Renders `**bold**` spans and strips stray markdown/LaTeX from AI replies.
-TextSpan richMessage(String text, TextStyle style) {
-  final cleaned = text
-      .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
+List<String> _tableCells(String line) {
+  var s = line.trim();
+  if (s.startsWith('|')) s = s.substring(1);
+  if (s.endsWith('|')) s = s.substring(0, s.length - 1);
+  return s.split('|').map((c) => c.trim()).toList();
+}
+
+bool _isTableSeparator(String line) => RegExp(r'^\s*\|?[\s:|-]+\|?\s*$').hasMatch(line) && line.contains('-');
+
+/// Turns markdown tables into "**first cell**" + "Header: value" lines, which read well in a narrow bubble.
+String _flattenTables(String text) {
+  final lines = text.split('\n');
+  final out = <String>[];
+  var i = 0;
+  while (i < lines.length) {
+    final isTable = lines[i].trim().startsWith('|') &&
+        i + 1 < lines.length &&
+        _isTableSeparator(lines[i + 1]);
+    if (!isTable) {
+      out.add(lines[i]);
+      i++;
+      continue;
+    }
+    final headers = _tableCells(lines[i]);
+    i += 2;
+    while (i < lines.length && lines[i].trim().startsWith('|')) {
+      final cells = _tableCells(lines[i]);
+      if (cells.isNotEmpty && cells.first.isNotEmpty) out.add('**${cells.first.replaceAll('**', '')}**');
+      for (var c = 1; c < cells.length; c++) {
+        if (cells[c].isEmpty) continue;
+        final label = c < headers.length ? headers[c].replaceAll('**', '') : '';
+        final value = cells[c].replaceAll(RegExp(r'\s*<br\s*/?>\s*', caseSensitive: false), '\n');
+        out.add(label.isEmpty ? value : '$label: $value');
+      }
+      out.add('');
+      i++;
+    }
+  }
+  return out.join('\n');
+}
+
+/// Normalises AI replies (markdown, HTML breaks, tables, LaTeX) into plain chat text with `**bold**` markers.
+String normalizeAiText(String text) {
+  var t = _flattenTables(text.replaceAll('\r\n', '\n'));
+  t = t.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n');
+  t = t.replaceAll(RegExp(r'</?(p|div|ul|ol|li|b|strong|i|em)[^>]*>', caseSensitive: false), '');
+  t = t.replaceAll('&nbsp;', ' ').replaceAll('&amp;', '&').replaceAll('&lt;', '<').replaceAll('&gt;', '>');
+  t = t
+      .replaceAllMapped(RegExp(r'^#{1,6}\s*(.+)$', multiLine: true),
+          (m) => '**${m[1]!.replaceAll('**', '').trim()}**')
       .replaceAll(r'\(', '')
       .replaceAll(r'\)', '')
+      .replaceAll(r'\[', '')
+      .replaceAll(r'\]', '')
+      .replaceAll('`', '')
       .replaceAll(RegExp(r'^\s*-{3,}\s*$', multiLine: true), '')
-      .replaceAll(RegExp(r'^\s*[-*]\s+', multiLine: true), '• ')
-      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
-      .trim();
+      .replaceAll(RegExp(r'^\s*[-*•]\s+', multiLine: true), '• ')
+      .replaceAll(RegExp(r'\*{4,}'), '')
+      .replaceAll(RegExp(r'[ \t]+\n'), '\n')
+      .replaceAll(RegExp(r'\n{3,}'), '\n\n');
+  return t.trim();
+}
+
+/// Renders `**bold**` spans from an AI reply after normalising it.
+TextSpan richMessage(String text, TextStyle style) {
+  final cleaned = normalizeAiText(text);
   final spans = <TextSpan>[];
   final parts = cleaned.split('**');
   for (var i = 0; i < parts.length; i++) {
