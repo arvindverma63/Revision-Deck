@@ -10,25 +10,27 @@ _Last updated: 2026-12-05_
 
 ## 1. Current status (start here)
 
-**Last completed step:** Compact Telegram-style UI redesign + Settings tab + add-card flow, committed locally
-(`15f6a52` and follow-up). Verified in a web preview against the live API; Android debug APK builds.
+**Last completed step (2026-12-05, evening):** Aspirant profile + personalised AI Tutor (quick actions, follow-ups,
+chat memory, Groq flashcard fallback), animations, and fixes for the two group-chat crashes. All committed **locally only**.
 
 **Next step:**
-1. **Fix git push credentials (6.0).** The redesign commits are local only; push is rejected (403).
-   Until pushed, the backend `GET /api/users/me` isn't deployed, so the **Settings tab shows "Route not found"**.
-2. Push → CI deploys backend → re-test Settings on a phone (`flutter run`).
-3. Replace the invalid Gemini API key (6.1).
+1. **Fix git push credentials (6.0).** 4+ commits are local; push is rejected (403). Nothing below is live until pushed.
+2. Push → CI deploys: runs `backend/migrations/002_aspirant_profiles.sql`, adds `/users/me` and `/profile/aspirant`,
+   personalised tutor and Groq flashcard fallback.
+3. On a phone: hot-restart, open **Settings → Aspirant profile**, fill it in, then test AI Tutor quick actions,
+   "Make flashcards", and a group chat (send a message).
+4. Optional: replace the invalid Gemini key (6.1). Flashcards work without it once deployed (Groq fallback).
 
 | Area | State |
 |---|---|
 | Backend API (decks, cards, groups, match, users) | ✅ Working on production |
-| `GET /api/users/me` (Settings profile) | ⏳ Written, **not deployed** (push blocked) |
-| AI Doubt Solver (Groq `openai/gpt-oss-20b`) | ✅ Working (verified in new chat UI) |
-| AI Flashcard Generator (Gemini) | ❌ Gemini API key invalid (UI shows the error inline) |
-| Test login (no Firebase OTP) | ✅ Working, now persists across app restarts |
+| `/users/me`, `/profile/aspirant`, personalised AI, Groq flashcards | ⏳ Written and linted, **not deployed** (push blocked) |
+| AI Tutor chat (Groq `openai/gpt-oss-20b`) | ✅ Live; new UI verified in web preview |
+| AI Flashcard Generator | ⚠️ Live server still Gemini-only (invalid key); Groq fallback awaits deploy |
+| Test login (no Firebase OTP) | ✅ Working, persists across restarts |
 | Real Phone OTP login | ❌ Broken (`verify.php` bug + Firebase billing not enabled) |
-| Group chat (Firestore) | ⚠️ Restyled; not yet tested on a device (Firestore rules unknown) |
-| UI redesign v2 (compact Telegram style) | ✅ Done; analyze clean, tests pass, APK builds |
+| Group chat (Firestore) | 🔧 Hero-tag and empty-document-path crashes fixed; needs device re-test (rules unknown) |
+| UI (compact Telegram style + animations) | ✅ analyze clean, 8 tests pass, APK builds |
 | CI/CD deploy | ✅ Works on push, but push currently blocked (6.0) |
 
 ---
@@ -114,6 +116,8 @@ except `/auth/verify` and `/health`.
 | POST | `/auth/verify` | Verify Firebase token, create user if new |
 | POST | `/users/update` | Update profile / vibe check (partial fields OK) |
 | GET | `/users/me` | Current user's profile (Settings, chat sender name) |
+| GET | `/profile/aspirant` | Aspirant profile (`data: null` if not set up) |
+| POST | `/profile/aspirant` | Upsert: `branch, attempt, daily_hours, prep_stage, strong_subjects[], weak_subjects[], goal, language` |
 | POST | `/decks/create` | Create deck |
 | GET | `/decks/list?type=mine\|public&exam=` | List decks |
 | POST | `/decks/delete` | Delete deck |
@@ -123,14 +127,24 @@ except `/auth/verify` and `/health`.
 | POST | `/match/request` | Send match request |
 | POST | `/groups/create` · `/groups/join` · `/groups/checkin` | Group actions |
 | GET | `/groups/list` | My groups |
-| POST | `/ai/generate-flashcards` | body `{text, exam}` → Gemini |
-| POST | `/ai/solve-doubt` | body `{question, exam}` → Groq |
+| POST | `/ai/generate-flashcards` | body `{text \| topic, exam, count}` → Gemini, falling back to Groq (JSON mode); personalised by profile |
+| POST | `/ai/solve-doubt` | body `{question, exam, history[]}` → Groq; system prompt includes aspirant profile and language |
 | GET | `/backend/health` | Health check (no `/api` prefix) |
 
 Response shape: `{"success": true, "message": "...", "data": ...}` or `{"success": false, "error": "..."}`.
 
 ### 3.4 Database tables
-`users`, `decks`, `cards`, `matches`, `study_groups`, `group_members`, `checkins`. See `schema.sql`.
+`users`, `decks`, `cards`, `matches`, `study_groups`, `group_members`, `checkins` (see `schema.sql`), plus
+`aspirant_profiles` (from `backend/migrations/002_aspirant_profiles.sql`).
+
+**Schema changes:** add a new idempotent file to `backend/migrations/` (for example `CREATE TABLE IF NOT EXISTS`). The deploy
+runs every `*.sql` there on each push. Don't edit `schema.sql` for existing deployments.
+
+### 3.5 AI personalisation
+`backend/utils/ai.php`: `loadAspirant()` merges the `users` row with the aspirant profile. `aspirantContext()` turns it into a
+"Student profile" block for prompts, and `languageInstruction()` handles English, Hinglish or Hindi. `groqChat()` and `geminiText()`
+are the shared clients, and `parseFlashcards()` handles robust JSON extraction. The app also cleans AI text
+(`normalizeAiText`: tables, HTML, markdown, LaTeX → readable text).
 
 ---
 
@@ -234,6 +248,24 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ---
 
 ## 7. Changelog
+
+### 2026-12-05 (evening)
+- **Fixed group chat crashes:** "multiple heroes share the same tag" (each FAB now has a unique `heroTag`, needed because
+  `IndexedStack` keeps every tab alive), and "document path must be a non-empty string" (`firestore_id` was `''`; the app
+  falls back to the group id and the backend stores NULL).
+- **Aspirant profile:** new `aspirant_profiles` table, migration, `GET/POST /api/profile/aspirant`, and a profile screen
+  (exam, year, branch, attempt, stage, daily-hours slider, weak and strong subject chips, goal, AI language) with a completeness bar.
+  Reached from Settings and the AI Tutor card.
+- **Personalised AI Tutor:** the profile is injected into every prompt, along with the last 6 chat turns and the preferred language.
+  The Ask home has a greeting, a profile card ("Tuned for you" or "Personalise your tutor"), 4 quick actions (Plan my day, Quiz me,
+  Explain, Revision plan) and suggestions based on weak subjects. Each answer has Copy and Make flashcards; the latest answer also has
+  Explain simpler, Give an example and Quiz me on this. Errors have a Retry chip, and there's a New chat button.
+- **Flashcards:** Groq fallback when Gemini fails, "From topic" mode with subject chips, 10/15/20 count, profile-matched difficulty.
+  The AI tabs use `IndexedStack` so "Make flashcards" hands the answer straight to the generator.
+- **Animations:** slide-in page transitions with swipe back (Cupertino builder), fade and slide for lists, chat messages and cards,
+  pop-in empty-state art, pulsing personalise prompt, animated progress and checkmarks.
+- AI text clean-up now also converts LaTeX (`\frac`, `\cap`, Greek letters, `^{}`) into readable Unicode.
+- Verified: analyze clean, 8 unit tests, APK builds, web preview (AI home, quick action, follow-ups, Make flashcards hand-off).
 
 ### 2026-12-05
 - **UI redesign v2, compact Telegram style** (see section 5): new palette and Roboto, shared widget library, 5-tab bottom bar,

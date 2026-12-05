@@ -195,9 +195,9 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
         : (_kSuggestions[widget.exam] ?? _kDefaultSuggestions);
 
     final actions = [
-      (Icons.event_note, 'Plan my day', 'Timed study blocks', const [Color(0xFF72D5FD), Color(0xFF2A9EF1)], _todayPlan),
+      (Icons.event_note, 'Plan my day', 'Timed blocks', const [Color(0xFF72D5FD), Color(0xFF2A9EF1)], _todayPlan),
       (Icons.quiz_outlined, 'Quiz me', '5 quick MCQs', const [Color(0xFFFFCD6A), Color(0xFFFFA85C)], _quiz),
-      (Icons.lightbulb_outline, 'Explain a topic', 'Step by step', const [Color(0xFFA0DE7E), Color(0xFF54CB68)], _explain),
+      (Icons.lightbulb_outline, 'Explain', 'Any topic', const [Color(0xFFA0DE7E), Color(0xFF54CB68)], _explain),
       (Icons.route_outlined, 'Revision plan', 'Next 2 weeks', const [Color(0xFF82B1FF), Color(0xFF665FFF)], _strategy),
     ];
 

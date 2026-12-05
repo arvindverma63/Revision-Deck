@@ -61,6 +61,34 @@ String _flattenTables(String text) {
   return out.join('\n');
 }
 
+const _kLatexSymbols = {
+  'cap': '∩', 'cup': '∪', 'times': '×', 'cdot': '·', 'div': '÷', 'pm': '±', 'le': '≤', 'leq': '≤',
+  'ge': '≥', 'geq': '≥', 'neq': '≠', 'ne': '≠', 'approx': '≈', 'infty': '∞', 'sum': 'Σ', 'prod': 'Π',
+  'int': '∫', 'sqrt': '√', 'alpha': 'α', 'beta': 'β', 'gamma': 'γ', 'delta': 'δ', 'Delta': 'Δ',
+  'theta': 'θ', 'lambda': 'λ', 'mu': 'μ', 'pi': 'π', 'sigma': 'σ', 'Sigma': 'Σ', 'omega': 'ω',
+  'Omega': 'Ω', 'epsilon': 'ε', 'phi': 'φ', 'rho': 'ρ', 'rightarrow': '→', 'to': '→', 'leftarrow': '←',
+  'Rightarrow': '⇒', 'iff': '⇔', 'in': '∈', 'notin': '∉', 'subset': '⊂', 'forall': '∀', 'exists': '∃',
+  'partial': '∂', 'nabla': '∇', 'degree': '°', 'circ': '°',
+};
+
+/// Converts common inline LaTeX into readable Unicode text.
+String _cleanLatex(String t) {
+  var s = t.replaceAll(RegExp(r'\$\$?'), '');
+  for (var i = 0; i < 3; i++) {
+    s = s.replaceAllMapped(RegExp(r'\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}'), (m) => '(${m[1]})/(${m[2]})');
+    s = s.replaceAllMapped(RegExp(r'\\sqrt\{([^{}]*)\}'), (m) => '√(${m[1]})');
+  }
+  s = s
+      .replaceAllMapped(RegExp(r'\^\{([^{}]*)\}'), (m) => '^${m[1]}')
+      .replaceAllMapped(RegExp(r'_\{([^{}]*)\}'), (m) => '_${m[1]}')
+      .replaceAll(RegExp(r'\\[,;:! ]'), ' ')
+      .replaceAll(r'\left', '')
+      .replaceAll(r'\right', '')
+      .replaceAllMapped(RegExp(r'\\(text|mathrm|mathbf|operatorname)\{([^{}]*)\}'), (m) => m[2]!)
+      .replaceAllMapped(RegExp(r'\\([A-Za-z]+)'), (m) => _kLatexSymbols[m[1]] ?? m[1]!);
+  return s;
+}
+
 /// Normalises AI replies (markdown, HTML breaks, tables, LaTeX) into plain chat text with `**bold**` markers.
 String normalizeAiText(String text) {
   var t = _flattenTables(text.replaceAll('\r\n', '\n'));
@@ -74,7 +102,8 @@ String normalizeAiText(String text) {
       .replaceAll(r'\)', '')
       .replaceAll(r'\[', '')
       .replaceAll(r'\]', '')
-      .replaceAll('`', '')
+      .replaceAll('`', '');
+  t = _cleanLatex(t)
       .replaceAll(RegExp(r'^\s*-{3,}\s*$', multiLine: true), '')
       .replaceAll(RegExp(r'^\s*[-*•]\s+', multiLine: true), '• ')
       .replaceAll(RegExp(r'\*{4,}'), '')

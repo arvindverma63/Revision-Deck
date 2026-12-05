@@ -61,6 +61,11 @@ void main() {
     expect(normalizeAiText('### **Deadlock**\nCost is \\(O(n^2)\\)'), '**Deadlock**\nCost is O(n^2)');
   });
 
+  test('normalizeAiText converts inline LaTeX to readable text', () {
+    expect(normalizeAiText(r'P(A|B) = \frac{P(A\cap B)}{P(B)}'), 'P(A|B) = (P(A∩ B))/(P(B))');
+    expect(normalizeAiText(r'\det(A-\lambda I)=0 and x^{2}'), 'det(A-λ I)=0 and x^2');
+  });
+
   test('richMessage strips markdown headings and bold markers', () {
     final span = richMessage('## Title\nA **key** idea', const TextStyle());
     expect(span.toPlainText(), 'Title\nA key idea');

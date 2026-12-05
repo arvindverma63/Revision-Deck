@@ -60,17 +60,9 @@ class _AiGeneratorScreenState extends State<AiGeneratorScreen> with SingleTicker
     if (saved == true) _loadProfile(refresh: true);
   }
 
-  String? _pendingCardsText;
-
   void _makeFlashcards(String text) {
-    final clean = normalizeAiText(text).replaceAll('**', '');
     _tabs.animateTo(1);
-    final generator = _cardsKey.currentState;
-    if (generator != null) {
-      generator.generateFrom(clean);
-    } else {
-      setState(() => _pendingCardsText = clean);
-    }
+    _cardsKey.currentState?.generateFrom(normalizeAiText(text).replaceAll('**', ''));
   }
 
   @override
@@ -101,8 +93,9 @@ class _AiGeneratorScreenState extends State<AiGeneratorScreen> with SingleTicker
           tabs: const [Tab(text: 'Ask'), Tab(text: 'Flashcards')],
         ),
       ),
-      body: TabBarView(
-        controller: _tabs,
+      // IndexedStack keeps both tabs alive so "Make flashcards" can hand text to the generator immediately.
+      body: IndexedStack(
+        index: _tabs.index,
         children: [
           DoubtSolverScreen(
             key: _askKey,
@@ -113,13 +106,7 @@ class _AiGeneratorScreenState extends State<AiGeneratorScreen> with SingleTicker
             onEditProfile: _editProfile,
             onMakeFlashcards: _makeFlashcards,
           ),
-          FlashcardGenerator(
-            key: _cardsKey,
-            exam: _exam,
-            profile: _profile,
-            pendingText: _pendingCardsText,
-            onPendingConsumed: () => _pendingCardsText = null,
-          ),
+          FlashcardGenerator(key: _cardsKey, exam: _exam, profile: _profile),
         ],
       ),
     );
@@ -135,15 +122,7 @@ class _AiGeneratorScreenState extends State<AiGeneratorScreen> with SingleTicker
 class FlashcardGenerator extends StatefulWidget {
   final String exam;
   final AspirantProfile? profile;
-  final String? pendingText;
-  final VoidCallback? onPendingConsumed;
-  const FlashcardGenerator({
-    super.key,
-    required this.exam,
-    required this.profile,
-    this.pendingText,
-    this.onPendingConsumed,
-  });
+  const FlashcardGenerator({super.key, required this.exam, required this.profile});
 
   @override
   State<FlashcardGenerator> createState() => FlashcardGeneratorState();
@@ -162,18 +141,6 @@ class FlashcardGeneratorState extends State<FlashcardGenerator> with AutomaticKe
 
   @override
   bool get wantKeepAlive => true;
-
-  @override
-  void initState() {
-    super.initState();
-    final pending = widget.pendingText;
-    if (pending != null) {
-      widget.onPendingConsumed?.call();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) generateFrom(pending);
-      });
-    }
-  }
 
   void generateFrom(String text) {
     setState(() {
