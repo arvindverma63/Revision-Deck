@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/api_service.dart';
 import '../../app_theme.dart';
+import '../../widgets/tg_widgets.dart';
+import '../../widgets/chat_widgets.dart';
 import 'vibe_check_screen.dart';
 import '../home/home_screen.dart';
 
@@ -16,44 +17,46 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  final PageController _pageController = PageController();
-  int _currentPage = 0;
+  final _pages = PageController();
+  int _page = 0;
 
-  final _phoneController = TextEditingController();
-  final _otpController = TextEditingController();
+  final _phone = TextEditingController();
+  final _otp = TextEditingController();
   String? _verificationId;
   bool _otpSent = false;
   bool _loading = false;
 
-  final _nameController = TextEditingController();
-  String _selectedExam = 'GATE';
-  int _targetYear = 2027;
-  final _cityController = TextEditingController();
-  final List<String> _exams = ['JEE', 'GATE', 'UPSC', 'NEET', 'SSC', 'CA', 'Other'];
+  final _name = TextEditingController();
+  final _city = TextEditingController();
+  String _exam = 'GATE';
+  int _targetYear = DateTime.now().year + 1;
 
-  void _nextPage() {
-    _pageController.nextPage(
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.easeInOut,
+  void _goTo(int page) {
+    FocusScope.of(context).unfocus();
+    _pages.animateToPage(page, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
+    setState(() => _page = page);
+  }
+
+  void _goHome() {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const HomeScreen()),
+      (_) => false,
     );
-    setState(() => _currentPage++);
   }
 
   Future<void> _testLogin() async {
-    ApiService.testMode = true;
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const HomeScreen()),
-    );
+    await ApiService.setTestMode(true);
+    if (mounted) _goHome();
   }
 
-  Future<void> _sendOTP() async {
-    if (_phoneController.text.length < 10) {
-      _showSnack('Enter a valid 10-digit number');
+  Future<void> _sendOtp() async {
+    if (_phone.text.trim().length != 10) {
+      showTgSnack(context, 'Enter your 10-digit mobile number');
       return;
     }
     setState(() => _loading = true);
     await context.read<AuthService>().sendOTP(
-      phoneNumber: '+91${_phoneController.text.trim()}',
+      phoneNumber: '+91${_phone.text.trim()}',
       onCodeSent: (id) => setState(() {
         _verificationId = id;
         _otpSent = true;
@@ -61,402 +64,300 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       }),
       onError: (err) {
         setState(() => _loading = false);
-        _showSnack(err);
+        showTgSnack(context, err);
       },
     );
   }
 
-  Future<void> _verifyOTP() async {
-    if (_verificationId == null) return;
+  Future<void> _verifyOtp() async {
+    if (_verificationId == null || _otp.text.trim().length != 6) {
+      showTgSnack(context, 'Enter the 6-digit code');
+      return;
+    }
     setState(() => _loading = true);
     try {
       final auth = context.read<AuthService>();
-      await auth.verifyOTP(
-          verificationId: _verificationId!, otp: _otpController.text.trim());
+      final api = context.read<ApiService>();
+      await auth.verifyOTP(verificationId: _verificationId!, otp: _otp.text.trim());
       final idToken = await auth.currentUser?.getIdToken();
-      if (idToken != null) {
-        await context.read<ApiService>().post('/auth/verify', {'id_token': idToken});
-      }
+      if (idToken != null) await api.post('/auth/verify', {'id_token': idToken});
+      if (!mounted) return;
       setState(() => _loading = false);
-      _nextPage();
+      _goTo(1);
     } catch (_) {
+      if (!mounted) return;
       setState(() => _loading = false);
-      _showSnack('Invalid OTP. Please try again.');
+      showTgSnack(context, "That code didn't work. Check it and try again.");
     }
   }
 
   Future<void> _saveProfile() async {
-    if (_nameController.text.trim().isEmpty) {
-      _showSnack('Please enter your name');
+    if (_name.text.trim().isEmpty) {
+      showTgSnack(context, 'Enter your name');
       return;
     }
     setState(() => _loading = true);
     try {
       await context.read<ApiService>().post('/users/update', {
-        'name': _nameController.text.trim(),
-        'exam': _selectedExam,
+        'name': _name.text.trim(),
+        'exam': _exam,
         'target_year': _targetYear,
-        'city': _cityController.text.trim(),
+        'city': _city.text.trim(),
       });
+      if (!mounted) return;
       setState(() => _loading = false);
-      _nextPage();
-    } catch (_) {
+      _goTo(2);
+    } catch (e) {
+      if (!mounted) return;
       setState(() => _loading = false);
-      _showSnack('Failed to save profile. Try again.');
+      showTgSnack(context, apiErrorMessage(e));
     }
   }
 
-  void _showSnack(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  VoidCallback? get _fabAction {
+    if (_loading) return null;
+    if (_page == 0) return _otpSent ? _verifyOtp : _sendOtp;
+    if (_page == 1) return _saveProfile;
+    return null;
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: PageView(
-        controller: _pageController,
-        physics: const NeverScrollableScrollPhysics(),
-        children: [
-          _PhonePage(
-            phoneController: _phoneController,
-            otpController: _otpController,
-            otpSent: _otpSent,
-            loading: _loading,
-            onSendOTP: _sendOTP,
-            onVerifyOTP: _verifyOTP,
-            onTestLogin: _testLogin,
-          ),
-          _ProfilePage(
-            nameController: _nameController,
-            cityController: _cityController,
-            selectedExam: _selectedExam,
-            targetYear: _targetYear,
-            exams: _exams,
-            loading: _loading,
-            onExamChanged: (v) => setState(() => _selectedExam = v!),
-            onYearChanged: (v) => setState(() => _targetYear = v!),
-            onSave: _saveProfile,
-          ),
-          VibeCheckScreen(onComplete: () {
-            Navigator.of(context).pushReplacement(
-              MaterialPageRoute(builder: (_) => const HomeScreen()),
-            );
-          }),
-        ],
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: kSurface,
+        body: PageView(
+          controller: _pages,
+          physics: const NeverScrollableScrollPhysics(),
+          children: [
+            _PhonePage(
+              phone: _phone,
+              otp: _otp,
+              otpSent: _otpSent,
+              loading: _loading,
+              onResend: _sendOtp,
+              onEditNumber: () => setState(() {
+                _otpSent = false;
+                _otp.clear();
+              }),
+              onTestLogin: _testLogin,
+            ),
+            _ProfilePage(
+              name: _name,
+              city: _city,
+              exam: _exam,
+              targetYear: _targetYear,
+              onExam: (v) => setState(() => _exam = v),
+              onYear: (v) => setState(() => _targetYear = v),
+            ),
+            VibeCheckScreen(buttonLabel: 'Start studying', onComplete: _goHome),
+          ],
+        ),
+        floatingActionButton: _page < 2
+            ? FloatingActionButton(
+                onPressed: _fabAction,
+                tooltip: 'Next',
+                child: _loading
+                    ? const SizedBox(width: 22, height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+                    : const Icon(Icons.arrow_forward),
+              )
+            : null,
       ),
     );
   }
 
   @override
   void dispose() {
-    _phoneController.dispose();
-    _otpController.dispose();
-    _nameController.dispose();
-    _cityController.dispose();
-    _pageController.dispose();
+    _phone.dispose();
+    _otp.dispose();
+    _name.dispose();
+    _city.dispose();
+    _pages.dispose();
     super.dispose();
   }
 }
 
-// ─── Step indicator ──────────────────────────────────────────────────────────
-class _StepDots extends StatelessWidget {
-  final int current;
-  final int total;
-  const _StepDots({required this.current, required this.total});
+class _Header extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  const _Header({required this.icon, required this.title, required this.subtitle});
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: List.generate(total, (i) {
-        final active = i == current;
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 250),
-          margin: const EdgeInsets.symmetric(horizontal: 3),
-          width: active ? 20 : 6,
-          height: 6,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(3),
-            color: active ? kPrimary : kDivider,
-          ),
-        );
-      }),
+    return Column(
+      children: [
+        TgAvatar(name: title, size: 96, icon: icon, colors: const [Color(0xFF72D5FD), Color(0xFF2A9EF1)]),
+        const SizedBox(height: 22),
+        Text(title, textAlign: TextAlign.center, style: tgStyle(22, w: FontWeight.w500)),
+        const SizedBox(height: 8),
+        Text(subtitle, textAlign: TextAlign.center, style: tgStyle(15, color: kSub, height: 1.4)),
+      ],
     );
   }
 }
 
-// ─── Page 1: Phone / OTP ─────────────────────────────────────────────────────
 class _PhonePage extends StatelessWidget {
-  final TextEditingController phoneController;
-  final TextEditingController otpController;
+  final TextEditingController phone;
+  final TextEditingController otp;
   final bool otpSent;
   final bool loading;
-  final VoidCallback onSendOTP;
-  final VoidCallback onVerifyOTP;
+  final VoidCallback onResend;
+  final VoidCallback onEditNumber;
   final VoidCallback onTestLogin;
 
   const _PhonePage({
-    required this.phoneController,
-    required this.otpController,
+    required this.phone,
+    required this.otp,
     required this.otpSent,
     required this.loading,
-    required this.onSendOTP,
-    required this.onVerifyOTP,
+    required this.onResend,
+    required this.onEditNumber,
     required this.onTestLogin,
   });
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 48),
-            _StepDots(current: 0, total: 3),
-            const SizedBox(height: 32),
-            Container(
-              width: 60,
-              height: 60,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF2F80ED), Color(0xFF56A0F5)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: const Icon(Icons.phone_android_rounded,
-                  color: Colors.white, size: 28),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(32, 48, 32, 96),
+        children: [
+          _Header(
+            icon: otpSent ? Icons.sms_outlined : Icons.smartphone,
+            title: otpSent ? 'Enter code' : 'Your phone number',
+            subtitle: otpSent
+                ? "We've sent an SMS with a 6-digit code to\n+91 ${phone.text}"
+                : 'Please confirm your country code and enter your phone number.',
+          ),
+          const SizedBox(height: 32),
+          if (!otpSent) ...[
+            InputDecorator(
+              decoration: const InputDecoration(labelText: 'Country'),
+              child: Text('🇮🇳  India', style: tgStyle(16)),
             ),
-            const SizedBox(height: 20),
-            Text('Enter your\nphone number',
-                style: GoogleFonts.inter(
-                    fontSize: 26, fontWeight: FontWeight.w800, color: kText,
-                    height: 1.2)),
-            const SizedBox(height: 8),
-            Text(
-              otpSent
-                  ? 'We sent a 6-digit OTP to +91 ${phoneController.text}'
-                  : 'We\'ll send a one-time password to verify you.',
-              style: GoogleFonts.inter(fontSize: 14, color: kSub),
-            ),
-            const SizedBox(height: 32),
-            if (!otpSent) ...[
-              TextField(
-                controller: phoneController,
-                keyboardType: TextInputType.phone,
-                maxLength: 10,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w500),
-                decoration: InputDecoration(
-                  counterText: '',
-                  hintText: '98765 43210',
-                  prefixIcon: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text('🇮🇳', style: TextStyle(fontSize: 18)),
-                        const SizedBox(width: 6),
-                        Text('+91',
-                            style: GoogleFonts.inter(
-                                fontSize: 15, fontWeight: FontWeight.w600, color: kText)),
-                        Container(
-                            margin: const EdgeInsets.only(left: 10),
-                            width: 1,
-                            height: 20,
-                            color: kDivider),
-                        const SizedBox(width: 4),
-                      ],
-                    ),
+            const SizedBox(height: 16),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                SizedBox(
+                  width: 56,
+                  child: InputDecorator(
+                    decoration: const InputDecoration(),
+                    child: Text('+91', style: tgStyle(16)),
                   ),
                 ),
-              ),
-            ] else ...[
-              TextField(
-                controller: otpController,
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                autofocus: true,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                textAlign: TextAlign.center,
-                style: GoogleFonts.inter(
-                    fontSize: 28, fontWeight: FontWeight.w700,
-                    letterSpacing: 12, color: kText),
-                decoration: const InputDecoration(counterText: '', hintText: '• • • • • •'),
-              ),
-            ],
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: FilledButton(
-                onPressed: loading ? null : (otpSent ? onVerifyOTP : onSendOTP),
-                child: loading
-                    ? const SizedBox(
-                        width: 20, height: 20,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                    : Text(otpSent ? 'Verify OTP' : 'Send OTP'),
-              ),
-            ),
-            if (otpSent) ...[
-              const SizedBox(height: 12),
-              Center(
-                child: TextButton(
-                  onPressed: loading ? null : onSendOTP,
-                  child: const Text('Resend OTP'),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: phone,
+                    keyboardType: TextInputType.phone,
+                    maxLength: 10,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    style: tgStyle(16),
+                    decoration: const InputDecoration(counterText: '', hintText: 'Phone number'),
+                  ),
                 ),
-              ),
-            ],
-            const SizedBox(height: 40),
-            const Row(children: [
-              Expanded(child: Divider()),
-              Padding(padding: EdgeInsets.symmetric(horizontal: 12),
-                  child: Text('or', style: TextStyle(color: kSub, fontSize: 13))),
-              Expanded(child: Divider()),
-            ]),
+              ],
+            ),
+          ] else ...[
+            TextField(
+              controller: otp,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              textAlign: TextAlign.center,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              style: tgStyle(24, w: FontWeight.w500, letterSpacing: 10),
+              decoration: const InputDecoration(counterText: '', hintText: '––––––'),
+            ),
             const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              height: 46,
-              child: OutlinedButton.icon(
-                onPressed: loading ? null : onTestLogin,
-                icon: const Icon(Icons.developer_mode_rounded, size: 18),
-                label: const Text('Test Login (Dev mode)'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: kSub,
-                  side: const BorderSide(color: kDivider),
-                  textStyle: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w500),
-                ),
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                TextButton(onPressed: loading ? null : onResend, child: const Text('Resend code')),
+                TextButton(onPressed: loading ? null : onEditNumber, child: const Text('Wrong number?')),
+              ],
             ),
-            const SizedBox(height: 24),
           ],
-        ),
+          const SizedBox(height: 40),
+          Center(
+            child: TextButton.icon(
+              onPressed: loading ? null : onTestLogin,
+              icon: const Icon(Icons.science_outlined, size: 18),
+              label: const Text('Use test account (dev)'),
+              style: TextButton.styleFrom(foregroundColor: kSub, textStyle: tgStyle(14, w: FontWeight.w500)),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-// ─── Page 2: Profile ─────────────────────────────────────────────────────────
 class _ProfilePage extends StatelessWidget {
-  final TextEditingController nameController;
-  final TextEditingController cityController;
-  final String selectedExam;
+  final TextEditingController name;
+  final TextEditingController city;
+  final String exam;
   final int targetYear;
-  final List<String> exams;
-  final bool loading;
-  final ValueChanged<String?> onExamChanged;
-  final ValueChanged<int?> onYearChanged;
-  final VoidCallback onSave;
+  final ValueChanged<String> onExam;
+  final ValueChanged<int> onYear;
 
   const _ProfilePage({
-    required this.nameController,
-    required this.cityController,
-    required this.selectedExam,
+    required this.name,
+    required this.city,
+    required this.exam,
     required this.targetYear,
-    required this.exams,
-    required this.loading,
-    required this.onExamChanged,
-    required this.onYearChanged,
-    required this.onSave,
+    required this.onExam,
+    required this.onYear,
   });
 
   @override
   Widget build(BuildContext context) {
+    final years = List.generate(4, (i) => DateTime.now().year + i);
     return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 48),
-            _StepDots(current: 1, total: 3),
-            const SizedBox(height: 32),
-            Container(
-              width: 60,
-              height: 60,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF43E97B), Color(0xFF38F9D7)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: const Icon(Icons.person_outline_rounded,
-                  color: Colors.white, size: 28),
-            ),
-            const SizedBox(height: 20),
-            Text('Your profile',
-                style: GoogleFonts.inter(
-                    fontSize: 26, fontWeight: FontWeight.w800, color: kText)),
-            const SizedBox(height: 8),
-            Text('Help us personalise your experience',
-                style: GoogleFonts.inter(fontSize: 14, color: kSub)),
-            const SizedBox(height: 28),
-            TextField(
-              controller: nameController,
-              textCapitalization: TextCapitalization.words,
-              style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w500),
-              decoration: const InputDecoration(
-                hintText: 'Full Name',
-                prefixIcon: Icon(Icons.badge_outlined, size: 20, color: kSub),
-              ),
-            ),
-            const SizedBox(height: 14),
-            DropdownButtonFormField<String>(
-              value: selectedExam,
-              style: GoogleFonts.inter(fontSize: 15, color: kText),
-              decoration: const InputDecoration(
-                hintText: 'Target Exam',
-                prefixIcon: Icon(Icons.school_outlined, size: 20, color: kSub),
-              ),
-              items: exams.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
-              onChanged: onExamChanged,
-            ),
-            const SizedBox(height: 14),
-            DropdownButtonFormField<int>(
-              value: targetYear,
-              style: GoogleFonts.inter(fontSize: 15, color: kText),
-              decoration: const InputDecoration(
-                hintText: 'Target Year',
-                prefixIcon: Icon(Icons.calendar_today_outlined, size: 20, color: kSub),
-              ),
-              items: [2026, 2027, 2028]
-                  .map((y) => DropdownMenuItem(value: y, child: Text(y.toString())))
-                  .toList(),
-              onChanged: onYearChanged,
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: cityController,
-              textCapitalization: TextCapitalization.words,
-              style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w500),
-              decoration: const InputDecoration(
-                hintText: 'City',
-                prefixIcon: Icon(Icons.location_city_outlined, size: 20, color: kSub),
-              ),
-            ),
-            const SizedBox(height: 28),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: FilledButton(
-                onPressed: loading ? null : onSave,
-                child: loading
-                    ? const SizedBox(
-                        width: 20, height: 20,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                    : const Text('Continue'),
-              ),
-            ),
-            const SizedBox(height: 24),
-          ],
-        ),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(32, 48, 32, 96),
+        children: [
+          const _Header(
+            icon: Icons.person_outline,
+            title: 'Your info',
+            subtitle: 'Tell us your name and what you are preparing for.',
+          ),
+          const SizedBox(height: 28),
+          TextField(
+            controller: name,
+            textCapitalization: TextCapitalization.words,
+            style: tgStyle(16),
+            decoration: const InputDecoration(labelText: 'Full name'),
+          ),
+          const SizedBox(height: 16),
+          TgPickerField(
+            label: 'Target exam',
+            value: exam,
+            onTap: () async {
+              final v = await pickExam(context, exam);
+              if (v != null) onExam(v);
+            },
+          ),
+          const SizedBox(height: 16),
+          TgPickerField(
+            label: 'Target year',
+            value: '$targetYear',
+            onTap: () async {
+              final v = await showTgPicker<int>(context, title: 'Target year', options: years, selected: targetYear);
+              if (v != null) onYear(v);
+            },
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: city,
+            textCapitalization: TextCapitalization.words,
+            style: tgStyle(16),
+            decoration: const InputDecoration(labelText: 'City (optional)'),
+          ),
+        ],
       ),
     );
   }

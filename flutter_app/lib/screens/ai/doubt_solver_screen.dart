@@ -1,164 +1,154 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../services/api_service.dart';
 import '../../app_theme.dart';
+import '../../widgets/tg_widgets.dart';
+import '../../widgets/chat_widgets.dart';
+
+const _kSuggestions = {
+  'GATE': ['Explain deadlock with an example', 'TCP vs UDP — key differences', 'What is normalization in DBMS?'],
+  'JEE': ["Explain Newton's third law simply", 'How do I balance redox reactions?', 'What is a definite integral?'],
+  'NEET': ['Explain the structure of a neuron', 'What is the Krebs cycle?', 'Mitosis vs meiosis'],
+  'UPSC': ['Explain Fundamental Rights briefly', 'What causes monsoons in India?', 'Role of the Finance Commission'],
+};
+const _kDefaultSuggestions = [
+  'Explain this topic like I am a beginner',
+  'Give me 3 tips to revise faster',
+  'How should I plan my week of study?',
+];
+
+class _ChatMsg {
+  final String text;
+  final bool fromUser;
+  final bool error;
+  final DateTime time;
+  _ChatMsg(this.text, {required this.fromUser, this.error = false}) : time = DateTime.now();
+}
 
 class DoubtSolverScreen extends StatefulWidget {
-  const DoubtSolverScreen({super.key});
+  final String exam;
+  const DoubtSolverScreen({super.key, required this.exam});
 
   @override
   State<DoubtSolverScreen> createState() => _DoubtSolverScreenState();
 }
 
-class _DoubtSolverScreenState extends State<DoubtSolverScreen> {
-  final _questionController = TextEditingController();
-  String _selectedExam = 'GATE';
-  String? _answer;
-  bool _loading = false;
+class _DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeepAliveClientMixin {
+  final _input = TextEditingController();
+  final List<_ChatMsg> _messages = [];
+  bool _thinking = false;
 
-  final List<String> _exams = ['JEE', 'GATE', 'UPSC', 'NEET', 'SSC', 'CA', 'Other'];
+  @override
+  bool get wantKeepAlive => true;
 
-  Future<void> _ask() async {
-    if (_questionController.text.trim().isEmpty) return;
+  Future<void> _ask([String? preset]) async {
+    final question = (preset ?? _input.text).trim();
+    if (question.isEmpty || _thinking) return;
+    _input.clear();
     setState(() {
-      _loading = true;
-      _answer = null;
+      _messages.add(_ChatMsg(question, fromUser: true));
+      _thinking = true;
     });
     try {
       final res = await context.read<ApiService>().post('/ai/solve-doubt', {
-        'question': _questionController.text.trim(),
-        'exam': _selectedExam,
+        'question': question,
+        'exam': widget.exam,
       });
-      setState(() {
-        _answer = res.data['data']['answer'] as String;
-        _loading = false;
-      });
-    } catch (_) {
-      setState(() => _loading = false);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to get answer. Check connection.')),
-        );
-      }
+      if (!mounted) return;
+      setState(() => _messages.add(_ChatMsg(res.data['data']['answer'] as String, fromUser: false)));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _messages.add(_ChatMsg(apiErrorMessage(e), fromUser: false, error: true)));
+    } finally {
+      if (mounted) setState(() => _thinking = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+    super.build(context);
+    final suggestions = _kSuggestions[widget.exam] ?? _kDefaultSuggestions;
+    final items = <Widget>[
+      TgBubble(
+        text: "Hi! I'm your AI tutor for ${widget.exam}. Ask me any concept or doubt from your syllabus "
+            'and I\'ll explain it step by step.',
+        isMe: false,
+        senderName: 'AI Tutor',
+        time: _messages.isEmpty ? DateTime.now() : _messages.first.time,
+        showAvatarSpace: true,
+        avatar: const TgAvatar(name: 'AI', size: 34, icon: Icons.auto_awesome),
+      ),
+      for (var i = 0; i < _messages.length; i++) _bubble(i),
+      if (_thinking)
+        const Padding(
+          padding: EdgeInsets.only(left: 40),
+          child: TgTypingBubble(label: 'thinking'),
+        ),
+    ];
+
+    return TgChatBackground(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF4FACFE), Color(0xFF00F2FE)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.help_outline_rounded,
-                    color: Colors.white, size: 28),
-                const SizedBox(height: 10),
-                Text('AI Doubt Solver',
-                    style: GoogleFonts.inter(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white)),
-                const SizedBox(height: 4),
-                Text('Ask anything from your syllabus',
-                    style: GoogleFonts.inter(
-                        fontSize: 13,
-                        color: Colors.white.withOpacity(0.8))),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          DropdownButtonFormField<String>(
-            value: _selectedExam,
-            style: GoogleFonts.inter(fontSize: 14, color: kText),
-            decoration: const InputDecoration(
-              hintText: 'Target exam',
-              prefixIcon: Icon(Icons.school_outlined, size: 18, color: kSub),
-            ),
-            items: _exams
-                .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-                .toList(),
-            onChanged: (v) => setState(() => _selectedExam = v!),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _questionController,
-            maxLines: 5,
-            style: GoogleFonts.inter(fontSize: 14),
-            decoration: const InputDecoration(
-              hintText: 'What is the difference between JVM and JRE?',
-              alignLabelWithHint: true,
-            ),
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: FilledButton.icon(
-              onPressed: _loading ? null : _ask,
-              style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF4FACFE)),
-              icon: _loading
-                  ? const SizedBox(width: 18, height: 18,
-                      child: CircularProgressIndicator(
-                          color: Colors.white, strokeWidth: 2))
-                  : const Icon(Icons.send_rounded, size: 18),
-              label: Text(_loading ? 'Thinking…' : 'Ask AI'),
-            ),
-          ),
-          if (_answer != null) ...[
-            const SizedBox(height: 20),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: kSurface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: kDivider),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(children: [
-                    const Icon(Icons.auto_awesome,
-                        size: 16, color: Color(0xFF4FACFE)),
-                    const SizedBox(width: 6),
-                    Text('AI Answer',
-                        style: GoogleFonts.inter(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                            color: Color(0xFF4FACFE))),
-                  ]),
-                  const SizedBox(height: 10),
-                  Text(_answer!,
-                      style: GoogleFonts.inter(
-                          fontSize: 14, color: kText, height: 1.6)),
-                ],
+          Expanded(
+            child: SelectionArea(
+              child: ListView(
+                reverse: true,
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+                children: items.reversed.toList(),
               ),
             ),
-          ],
+          ),
+          if (_messages.isEmpty)
+            SizedBox(
+              height: 44,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                itemCount: suggestions.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 6),
+                itemBuilder: (_, i) => ActionChip(
+                  label: Text(suggestions[i]),
+                  labelStyle: tgStyle(14, color: kText),
+                  backgroundColor: Colors.white.withValues(alpha: 0.9),
+                  side: BorderSide.none,
+                  shape: const StadiumBorder(),
+                  onPressed: () => _ask(suggestions[i]),
+                ),
+              ),
+            ),
+          TgChatInput(
+            controller: _input,
+            onSend: _ask,
+            enabled: !_thinking,
+            hint: 'Ask a doubt…',
+          ),
         ],
       ),
     );
   }
 
+  Widget _bubble(int i) {
+    final m = _messages[i];
+    final next = i < _messages.length - 1 ? _messages[i + 1] : null;
+    final lastOfRun = next == null || next.fromUser != m.fromUser;
+    final prev = i > 0 ? _messages[i - 1] : null;
+    final firstOfRun = !m.fromUser && (prev == null || prev.fromUser);
+    return TgBubble(
+      text: m.error ? '⚠ ${m.text}' : m.text,
+      isMe: m.fromUser,
+      senderName: firstOfRun ? 'AI Tutor' : null,
+      time: m.time,
+      tail: lastOfRun || _thinking,
+      rich: !m.fromUser && !m.error,
+      textColor: m.error ? kDanger : null,
+      showAvatarSpace: true,
+      avatar: const TgAvatar(name: 'AI', size: 34, icon: Icons.auto_awesome),
+    );
+  }
+
   @override
   void dispose() {
-    _questionController.dispose();
+    _input.dispose();
     super.dispose();
   }
 }

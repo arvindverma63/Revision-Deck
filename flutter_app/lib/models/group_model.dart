@@ -21,7 +21,7 @@ class GroupModel {
         id: json['id'] as int,
         name: json['name'] as String,
         exam: json['exam'] ?? '',
-        creatorId: json['creator_id'] as String,
+        creatorId: json['creator_id'] as String? ?? '',
         firestoreId: json['firestore_id'] as String?,
         streak: json['streak'] ?? 0,
         memberCount: json['member_count'] ?? 0,

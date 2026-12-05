@@ -1,13 +1,37 @@
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
-  final Dio _dio = Dio();
+  final Dio _dio = Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 15),
+    receiveTimeout: const Duration(seconds: 90),
+  ));
 
   static const String _baseUrl = 'https://revision.fakepicker.com/backend/api';
   static const String _testToken = 'RD_TEST_BYPASS_2026';
+  static const String testUid = 'test_user_rd_2026';
+  static const String _testModeKey = 'test_mode';
 
   static bool testMode = false;
+  static Map<String, dynamic>? _me;
+
+  static Future<void> loadTestMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    testMode = prefs.getBool(_testModeKey) ?? false;
+  }
+
+  static Future<void> setTestMode(bool value) async {
+    testMode = value;
+    _me = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_testModeKey, value);
+  }
+
+  static String? get currentUid =>
+      testMode ? testUid : FirebaseAuth.instance.currentUser?.uid;
+
+  static void clearSession() => _me = null;
 
   Future<String?> _getToken() async {
     if (testMode) return _testToken;
@@ -25,10 +49,36 @@ class ApiService {
 
   Future<Response> post(String endpoint, Map<String, dynamic> data) async {
     final token = await _getToken();
-    return _dio.post(
+    final res = await _dio.post(
       '$_baseUrl$endpoint',
       data: data,
       options: Options(headers: {'Authorization': 'Bearer $token'}),
     );
+    if (endpoint == '/users/update') _me = null;
+    return res;
   }
+
+  Future<Map<String, dynamic>> me({bool refresh = false}) async {
+    if (_me != null && !refresh) return _me!;
+    final res = await get('/users/me');
+    _me = Map<String, dynamic>.from(res.data['data'] as Map);
+    return _me!;
+  }
+}
+
+String apiErrorMessage(Object e, [String fallback = 'Something went wrong. Please try again.']) {
+  if (e is DioException) {
+    final data = e.response?.data;
+    if (data is Map && data['error'] is String) return data['error'] as String;
+    switch (e.type) {
+      case DioExceptionType.connectionError:
+      case DioExceptionType.connectionTimeout:
+        return 'No internet connection. Check your network and try again.';
+      case DioExceptionType.receiveTimeout:
+        return 'The server took too long to respond. Please try again.';
+      default:
+        break;
+    }
+  }
+  return fallback;
 }

@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../services/api_service.dart';
 import '../../app_theme.dart';
+import '../../widgets/tg_widgets.dart';
+import '../../widgets/chat_widgets.dart';
 
 class CreateDeckScreen extends StatefulWidget {
   const CreateDeckScreen({super.key});
@@ -12,35 +13,34 @@ class CreateDeckScreen extends StatefulWidget {
 }
 
 class _CreateDeckScreenState extends State<CreateDeckScreen> {
-  final _titleController   = TextEditingController();
-  final _subjectController = TextEditingController();
-  String _selectedExam = 'GATE';
+  final _title = TextEditingController();
+  final _subject = TextEditingController();
+  String _exam = 'GATE';
   bool _isPublic = false;
-  bool _loading  = false;
-
-  final List<String> _exams = ['JEE', 'GATE', 'UPSC', 'NEET', 'SSC', 'CA', 'Other'];
+  bool _saving = false;
+  String? _titleError;
 
   Future<void> _create() async {
-    if (_titleController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Please enter a title')));
+    if (_title.text.trim().isEmpty) {
+      setState(() => _titleError = 'Enter a deck title');
       return;
     }
-    setState(() => _loading = true);
+    setState(() {
+      _saving = true;
+      _titleError = null;
+    });
     try {
       await context.read<ApiService>().post('/decks/create', {
-        'title':     _titleController.text.trim(),
-        'exam':      _selectedExam,
-        'subject':   _subjectController.text.trim(),
+        'title': _title.text.trim(),
+        'exam': _exam,
+        'subject': _subject.text.trim(),
         'is_public': _isPublic ? 1 : 0,
       });
-      if (mounted) Navigator.pop(context);
-    } catch (_) {
-      setState(() => _loading = false);
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Failed to create deck')));
-      }
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      showTgSnack(context, apiErrorMessage(e));
     }
   }
 
@@ -48,85 +48,90 @@ class _CreateDeckScreenState extends State<CreateDeckScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: kBg,
-      appBar: AppBar(title: const Text('New Deck')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: _titleController,
-              textCapitalization: TextCapitalization.sentences,
-              style: GoogleFonts.inter(fontSize: 15),
-              decoration: const InputDecoration(
-                hintText: 'Deck title',
-                prefixIcon: Icon(Icons.layers_outlined, size: 18, color: kSub),
-              ),
+      appBar: AppBar(title: const Text('New deck')),
+      body: ListView(
+        children: [
+          Container(
+            color: kSurface,
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _title,
+                    builder: (_, v, __) => TgAvatar(
+                      name: v.text.isEmpty ? 'Deck' : v.text,
+                      size: 56,
+                      square: true,
+                      colors: examColors(_exam),
+                      label: _exam == 'Other' ? null : _exam,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    children: [
+                      TextField(
+                        controller: _title,
+                        autofocus: true,
+                        textCapitalization: TextCapitalization.sentences,
+                        style: tgStyle(16),
+                        decoration: InputDecoration(labelText: 'Deck title', errorText: _titleError),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _subject,
+                        textCapitalization: TextCapitalization.sentences,
+                        style: tgStyle(16),
+                        decoration: const InputDecoration(labelText: 'Subject (optional)'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 14),
-            DropdownButtonFormField<String>(
-              value: _selectedExam,
-              style: GoogleFonts.inter(fontSize: 15, color: kText),
-              decoration: const InputDecoration(
-                hintText: 'Target exam',
-                prefixIcon: Icon(Icons.school_outlined, size: 18, color: kSub),
+          ),
+          const SizedBox(height: 12),
+          TgSection(
+            children: [
+              TgSettingsRow(
+                icon: Icons.school_outlined,
+                title: 'Target exam',
+                value: _exam,
+                onTap: () async {
+                  final v = await pickExam(context, _exam);
+                  if (v != null) setState(() => _exam = v);
+                },
               ),
-              items: _exams
-                  .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-                  .toList(),
-              onChanged: (v) => setState(() => _selectedExam = v!),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _subjectController,
-              textCapitalization: TextCapitalization.sentences,
-              style: GoogleFonts.inter(fontSize: 15),
-              decoration: const InputDecoration(
-                hintText: 'Subject (optional)',
-                prefixIcon: Icon(Icons.book_outlined, size: 18, color: kSub),
+              TgSettingsRow(
+                icon: Icons.public,
+                title: 'Public deck',
+                showDivider: false,
+                onTap: () => setState(() => _isPublic = !_isPublic),
+                trailing: Switch(value: _isPublic, onChanged: (v) => setState(() => _isPublic = v)),
               ),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              decoration: BoxDecoration(
-                color: kSurface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: kDivider),
-              ),
-              child: SwitchListTile(
-                title: Text('Make Public',
-                    style: GoogleFonts.inter(
-                        fontSize: 14, fontWeight: FontWeight.w500, color: kText)),
-                subtitle: Text('Other students can find and use this deck',
-                    style: GoogleFonts.inter(fontSize: 12, color: kSub)),
-                value: _isPublic,
-                activeColor: kPrimary,
-                onChanged: (v) => setState(() => _isPublic = v),
-              ),
-            ),
-            const SizedBox(height: 28),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: FilledButton(
-                onPressed: _loading ? null : _create,
-                child: _loading
-                    ? const SizedBox(width: 20, height: 20,
-                        child: CircularProgressIndicator(
-                            color: Colors.white, strokeWidth: 2))
-                    : const Text('Create Deck'),
-              ),
-            ),
-          ],
-        ),
+            ],
+          ),
+          const TgFootnote('Public decks appear in Community, so other students can practise with them.'),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _saving ? null : _create,
+        tooltip: 'Create deck',
+        child: _saving
+            ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+            : const Icon(Icons.check),
       ),
     );
   }
 
   @override
   void dispose() {
-    _titleController.dispose();
-    _subjectController.dispose();
+    _title.dispose();
+    _subject.dispose();
     super.dispose();
   }
 }

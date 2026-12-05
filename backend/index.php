@@ -24,6 +24,7 @@ $method = $_SERVER['REQUEST_METHOD'];
 match (true) {
     $uri === '/api/auth/verify'                && $method === 'POST' => require 'api/auth/verify.php',
     $uri === '/api/users/update'               && $method === 'POST' => require 'api/users/update.php',
+    $uri === '/api/users/me'                   && $method === 'GET'  => require 'api/users/me.php',
     $uri === '/api/decks/create'               && $method === 'POST' => require 'api/decks/create.php',
     $uri === '/api/decks/list'                 && $method === 'GET'  => require 'api/decks/list.php',
     $uri === '/api/decks/delete'               && $method === 'POST' => require 'api/decks/delete.php',

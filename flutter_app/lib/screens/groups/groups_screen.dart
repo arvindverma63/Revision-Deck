@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../services/api_service.dart';
 import '../../models/group_model.dart';
 import '../../app_theme.dart';
+import '../../widgets/tg_widgets.dart';
+import '../../widgets/chat_widgets.dart';
 import 'group_chat_screen.dart';
 
 class GroupsScreen extends StatefulWidget {
@@ -16,218 +17,232 @@ class GroupsScreen extends StatefulWidget {
 class _GroupsScreenState extends State<GroupsScreen> {
   List<GroupModel> _groups = [];
   bool _loading = true;
+  String? _error;
+  String _query = '';
 
   @override
   void initState() {
     super.initState();
-    _loadGroups();
+    _load();
   }
 
-  Future<void> _loadGroups() async {
-    setState(() => _loading = true);
+  Future<void> _load() async {
     try {
       final res = await context.read<ApiService>().get('/groups/list');
+      if (!mounted) return;
       setState(() {
         _groups = (res.data['data'] as List).map((j) => GroupModel.fromJson(j)).toList();
+        _error = null;
         _loading = false;
       });
-    } catch (_) {
-      setState(() => _loading = false);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = apiErrorMessage(e);
+        _loading = false;
+      });
     }
   }
 
   Future<void> _createGroup() async {
-    final nameController = TextEditingController();
-    String exam = 'GATE';
-    final exams = ['JEE', 'GATE', 'UPSC', 'NEET', 'SSC', 'CA', 'Other'];
-
-    final result = await showModalBottomSheet<bool>(
+    final created = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-            24, 20, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                  width: 36, height: 4,
-                  decoration: BoxDecoration(
-                      color: kDivider, borderRadius: BorderRadius.circular(2))),
-            ),
-            const SizedBox(height: 20),
-            Text('New Study Group',
-                style: GoogleFonts.inter(
-                    fontSize: 18, fontWeight: FontWeight.w700, color: kText)),
-            const SizedBox(height: 20),
-            TextField(
-              controller: nameController,
-              autofocus: true,
-              decoration: const InputDecoration(hintText: 'Group name'),
-            ),
-            const SizedBox(height: 14),
-            StatefulBuilder(
-              builder: (_, set) => DropdownButtonFormField<String>(
-                value: exam,
-                decoration: const InputDecoration(hintText: 'Target exam'),
-                items: exams.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
-                onChanged: (v) => set(() => exam = v!),
-              ),
-            ),
-            const SizedBox(height: 24),
-            Row(children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
-                  child: const Text('Cancel'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  style: FilledButton.styleFrom(minimumSize: const Size(0, 46)),
-                  child: const Text('Create'),
-                ),
-              ),
-            ]),
-          ],
-        ),
-      ),
+      builder: (_) => const _NewGroupSheet(),
     );
-
-    if (result == true && nameController.text.isNotEmpty) {
-      await context.read<ApiService>().post('/groups/create', {
-        'name': nameController.text.trim(),
-        'exam': exam,
-      });
-      _loadGroups();
+    if (created == true) {
+      setState(() => _loading = true);
+      _load();
     }
   }
 
-  static const _examColors = {
-    'JEE': Color(0xFF4FACFE),
-    'GATE': Color(0xFF43E97B),
-    'UPSC': Color(0xFFF093FB),
-    'NEET': Color(0xFFFA709A),
-    'SSC': Color(0xFFF6D365),
-    'CA': Color(0xFF667EEA),
-  };
-
-  Color _examColor(String exam) =>
-      _examColors[exam] ?? kPrimary;
+  List<GroupModel> get _filtered {
+    if (_query.isEmpty) return _groups;
+    final q = _query.toLowerCase();
+    return _groups
+        .where((g) => g.name.toLowerCase().contains(q) || g.exam.toLowerCase().contains(q))
+        .toList();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kBg,
-      appBar: AppBar(
-        title: const Text('Groups'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded, size: 20),
-            onPressed: _loadGroups,
-          ),
-        ],
+      appBar: TgSearchAppBar(
+        title: 'Groups',
+        hint: 'Search groups',
+        onSearch: (q) => setState(() => _query = q.trim()),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _groups.isEmpty
-              ? _EmptyGroups(onCreate: _createGroup)
-              : ListView.separated(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  itemCount: _groups.length,
-                  separatorBuilder: (_, __) =>
-                      const Divider(height: 1, indent: 76),
-                  itemBuilder: (_, i) {
-                    final g = _groups[i];
-                    final color = _examColor(g.exam);
-                    return ListTile(
-                      contentPadding:
-                          const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                      tileColor: kSurface,
-                      leading: Container(
-                        width: 50,
-                        height: 50,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            colors: [color, color.withOpacity(0.6)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          g.name.isNotEmpty ? g.name[0].toUpperCase() : 'G',
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 18),
-                        ),
-                      ),
-                      title: Text(g.name,
-                          style: GoogleFonts.inter(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 15,
-                              color: kText)),
-                      subtitle: Text(
-                        '${g.exam}  •  ${g.memberCount} members  •  🔥 ${g.streak}d',
-                        style: GoogleFonts.inter(fontSize: 12, color: kSub),
-                      ),
-                      trailing: const Icon(Icons.chevron_right, color: kSub, size: 20),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => GroupChatScreen(group: g)),
-                      ),
-                    );
-                  },
-                ),
-      floatingActionButton: FloatingActionButton.extended(
+          ? const TgSkeletonList()
+          : RefreshIndicator(
+              color: kPrimary,
+              onRefresh: _load,
+              child: _buildBody(),
+            ),
+      floatingActionButton: FloatingActionButton(
         onPressed: _createGroup,
-        icon: const Icon(Icons.add),
-        label: const Text('New Group'),
-        backgroundColor: kPrimary,
+        tooltip: 'New group',
+        child: const Icon(Icons.edit),
       ),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_error != null) {
+      return TgScrollFill(
+        child: TgEmptyState(
+          icon: Icons.cloud_off_outlined,
+          title: "Couldn't load groups",
+          message: _error,
+          actionLabel: 'Try again',
+          onAction: () {
+            setState(() => _loading = true);
+            _load();
+          },
+        ),
+      );
+    }
+    if (_groups.isEmpty) {
+      return TgScrollFill(
+        child: TgEmptyState(
+          icon: Icons.forum_outlined,
+          title: 'No groups yet',
+          message: 'Create a study group to chat, check in daily and keep a streak together.',
+          actionLabel: 'New group',
+          onAction: _createGroup,
+        ),
+      );
+    }
+    final items = _filtered;
+    if (items.isEmpty) {
+      return TgScrollFill(
+        child: TgEmptyState(icon: Icons.search_off, title: 'No results', message: 'No groups match "$_query".'),
+      );
+    }
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: 88),
+      itemCount: items.length,
+      itemBuilder: (_, i) {
+        final g = items[i];
+        return TgListRow(
+          leading: TgAvatar(name: g.name),
+          titleIcon: Icons.group,
+          title: g.name,
+          meta: g.exam,
+          subtitle: '${g.memberCount} ${g.memberCount == 1 ? 'member' : 'members'}',
+          trailing: g.streak > 0
+              ? TgBadge('${g.streak}', color: kWarning, icon: Icons.local_fire_department)
+              : null,
+          showDivider: i != items.length - 1,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => GroupChatScreen(group: g)),
+          ),
+        );
+      },
     );
   }
 }
 
-class _EmptyGroups extends StatelessWidget {
-  final VoidCallback onCreate;
-  const _EmptyGroups({required this.onCreate});
+class _NewGroupSheet extends StatefulWidget {
+  const _NewGroupSheet();
+
+  @override
+  State<_NewGroupSheet> createState() => _NewGroupSheetState();
+}
+
+class _NewGroupSheetState extends State<_NewGroupSheet> {
+  final _name = TextEditingController();
+  String _exam = 'GATE';
+  bool _saving = false;
+  String? _error;
+
+  Future<void> _create() async {
+    if (_name.text.trim().isEmpty) {
+      setState(() => _error = 'Enter a group name');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await context.read<ApiService>().post('/groups/create', {
+        'name': _name.text.trim(),
+        'exam': _exam,
+      });
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      setState(() {
+        _saving = false;
+        _error = apiErrorMessage(e);
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 72, height: 72,
-            decoration: BoxDecoration(
-              color: kPrimary.withOpacity(0.08),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Icon(Icons.chat_bubble_outline_rounded,
-                size: 36, color: kPrimary),
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 12, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const TgSheetHandle(),
+              const SizedBox(height: 6),
+              Text('New group', style: tgStyle(19, w: FontWeight.w500)),
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: _name,
+                      autofocus: true,
+                      textCapitalization: TextCapitalization.words,
+                      style: tgStyle(16),
+                      decoration: InputDecoration(labelText: 'Group name', errorText: _error),
+                      onSubmitted: (_) => _create(),
+                    ),
+                    const SizedBox(height: 12),
+                    TgPickerField(
+                      label: 'Target exam',
+                      value: _exam,
+                      onTap: () async {
+                        final v = await pickExam(context, _exam);
+                        if (v != null) setState(() => _exam = v);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                  TextButton(
+                    onPressed: _saving ? null : _create,
+                    child: _saving
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Text('Create'),
+                  ),
+                ],
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-          Text('No groups yet',
-              style: GoogleFonts.inter(
-                  fontSize: 16, fontWeight: FontWeight.w600, color: kText)),
-          const SizedBox(height: 6),
-          Text('Create one to start studying together',
-              style: GoogleFonts.inter(fontSize: 13, color: kSub)),
-        ],
+        ),
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
   }
 }

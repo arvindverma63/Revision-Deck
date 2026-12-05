@@ -1,0 +1,376 @@
+import 'package:flutter/material.dart';
+import '../app_theme.dart';
+import 'tg_widgets.dart';
+
+const _kMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+String formatTime(DateTime t) =>
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+String formatDay(DateTime t) {
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(t.year, t.month, t.day);
+  final diff = today.difference(day).inDays;
+  if (diff == 0) return 'Today';
+  if (diff == 1) return 'Yesterday';
+  final base = '${t.day} ${_kMonths[t.month - 1]}';
+  return t.year == now.year ? base : '$base ${t.year}';
+}
+
+bool isSameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+
+/// Renders `**bold**` spans and strips stray markdown/LaTeX from AI replies.
+TextSpan richMessage(String text, TextStyle style) {
+  final cleaned = text
+      .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
+      .replaceAll(r'\(', '')
+      .replaceAll(r'\)', '')
+      .replaceAll(RegExp(r'^\s*[-*]\s+', multiLine: true), '• ');
+  final spans = <TextSpan>[];
+  final parts = cleaned.split('**');
+  for (var i = 0; i < parts.length; i++) {
+    if (parts[i].isEmpty) continue;
+    spans.add(TextSpan(
+      text: parts[i],
+      style: i.isOdd ? style.copyWith(fontWeight: FontWeight.w600) : null,
+    ));
+  }
+  return TextSpan(style: style, children: spans);
+}
+
+class TgChatBackground extends StatelessWidget {
+  final Widget child;
+  const TgChatBackground({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [kChatBgTop, kChatBgBottom],
+          ),
+        ),
+        child: child,
+      );
+}
+
+class TgDatePill extends StatelessWidget {
+  final String label;
+  const TgDatePill(this.label, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.2),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(label, style: tgStyle(13, w: FontWeight.w500, color: Colors.white)),
+        ),
+      );
+}
+
+class TgServicePill extends StatelessWidget {
+  final String title;
+  final String? message;
+  const TgServicePill({super.key, required this.title, this.message});
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Container(
+          margin: const EdgeInsets.all(32),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.2),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(title, textAlign: TextAlign.center,
+                  style: tgStyle(15, w: FontWeight.w500, color: Colors.white)),
+              if (message != null) ...[
+                const SizedBox(height: 4),
+                Text(message!, textAlign: TextAlign.center,
+                    style: tgStyle(14, color: Colors.white.withValues(alpha: 0.9))),
+              ],
+            ],
+          ),
+        ),
+      );
+}
+
+class TgBubble extends StatelessWidget {
+  final String text;
+  final bool isMe;
+  final String? senderName;
+  final DateTime? time;
+  final bool pending;
+  final bool tail;
+  final Widget? avatar;
+  final bool showAvatarSpace;
+  final bool rich;
+  final Color? textColor;
+
+  const TgBubble({
+    super.key,
+    required this.text,
+    required this.isMe,
+    this.senderName,
+    this.time,
+    this.pending = false,
+    this.tail = true,
+    this.avatar,
+    this.showAvatarSpace = false,
+    this.rich = false,
+    this.textColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final maxWidth = MediaQuery.of(context).size.width * 0.78;
+    final metaColor = isMe ? kBubbleOutMeta : kHint;
+    final baseStyle = tgStyle(15.5, color: textColor ?? kText, height: 1.3);
+    final timeLabel = time != null ? formatTime(time!) : '';
+    final metaWidth = (timeLabel.length * 6.6) + (isMe ? 22 : 6);
+
+    final bubble = Container(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
+      decoration: BoxDecoration(
+        color: isMe ? kBubbleOut : kSurface,
+        borderRadius: BorderRadius.only(
+          topLeft: const Radius.circular(16),
+          topRight: const Radius.circular(16),
+          bottomLeft: Radius.circular(!isMe && tail ? 5 : 16),
+          bottomRight: Radius.circular(isMe && tail ? 5 : 16),
+        ),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 1, offset: const Offset(0, 1)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (senderName != null && !isMe)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Text(senderName!,
+                  style: tgStyle(14, w: FontWeight.w500, color: avatarColors(senderName!).last)),
+            ),
+          Stack(
+            children: [
+              Text.rich(TextSpan(
+                children: [
+                  rich ? richMessage(text, baseStyle) : TextSpan(text: text, style: baseStyle),
+                  WidgetSpan(child: SizedBox(width: metaWidth, height: 14)),
+                ],
+              )),
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(timeLabel, style: tgStyle(12, color: metaColor)),
+                    if (isMe) ...[
+                      const SizedBox(width: 3),
+                      Icon(pending ? Icons.schedule : Icons.done, size: 15, color: metaColor),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    return Padding(
+      padding: EdgeInsets.only(top: 2, bottom: tail ? 6 : 1),
+      child: Row(
+        mainAxisAlignment: isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (!isMe && showAvatarSpace) ...[
+            SizedBox(width: 34, child: tail ? avatar : null),
+            const SizedBox(width: 6),
+          ],
+          Flexible(child: bubble),
+        ],
+      ),
+    );
+  }
+}
+
+class TgTypingBubble extends StatefulWidget {
+  final String label;
+  const TgTypingBubble({super.key, this.label = 'typing'});
+
+  @override
+  State<TgTypingBubble> createState() => _TgTypingBubbleState();
+}
+
+class _TgTypingBubbleState extends State<TgTypingBubble> with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))..repeat();
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.only(top: 2, bottom: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: kSurface,
+          borderRadius: const BorderRadius.only(
+            topLeft: Radius.circular(16),
+            topRight: Radius.circular(16),
+            bottomRight: Radius.circular(16),
+            bottomLeft: Radius.circular(5),
+          ),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 1, offset: const Offset(0, 1)),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(widget.label, style: tgStyle(14, color: kPrimary)),
+            const SizedBox(width: 6),
+            AnimatedBuilder(
+              animation: _c,
+              builder: (_, __) => Row(
+                children: List.generate(3, (i) {
+                  final phase = ((_c.value * 3) - i).clamp(0.0, 1.0);
+                  final opacity = 0.3 + 0.7 * (1 - (phase - 0.5).abs() * 2).clamp(0.0, 1.0);
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 1.5),
+                    child: Opacity(
+                      opacity: opacity,
+                      child: Container(
+                        width: 6,
+                        height: 6,
+                        decoration: const BoxDecoration(color: kPrimary, shape: BoxShape.circle),
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+}
+
+class TgChatInput extends StatelessWidget {
+  final TextEditingController controller;
+  final VoidCallback onSend;
+  final bool enabled;
+  final String hint;
+  final Widget? leading;
+
+  const TgChatInput({
+    super.key,
+    required this.controller,
+    required this.onSend,
+    this.enabled = true,
+    this.hint = 'Message',
+    this.leading,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: kSurface,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (leading != null) leading! else const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  enabled: enabled,
+                  minLines: 1,
+                  maxLines: 5,
+                  textCapitalization: TextCapitalization.sentences,
+                  style: tgStyle(16),
+                  decoration: InputDecoration(
+                    hintText: hint,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 13),
+                  ),
+                ),
+              ),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: controller,
+                builder: (_, v, __) {
+                  final canSend = enabled && v.text.trim().isNotEmpty;
+                  return IconButton(
+                    tooltip: 'Send',
+                    onPressed: canSend ? onSend : null,
+                    icon: Icon(Icons.send, color: canSend ? kPrimary : kHint),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small helper so chat screens can show a picker-style chip in the app bar.
+class TgAppBarChip extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+  const TgAppBarChip({super.key, required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 5, 6, 5),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(label, style: tgStyle(14, w: FontWeight.w500, color: Colors.white)),
+                const Icon(Icons.arrow_drop_down, color: Colors.white, size: 20),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+Future<String?> pickExam(BuildContext context, String current) =>
+    showTgPicker<String>(context, title: 'Target exam', options: kExams, selected: current);

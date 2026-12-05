@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../services/api_service.dart';
 import '../../models/deck_model.dart';
 import '../../app_theme.dart';
+import '../../widgets/tg_widgets.dart';
+import '../../widgets/chat_widgets.dart';
 import 'doubt_solver_screen.dart';
 
 class AiGeneratorScreen extends StatefulWidget {
@@ -13,131 +14,50 @@ class AiGeneratorScreen extends StatefulWidget {
   State<AiGeneratorScreen> createState() => _AiGeneratorScreenState();
 }
 
-class _AiGeneratorScreenState extends State<AiGeneratorScreen>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tab;
-  final _textController = TextEditingController();
-  String _selectedExam = 'GATE';
-  final List<String> _exams = ['JEE', 'GATE', 'UPSC', 'NEET', 'SSC', 'CA', 'Other'];
-
-  List<CardModel> _generated = [];
-  bool _loading = false;
+class _AiGeneratorScreenState extends State<AiGeneratorScreen> with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 2, vsync: this);
+  String _exam = 'GATE';
 
   @override
   void initState() {
     super.initState();
-    _tab = TabController(length: 2, vsync: this);
+    _loadExam();
   }
 
-  Future<void> _generate() async {
-    if (_textController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Paste some study notes first')),
-      );
-      return;
-    }
-    setState(() {
-      _loading = true;
-      _generated = [];
-    });
+  Future<void> _loadExam() async {
     try {
-      final res = await context.read<ApiService>().post('/ai/generate-flashcards', {
-        'text': _textController.text.trim(),
-        'exam': _selectedExam,
-      });
-      setState(() {
-        _generated = (res.data['data'] as List).asMap().entries.map((e) => CardModel(
-              id: e.key,
-              deckId: 0,
-              question: e.value['question'] as String,
-              answer: e.value['answer'] as String,
-            )).toList();
-        _loading = false;
-      });
-    } catch (_) {
-      setState(() => _loading = false);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('AI generation failed. Try again.')),
-        );
-      }
-    }
-  }
-
-  Future<void> _saveToDeck() async {
-    final nameController = TextEditingController(text: 'AI Generated Deck');
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('Save to new deck',
-            style: GoogleFonts.inter(fontWeight: FontWeight.w700)),
-        content: TextField(
-          controller: nameController,
-          decoration: const InputDecoration(hintText: 'Deck name'),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              style: FilledButton.styleFrom(
-                  minimumSize: const Size(80, 36)),
-              child: const Text('Save')),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-
-    final api = context.read<ApiService>();
-    final res = await api.post('/decks/create', {
-      'title': nameController.text.trim(),
-      'exam': _selectedExam,
-      'subject': 'AI Generated',
-    });
-    final deckId = res.data['data']['deck_id'];
-    for (final card in _generated) {
-      await api.post('/cards/create', {
-        'deck_id': deckId,
-        'question': card.question,
-        'answer': card.answer,
-      });
-    }
-    if (mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Deck saved!')));
-    }
+      final me = await context.read<ApiService>().me();
+      final exam = (me['exam'] as String?) ?? '';
+      if (kExams.contains(exam) && mounted) setState(() => _exam = exam);
+    } catch (_) {}
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kBg,
       appBar: AppBar(
-        title: const Text('AI Tools'),
+        title: const Text('AI Tutor'),
+        actions: [
+          TgAppBarChip(
+            label: _exam,
+            onTap: () async {
+              final v = await pickExam(context, _exam);
+              if (v != null) setState(() => _exam = v);
+            },
+          ),
+        ],
         bottom: TabBar(
-          controller: _tab,
-          tabs: const [
-            Tab(text: 'Flashcard Generator'),
-            Tab(text: 'Ask a Doubt'),
-          ],
+          controller: _tabs,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          tabs: const [Tab(text: 'Ask'), Tab(text: 'Flashcards')],
         ),
       ),
       body: TabBarView(
-        controller: _tab,
+        controller: _tabs,
         children: [
-          _GeneratorTab(
-            textController: _textController,
-            selectedExam: _selectedExam,
-            exams: _exams,
-            loading: _loading,
-            generated: _generated,
-            onExamChanged: (v) => setState(() => _selectedExam = v!),
-            onGenerate: _generate,
-            onSave: _saveToDeck,
-          ),
-          const DoubtSolverScreen(),
+          DoubtSolverScreen(exam: _exam),
+          _FlashcardGenerator(exam: _exam),
         ],
       ),
     );
@@ -145,220 +65,215 @@ class _AiGeneratorScreenState extends State<AiGeneratorScreen>
 
   @override
   void dispose() {
-    _tab.dispose();
-    _textController.dispose();
+    _tabs.dispose();
     super.dispose();
   }
 }
 
-class _GeneratorTab extends StatelessWidget {
-  final TextEditingController textController;
-  final String selectedExam;
-  final List<String> exams;
-  final bool loading;
-  final List<CardModel> generated;
-  final ValueChanged<String?> onExamChanged;
-  final VoidCallback onGenerate;
-  final VoidCallback onSave;
+class _FlashcardGenerator extends StatefulWidget {
+  final String exam;
+  const _FlashcardGenerator({required this.exam});
 
-  const _GeneratorTab({
-    required this.textController,
-    required this.selectedExam,
-    required this.exams,
-    required this.loading,
-    required this.generated,
-    required this.onExamChanged,
-    required this.onGenerate,
-    required this.onSave,
-  });
+  @override
+  State<_FlashcardGenerator> createState() => _FlashcardGeneratorState();
+}
+
+class _FlashcardGeneratorState extends State<_FlashcardGenerator> with AutomaticKeepAliveClientMixin {
+  final _notes = TextEditingController();
+  List<CardModel> _cards = [];
+  bool _loading = false;
+  bool _saving = false;
+  int _saved = 0;
+  String? _error;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  Future<void> _generate() async {
+    FocusScope.of(context).unfocus();
+    if (_notes.text.trim().length < 40) {
+      setState(() => _error = 'Paste a bit more text (at least a few sentences) so the AI has enough to work with.');
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+      _cards = [];
+    });
+    try {
+      final res = await context.read<ApiService>().post('/ai/generate-flashcards', {
+        'text': _notes.text.trim(),
+        'exam': widget.exam,
+      });
+      if (!mounted) return;
+      setState(() {
+        _cards = (res.data['data'] as List).asMap().entries.map((e) => CardModel(
+              id: e.key,
+              deckId: 0,
+              question: '${e.value['question']}',
+              answer: '${e.value['answer']}',
+            )).toList();
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _saveToDeck() async {
+    final name = await promptTgText(
+      context,
+      title: 'Save as deck',
+      initial: '${widget.exam} — AI flashcards',
+      hint: 'Deck name',
+    );
+    if (name == null || name.isEmpty || !mounted) return;
+    setState(() {
+      _saving = true;
+      _saved = 0;
+    });
+    final api = context.read<ApiService>();
+    try {
+      final res = await api.post('/decks/create', {
+        'title': name,
+        'exam': widget.exam,
+        'subject': 'AI generated',
+      });
+      final deckId = res.data['data']['deck_id'];
+      for (final card in _cards) {
+        await api.post('/cards/create', {'deck_id': deckId, 'question': card.question, 'answer': card.answer});
+        if (mounted) setState(() => _saved++);
+      }
+      if (mounted) showTgSnack(context, 'Saved "$name" with ${_cards.length} cards to My decks');
+    } catch (e) {
+      if (mounted) showTgSnack(context, apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    super.build(context);
+    return ColoredBox(
+      color: kBg,
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 24),
         children: [
-          // ── Header card ────────────────────────────────────────────────
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF667EEA), Color(0xFF764BA2)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.auto_awesome, color: Colors.white, size: 28),
-                const SizedBox(height: 10),
-                Text('AI Flashcard Generator',
-                    style: GoogleFonts.inter(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white)),
-                const SizedBox(height: 4),
-                Text('Paste your notes → get 15 flashcards instantly',
-                    style: GoogleFonts.inter(
-                        fontSize: 13,
-                        color: Colors.white.withOpacity(0.8))),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // ── Exam picker ────────────────────────────────────────────────
-          DropdownButtonFormField<String>(
-            value: selectedExam,
-            style: GoogleFonts.inter(fontSize: 14, color: kText),
-            decoration: const InputDecoration(
-              hintText: 'Target exam',
-              prefixIcon: Icon(Icons.school_outlined, size: 18, color: kSub),
-            ),
-            items: exams
-                .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-                .toList(),
-            onChanged: onExamChanged,
-          ),
-          const SizedBox(height: 12),
-
-          // ── Notes input ────────────────────────────────────────────────
-          TextField(
-            controller: textController,
-            maxLines: 8,
-            style: GoogleFonts.inter(fontSize: 13),
-            decoration: const InputDecoration(
-              hintText: 'Paste your study notes, chapter summary, or topic here…',
-              alignLabelWithHint: true,
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          // ── Generate button ────────────────────────────────────────────
-          SizedBox(
-            width: double.infinity, height: 50,
-            child: FilledButton.icon(
-              onPressed: loading ? null : onGenerate,
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF667EEA),
-              ),
-              icon: loading
-                  ? const SizedBox(width: 18, height: 18,
-                      child: CircularProgressIndicator(
-                          color: Colors.white, strokeWidth: 2))
-                  : const Icon(Icons.auto_awesome, size: 18),
-              label: Text(loading ? 'Generating…' : 'Generate Flashcards'),
-            ),
-          ),
-
-          // ── Results ────────────────────────────────────────────────────
-          if (generated.isNotEmpty) ...[
-            const SizedBox(height: 24),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('${generated.length} cards generated',
-                    style: GoogleFonts.inter(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: kText)),
-                TextButton.icon(
-                  onPressed: onSave,
-                  icon: const Icon(Icons.save_outlined, size: 16),
-                  label: const Text('Save to Deck'),
-                  style: TextButton.styleFrom(
-                      foregroundColor: kPrimary,
-                      textStyle: GoogleFonts.inter(
-                          fontSize: 13, fontWeight: FontWeight.w600)),
+          TgSection(
+            header: 'Your notes',
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: TextField(
+                  controller: _notes,
+                  minLines: 5,
+                  maxLines: 12,
+                  textCapitalization: TextCapitalization.sentences,
+                  style: tgStyle(15, height: 1.4),
+                  decoration: const InputDecoration(
+                    hintText: 'Paste a chapter summary, class notes or any topic text…',
+                  ),
                 ),
+              ),
+            ],
+          ),
+          TgFootnote('The AI turns your notes into up to 15 question-and-answer cards for ${widget.exam}.'),
+          if (_error != null)
+            Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: TgInlineError(_error!)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: FilledButton.icon(
+              onPressed: _loading ? null : _generate,
+              icon: _loading
+                  ? const SizedBox(width: 18, height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.auto_awesome, size: 20),
+              label: Text(_loading ? 'Generating…' : 'Generate flashcards'),
+            ),
+          ),
+          if (_cards.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            TgSection(
+              header: '${_cards.length} flashcards',
+              children: [
+                for (var i = 0; i < _cards.length; i++)
+                  _GeneratedCard(index: i + 1, card: _cards[i], showDivider: i != _cards.length - 1),
               ],
             ),
-            const SizedBox(height: 8),
-            ...generated.asMap().entries.map((e) => _AiCard(
-                  index: e.key + 1,
-                  card: e.value,
-                )),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: OutlinedButton.icon(
+                onPressed: _saving ? null : _saveToDeck,
+                icon: const Icon(Icons.library_add_outlined, size: 20),
+                label: Text(_saving ? 'Saving $_saved of ${_cards.length}…' : 'Save as deck'),
+              ),
+            ),
           ],
         ],
       ),
     );
   }
-}
-
-class _AiCard extends StatefulWidget {
-  final int index;
-  final CardModel card;
-  const _AiCard({required this.index, required this.card});
 
   @override
-  State<_AiCard> createState() => _AiCardState();
+  void dispose() {
+    _notes.dispose();
+    super.dispose();
+  }
 }
 
-class _AiCardState extends State<_AiCard> {
-  bool _expanded = false;
+class _GeneratedCard extends StatefulWidget {
+  final int index;
+  final CardModel card;
+  final bool showDivider;
+  const _GeneratedCard({required this.index, required this.card, required this.showDivider});
+
+  @override
+  State<_GeneratedCard> createState() => _GeneratedCardState();
+}
+
+class _GeneratedCardState extends State<_GeneratedCard> {
+  bool _open = false;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => setState(() => _expanded = !_expanded),
+    return InkWell(
+      onTap: () => setState(() => _open = !_open),
       child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
         decoration: BoxDecoration(
-          color: kSurface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: kDivider),
+          border: widget.showDivider
+              ? const Border(bottom: BorderSide(color: kDivider, width: 0.7))
+              : null,
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 28,
+              child: Text('${widget.index}.', style: tgStyle(15, w: FontWeight.w500, color: kPrimary)),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 24, height: 24,
-                    decoration: BoxDecoration(
-                      color: kPrimary.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(6),
+                  Text(widget.card.question, style: tgStyle(15, w: FontWeight.w500, height: 1.35)),
+                  AnimatedCrossFade(
+                    duration: const Duration(milliseconds: 180),
+                    crossFadeState: _open ? CrossFadeState.showSecond : CrossFadeState.showFirst,
+                    firstChild: const SizedBox(width: double.infinity),
+                    secondChild: Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(widget.card.answer, style: tgStyle(15, color: kSub, height: 1.4)),
                     ),
-                    alignment: Alignment.center,
-                    child: Text('${widget.index}',
-                        style: GoogleFonts.inter(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: kPrimary)),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(widget.card.question,
-                        style: GoogleFonts.inter(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: kText)),
-                  ),
-                  Icon(
-                    _expanded
-                        ? Icons.keyboard_arrow_up_rounded
-                        : Icons.keyboard_arrow_down_rounded,
-                    size: 18,
-                    color: kSub,
                   ),
                 ],
               ),
-              if (_expanded) ...[
-                const SizedBox(height: 10),
-                Container(height: 1, color: kDivider),
-                const SizedBox(height: 10),
-                Text(widget.card.answer,
-                    style: GoogleFonts.inter(
-                        fontSize: 13, color: kSub, height: 1.5)),
-              ],
-            ],
-          ),
+            ),
+            Icon(_open ? Icons.expand_less : Icons.expand_more, color: kHint),
+          ],
         ),
       ),
     );

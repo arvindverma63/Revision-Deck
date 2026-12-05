@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../services/api_service.dart';
 import '../../models/deck_model.dart';
 import '../../app_theme.dart';
+import '../../widgets/tg_widgets.dart';
 import 'create_deck_screen.dart';
 import 'practice_screen.dart';
 
@@ -14,266 +14,211 @@ class DecksScreen extends StatefulWidget {
   State<DecksScreen> createState() => _DecksScreenState();
 }
 
-class _DecksScreenState extends State<DecksScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-  List<DeckModel> _myDecks = [];
-  List<DeckModel> _publicDecks = [];
+class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 2, vsync: this);
+  List<DeckModel> _mine = [];
+  List<DeckModel> _public = [];
   bool _loading = true;
+  String? _error;
+  String _query = '';
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-    _loadDecks();
+    _load();
   }
 
-  Future<void> _loadDecks() async {
-    setState(() => _loading = true);
+  Future<void> _load() async {
     try {
       final api = context.read<ApiService>();
-      final mine = await api.get('/decks/list', params: {'type': 'mine'});
-      final pub  = await api.get('/decks/list', params: {'type': 'public'});
+      final results = await Future.wait([
+        api.get('/decks/list', params: {'type': 'mine'}),
+        api.get('/decks/list', params: {'type': 'public'}),
+      ]);
+      if (!mounted) return;
       setState(() {
-        _myDecks     = (mine.data['data'] as List).map((j) => DeckModel.fromJson(j)).toList();
-        _publicDecks = (pub.data['data'] as List).map((j) => DeckModel.fromJson(j)).toList();
-        _loading     = false;
+        _mine = (results[0].data['data'] as List).map((j) => DeckModel.fromJson(j)).toList();
+        _public = (results[1].data['data'] as List).map((j) => DeckModel.fromJson(j)).toList();
+        _error = null;
+        _loading = false;
       });
-    } catch (_) {
-      setState(() => _loading = false);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = apiErrorMessage(e);
+        _loading = false;
+      });
     }
   }
 
+  void _reload() {
+    setState(() => _loading = true);
+    _load();
+  }
+
+  Future<void> _openDeck(DeckModel deck, {required bool mine}) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => PracticeScreen(deck: deck, canEdit: mine)),
+    );
+    _load();
+  }
+
+  Future<void> _newDeck() async {
+    final created = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const CreateDeckScreen()),
+    );
+    if (created == true) _reload();
+  }
+
+  void _showDeckActions(DeckModel deck) {
+    showTgActions(context, title: deck.title, actions: [
+      TgAction(Icons.play_circle_outline, 'Practise', () => _openDeck(deck, mine: true)),
+      TgAction(Icons.delete_outline, 'Delete deck', () => _deleteDeck(deck), danger: true),
+    ]);
+  }
+
   Future<void> _deleteDeck(DeckModel deck) async {
-    await context.read<ApiService>().post('/decks/delete', {'deck_id': deck.id});
-    _loadDecks();
+    final ok = await confirmTg(
+      context,
+      title: 'Delete deck',
+      message: 'Delete "${deck.title}" and all its cards? This can\'t be undone.',
+      confirmLabel: 'Delete',
+      danger: true,
+    );
+    if (!ok || !mounted) return;
+    try {
+      await context.read<ApiService>().post('/decks/delete', {'deck_id': deck.id});
+      if (!mounted) return;
+      setState(() => _mine.removeWhere((d) => d.id == deck.id));
+      showTgSnack(context, 'Deck deleted');
+    } catch (e) {
+      if (mounted) showTgSnack(context, apiErrorMessage(e));
+    }
+  }
+
+  List<DeckModel> _filter(List<DeckModel> decks) {
+    if (_query.isEmpty) return decks;
+    final q = _query.toLowerCase();
+    return decks
+        .where((d) =>
+            d.title.toLowerCase().contains(q) ||
+            d.subject.toLowerCase().contains(q) ||
+            d.exam.toLowerCase().contains(q))
+        .toList();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kBg,
-      appBar: AppBar(
-        title: const Text('Decks'),
+      appBar: TgSearchAppBar(
+        title: 'RevisionDeck',
+        hint: 'Search decks',
+        onSearch: (q) => setState(() => _query = q.trim()),
         bottom: TabBar(
-          controller: _tabController,
-          tabs: const [Tab(text: 'My Decks'), Tab(text: 'Community')],
+          controller: _tabs,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          tabs: [
+            Tab(text: 'My decks${_mine.isNotEmpty ? '  ${_mine.length}' : ''}'),
+            const Tab(text: 'Community'),
+          ],
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded, size: 20),
-            onPressed: _loadDecks,
-          ),
-        ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const TgSkeletonList(square: true)
           : TabBarView(
-              controller: _tabController,
-              children: [
-                _DeckList(
-                  decks: _myDecks,
-                  emptyMessage: 'No decks yet.\nCreate your first one!',
-                  emptyIcon: Icons.layers_outlined,
-                  onTap: (d) => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => PracticeScreen(deck: d))),
-                  onDelete: _deleteDeck,
-                ),
-                _DeckList(
-                  decks: _publicDecks,
-                  emptyMessage: 'No public decks yet.',
-                  emptyIcon: Icons.public_outlined,
-                  onTap: (d) => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => PracticeScreen(deck: d))),
-                ),
-              ],
+              controller: _tabs,
+              children: [_buildList(mine: true), _buildList(mine: false)],
             ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          await Navigator.push(context,
-              MaterialPageRoute(builder: (_) => const CreateDeckScreen()));
-          _loadDecks();
-        },
-        icon: const Icon(Icons.add),
-        label: const Text('New Deck'),
-        backgroundColor: kPrimary,
+      floatingActionButton: FloatingActionButton(
+        onPressed: _newDeck,
+        tooltip: 'New deck',
+        child: const Icon(Icons.add),
       ),
     );
+  }
+
+  Widget _buildList({required bool mine}) {
+    Widget content;
+    final all = mine ? _mine : _public;
+    final items = _filter(all);
+
+    if (_error != null) {
+      content = TgScrollFill(
+        child: TgEmptyState(
+          icon: Icons.cloud_off_outlined,
+          title: "Couldn't load decks",
+          message: _error,
+          actionLabel: 'Try again',
+          onAction: _reload,
+        ),
+      );
+    } else if (all.isEmpty) {
+      content = TgScrollFill(
+        child: mine
+            ? TgEmptyState(
+                icon: Icons.style_outlined,
+                title: 'No decks yet',
+                message: 'Create a deck and add flashcards, or let the AI Tutor make one from your notes.',
+                actionLabel: 'Create deck',
+                onAction: _newDeck,
+              )
+            : const TgEmptyState(
+                icon: Icons.public,
+                title: 'No community decks yet',
+                message: 'Public decks shared by other students will show up here.',
+              ),
+      );
+    } else if (items.isEmpty) {
+      content = TgScrollFill(
+        child: TgEmptyState(icon: Icons.search_off, title: 'No results', message: 'No decks match "$_query".'),
+      );
+    } else {
+      content = ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 88),
+        itemCount: items.length,
+        itemBuilder: (_, i) {
+          final d = items[i];
+          final parts = [
+            d.exam,
+            if (d.subject.isNotEmpty) d.subject,
+            if (!mine && (d.creatorName ?? '').isNotEmpty) 'by ${d.creatorName}',
+          ];
+          return TgListRow(
+            leading: TgAvatar(
+              name: d.title,
+              square: true,
+              colors: examColors(d.exam),
+              label: d.exam == 'Other' || d.exam.isEmpty ? null : d.exam,
+            ),
+            title: d.title,
+            titleIcon: mine && d.isPublic ? Icons.public : null,
+            meta: '${d.cardCount} ${d.cardCount == 1 ? 'card' : 'cards'}',
+            subtitle: parts.where((p) => p.isNotEmpty).join(' · '),
+            trailingCenter: mine
+                ? IconButton(
+                    icon: const Icon(Icons.more_vert, color: kHint, size: 22),
+                    tooltip: 'More',
+                    onPressed: () => _showDeckActions(d),
+                  )
+                : null,
+            showDivider: i != items.length - 1,
+            onTap: () => _openDeck(d, mine: mine),
+            onLongPress: mine ? () => _showDeckActions(d) : null,
+          );
+        },
+      );
+    }
+
+    return RefreshIndicator(color: kPrimary, onRefresh: _load, child: content);
   }
 
   @override
   void dispose() {
-    _tabController.dispose();
+    _tabs.dispose();
     super.dispose();
-  }
-}
-
-// ─── Deck color map ────────────────────────────────────────────────────────────
-const _kExamColors = {
-  'JEE':  [Color(0xFF4FACFE), Color(0xFF00F2FE)],
-  'GATE': [Color(0xFF43E97B), Color(0xFF38F9D7)],
-  'UPSC': [Color(0xFFF093FB), Color(0xFFF5576C)],
-  'NEET': [Color(0xFFFA709A), Color(0xFFFEE140)],
-  'SSC':  [Color(0xFFF6D365), Color(0xFFFDA085)],
-  'CA':   [Color(0xFF667EEA), Color(0xFF764BA2)],
-};
-
-List<Color> _examGradient(String exam) =>
-    _kExamColors[exam] ?? [kPrimary, const Color(0xFF56A0F5)];
-
-// ─── Deck list ─────────────────────────────────────────────────────────────────
-class _DeckList extends StatelessWidget {
-  final List<DeckModel> decks;
-  final String emptyMessage;
-  final IconData emptyIcon;
-  final void Function(DeckModel) onTap;
-  final void Function(DeckModel)? onDelete;
-
-  const _DeckList({
-    required this.decks,
-    required this.emptyMessage,
-    required this.emptyIcon,
-    required this.onTap,
-    this.onDelete,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (decks.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 72, height: 72,
-              decoration: BoxDecoration(
-                color: kPrimary.withOpacity(0.08),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Icon(emptyIcon, size: 36, color: kPrimary),
-            ),
-            const SizedBox(height: 14),
-            Text(emptyMessage,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.inter(
-                    fontSize: 14, color: kSub, height: 1.5)),
-          ],
-        ),
-      );
-    }
-
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
-      itemCount: decks.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (_, i) {
-        final deck = decks[i];
-        final grad = _examGradient(deck.exam);
-        return _DeckCard(
-          deck: deck,
-          gradColors: grad,
-          onTap: () => onTap(deck),
-          onDelete: onDelete != null ? () => onDelete!(deck) : null,
-        );
-      },
-    );
-  }
-}
-
-class _DeckCard extends StatelessWidget {
-  final DeckModel deck;
-  final List<Color> gradColors;
-  final VoidCallback onTap;
-  final VoidCallback? onDelete;
-
-  const _DeckCard({
-    required this.deck,
-    required this.gradColors,
-    required this.onTap,
-    this.onDelete,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        decoration: BoxDecoration(
-          color: kSurface,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-                color: Colors.black.withOpacity(0.05),
-                blurRadius: 8,
-                offset: const Offset(0, 2)),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 6,
-              height: 70,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                    colors: gradColors,
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter),
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(14),
-                  bottomLeft: Radius.circular(14),
-                ),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Container(
-              width: 42, height: 42,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                    colors: gradColors.map((c) => c.withOpacity(0.2)).toList(),
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                deck.exam.isNotEmpty ? deck.exam[0] : 'D',
-                style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    color: gradColors.first),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(deck.title,
-                        style: GoogleFonts.inter(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                            color: kText)),
-                    const SizedBox(height: 3),
-                    Text('${deck.exam}  •  ${deck.cardCount} cards',
-                        style: GoogleFonts.inter(fontSize: 12, color: kSub)),
-                  ],
-                ),
-              ),
-            ),
-            if (onDelete != null)
-              IconButton(
-                icon: const Icon(Icons.delete_outline_rounded,
-                    size: 18, color: kDanger),
-                onPressed: onDelete,
-              )
-            else
-              const Icon(Icons.chevron_right, color: kSub, size: 20),
-            const SizedBox(width: 4),
-          ],
-        ),
-      ),
-    );
   }
 }

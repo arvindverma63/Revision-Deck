@@ -1,30 +1,27 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:revision_deck/main.dart';
+import 'package:revision_deck/app_theme.dart';
+import 'package:revision_deck/widgets/chat_widgets.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  test('initials uses up to two words', () {
+    expect(initials('Test User Dev'), 'TU');
+    expect(initials('gate'), 'G');
+    expect(initials('   '), '?');
+  });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  test('avatar colours are stable for the same name', () {
+    expect(avatarColors('Physics Squad'), avatarColors('Physics Squad'));
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  test('formatDay labels today and yesterday', () {
+    final now = DateTime.now();
+    expect(formatDay(now), 'Today');
+    expect(formatDay(now.subtract(const Duration(days: 1))), 'Yesterday');
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  test('richMessage strips markdown headings and bold markers', () {
+    final span = richMessage('## Title\nA **key** idea', const TextStyle());
+    expect(span.toPlainText(), 'Title\nA key idea');
   });
 }

@@ -1,0 +1,262 @@
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:provider/provider.dart';
+import '../../services/api_service.dart';
+import '../../app_theme.dart';
+import '../../widgets/tg_widgets.dart';
+import '../../widgets/chat_widgets.dart';
+import '../onboarding/onboarding_screen.dart';
+import '../onboarding/vibe_check_screen.dart';
+
+const _kAppVersion = '1.0.0';
+
+String _cap(String? s) => (s == null || s.isEmpty) ? '' : '${s[0].toUpperCase()}${s.substring(1)}';
+
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  Map<String, dynamic>? _me;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load({bool refresh = false}) async {
+    try {
+      final me = await context.read<ApiService>().me(refresh: refresh);
+      if (mounted) {
+        setState(() {
+          _me = me;
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = apiErrorMessage(e));
+    }
+  }
+
+  Future<void> _update(Map<String, dynamic> fields) async {
+    try {
+      await context.read<ApiService>().post('/users/update', fields);
+      await _load(refresh: true);
+      if (mounted) showTgSnack(context, 'Saved');
+    } catch (e) {
+      if (mounted) showTgSnack(context, apiErrorMessage(e));
+    }
+  }
+
+  Future<void> _editText(String field, String title, {TextCapitalization cap = TextCapitalization.words}) async {
+    final v = await promptTgText(context, title: title, initial: '${_me?[field] ?? ''}', capitalization: cap);
+    if (v == null || v == '${_me?[field] ?? ''}') return;
+    if (field == 'name' && v.isEmpty) {
+      if (mounted) showTgSnack(context, 'Name can\'t be empty');
+      return;
+    }
+    _update({field: v});
+  }
+
+  Future<void> _openPreferences() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (ctx) => Scaffold(
+          appBar: AppBar(title: const Text('Study preferences')),
+          body: VibeCheckScreen(
+            showIntro: false,
+            buttonLabel: 'Save',
+            initialStyle: _me?['study_style'] as String?,
+            initialTime: _me?['study_time'] as String?,
+            initialLevel: _me?['level'] as String?,
+            onComplete: () => Navigator.pop(ctx),
+          ),
+        ),
+      ),
+    );
+    _load(refresh: true);
+  }
+
+  Future<void> _logout() async {
+    final ok = await confirmTg(
+      context,
+      title: 'Log out',
+      message: 'Are you sure you want to log out of RevisionDeck?',
+      confirmLabel: 'Log out',
+      danger: true,
+    );
+    if (!ok) return;
+    await ApiService.setTestMode(false);
+    ApiService.clearSession();
+    try {
+      await FirebaseAuth.instance.signOut();
+    } catch (_) {}
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const OnboardingScreen()),
+      (_) => false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = _me;
+    final name = (me?['name'] as String?)?.trim() ?? '';
+    final phone = (me?['phone'] as String?) ?? '';
+    final exam = (me?['exam'] as String?) ?? '';
+    final year = me?['target_year'];
+    final city = (me?['city'] as String?) ?? '';
+    final streak = (me?['streak'] as num?)?.toInt() ?? 0;
+
+    return Scaffold(
+      backgroundColor: kBg,
+      appBar: AppBar(title: const Text('Settings')),
+      body: RefreshIndicator(
+        color: kPrimary,
+        onRefresh: () => _load(refresh: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            Container(
+              color: kHeader,
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+              child: Row(
+                children: [
+                  TgAvatar(name: name.isEmpty ? '?' : name, size: 64),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          me == null ? (_error != null ? 'Profile unavailable' : 'Loading…') : (name.isEmpty ? 'Add your name' : name),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tgStyle(19, w: FontWeight.w500, color: Colors.white),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          ApiService.testMode ? 'Test account' : (phone.isNotEmpty ? phone : 'Online'),
+                          style: tgStyle(14, color: Colors.white.withValues(alpha: 0.75)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (_error != null && me == null)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    TgInlineError(_error!),
+                    TextButton(onPressed: () => _load(refresh: true), child: const Text('Try again')),
+                  ],
+                ),
+              ),
+            if (me != null) ...[
+              TgSection(
+                header: 'Account',
+                children: [
+                  TgSettingsRow(
+                    title: name.isEmpty ? 'Not set' : name,
+                    subtitle: 'Tap to change your name',
+                    onTap: () => _editText('name', 'Your name'),
+                  ),
+                  if (phone.isNotEmpty) TgSettingsRow(title: phone, subtitle: 'Phone'),
+                  TgSettingsRow(
+                    title: city.isEmpty ? 'Not set' : city,
+                    subtitle: 'City',
+                    showDivider: false,
+                    onTap: () => _editText('city', 'City'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TgSection(
+                header: 'Preparation',
+                children: [
+                  TgSettingsRow(
+                    icon: Icons.school_outlined,
+                    title: 'Target exam',
+                    value: exam.isEmpty ? 'Set' : exam,
+                    onTap: () async {
+                      final v = await pickExam(context, kExams.contains(exam) ? exam : 'GATE');
+                      if (v != null && v != exam) _update({'exam': v});
+                    },
+                  ),
+                  TgSettingsRow(
+                    icon: Icons.event_outlined,
+                    title: 'Target year',
+                    value: year == null ? 'Set' : '$year',
+                    onTap: () async {
+                      final years = List.generate(4, (i) => DateTime.now().year + i);
+                      final current = year is int && years.contains(year) ? year : years[1];
+                      final v = await showTgPicker<int>(context,
+                          title: 'Target year', options: years, selected: current);
+                      if (v != null && v != year) _update({'target_year': v});
+                    },
+                  ),
+                  TgSettingsRow(
+                    icon: Icons.tune,
+                    title: 'Study preferences',
+                    subtitle: [
+                      _cap(me['level'] as String?),
+                      _cap(me['study_time'] as String?),
+                    ].where((s) => s.isNotEmpty).join(' · '),
+                    chevron: true,
+                    onTap: _openPreferences,
+                  ),
+                  TgSettingsRow(
+                    icon: Icons.local_fire_department_outlined,
+                    title: 'Study streak',
+                    value: '$streak ${streak == 1 ? 'day' : 'days'}',
+                    showDivider: false,
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 12),
+            TgSection(
+              header: 'Help',
+              children: [
+                TgSettingsRow(
+                  icon: Icons.info_outline,
+                  title: 'About RevisionDeck',
+                  showDivider: false,
+                  onTap: () => showAboutDialog(
+                    context: context,
+                    applicationName: 'RevisionDeck',
+                    applicationVersion: _kAppVersion,
+                    applicationIcon: const TgAvatar(name: 'RD', size: 48, icon: Icons.style_rounded,
+                        colors: [Color(0xFF5BB6F5), kPrimary]),
+                    applicationLegalese: 'Flashcards, study groups and an AI tutor for Indian exam aspirants.',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TgSection(
+              children: [
+                TgSettingsRow(icon: Icons.logout, title: 'Log out', danger: true, showDivider: false, onTap: _logout),
+              ],
+            ),
+            if (ApiService.testMode) const TgFootnote('You are signed in with the shared test account.'),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Text('RevisionDeck for Android v$_kAppVersion',
+                  textAlign: TextAlign.center, style: tgStyle(13, color: kSub)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

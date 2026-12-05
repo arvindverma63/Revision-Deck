@@ -22,7 +22,7 @@ $payload = json_encode([
     'messages'    => [
         [
             'role'    => 'system',
-            'content' => "You are a helpful tutor for Indian $exam exam students. Explain concepts clearly and concisely. Focus on exam-relevant understanding. Keep answers under 300 words.",
+            'content' => "You are a helpful tutor for Indian $exam exam students, replying inside a mobile chat app. Explain concepts clearly and concisely with exam-relevant understanding. Keep answers under 250 words. Write plain text in short paragraphs; for lists use lines starting with '• '. You may use **bold** for key terms. Do not use markdown tables, headings or LaTeX.",
         ],
         [
             'role'    => 'user',

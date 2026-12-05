@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../services/api_service.dart';
 import '../../models/user_model.dart';
 import '../../app_theme.dart';
+import '../../widgets/tg_widgets.dart';
+
+String _cap(String s) => s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
 
 class MatchScreen extends StatefulWidget {
   const MatchScreen({super.key});
@@ -13,258 +15,204 @@ class MatchScreen extends StatefulWidget {
 }
 
 class _MatchScreenState extends State<MatchScreen> {
-  List<Map<String, dynamic>> _matches = [];
+  List<({UserModel user, int score})> _matches = [];
+  final Set<String> _requested = {};
+  final Set<String> _sending = {};
   bool _loading = true;
   String? _error;
+  String _query = '';
 
   @override
   void initState() {
     super.initState();
-    _loadMatches();
+    _load();
   }
 
-  Future<void> _loadMatches() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _load() async {
     try {
       final res = await context.read<ApiService>().get('/match/suggest');
+      if (!mounted) return;
       setState(() {
-        _matches = List<Map<String, dynamic>>.from(res.data['data']);
+        _matches = (res.data['data'] as List)
+            .map((j) => (
+                  user: UserModel.fromJson(Map<String, dynamic>.from(j['user'] as Map)),
+                  score: (j['score'] as num).toInt(),
+                ))
+            .toList();
+        _error = null;
         _loading = false;
       });
-    } catch (_) {
+    } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _error = 'Complete your profile to see study partner suggestions.';
+        _error = apiErrorMessage(e);
         _loading = false;
       });
     }
   }
 
-  Future<void> _sendRequest(String userId) async {
+  Future<void> _connect(UserModel user) async {
+    setState(() => _sending.add(user.id));
     try {
-      await context.read<ApiService>().post('/match/request', {'matched_user_id': userId});
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Connection request sent!')),
-      );
-    } catch (_) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to send request')),
-      );
+      await context.read<ApiService>().post('/match/request', {'matched_user_id': user.id});
+      if (!mounted) return;
+      setState(() => _requested.add(user.id));
+      showTgSnack(context, 'Request sent to ${user.name.isNotEmpty ? user.name : 'this student'}');
+    } catch (e) {
+      if (mounted) showTgSnack(context, apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _sending.remove(user.id));
     }
+  }
+
+  String _details(UserModel u) => [
+        u.exam,
+        if ((u.city ?? '').isNotEmpty) u.city!,
+        _cap(u.level),
+      ].where((p) => p.isNotEmpty).join(' · ');
+
+  Color _scoreColor(int s) => s >= 70 ? kSuccess : (s >= 50 ? kWarning : kSub);
+
+  void _showProfile(UserModel u, int score) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const TgSheetHandle(),
+            const SizedBox(height: 8),
+            Center(child: TgAvatar(name: u.name.isNotEmpty ? u.name : '?', size: 80)),
+            const SizedBox(height: 10),
+            Text(u.name.isNotEmpty ? u.name : 'Student',
+                textAlign: TextAlign.center, style: tgStyle(20, w: FontWeight.w500)),
+            const SizedBox(height: 2),
+            Text('$score% match', textAlign: TextAlign.center, style: tgStyle(14, color: _scoreColor(score))),
+            const SizedBox(height: 12),
+            TgSettingsRow(icon: Icons.school_outlined, title: u.exam, subtitle: 'Exam'),
+            if (u.targetYear != null)
+              TgSettingsRow(icon: Icons.event_outlined, title: '${u.targetYear}', subtitle: 'Target year'),
+            if ((u.city ?? '').isNotEmpty)
+              TgSettingsRow(icon: Icons.location_on_outlined, title: u.city!, subtitle: 'City'),
+            TgSettingsRow(icon: Icons.trending_up, title: _cap(u.level), subtitle: 'Level'),
+            if (u.studyTime != null)
+              TgSettingsRow(icon: Icons.schedule, title: _cap(u.studyTime!), subtitle: 'Studies in the'),
+            if (u.studyStyle != null)
+              TgSettingsRow(
+                icon: Icons.record_voice_over_outlined,
+                title: u.studyStyle == 'silent' ? 'Silent study' : 'Group discussion',
+                subtitle: 'Study style',
+                showDivider: false,
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: FilledButton(
+                onPressed: _requested.contains(u.id)
+                    ? null
+                    : () {
+                        Navigator.pop(ctx);
+                        _connect(u);
+                      },
+                child: Text(_requested.contains(u.id) ? 'Request sent' : 'Connect'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kBg,
-      appBar: AppBar(
-        title: const Text('Study Partners'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded, size: 20),
-            onPressed: _loadMatches,
-          ),
-        ],
+      appBar: TgSearchAppBar(
+        title: 'Study partners',
+        hint: 'Search by name or city',
+        onSearch: (q) => setState(() => _query = q.trim().toLowerCase()),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? _ErrorState(message: _error!)
-              : _matches.isEmpty
-                  ? _EmptyState()
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                      itemCount: _matches.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 10),
-                      itemBuilder: (_, i) {
-                        final item = _matches[i];
-                        final user = UserModel.fromJson(
-                            item['user'] as Map<String, dynamic>);
-                        final score = item['score'] as int;
-                        return _MatchCard(
-                          user: user,
-                          score: score,
-                          onConnect: () => _sendRequest(user.id),
-                        );
-                      },
-                    ),
+          ? const TgSkeletonList(count: 5)
+          : RefreshIndicator(color: kPrimary, onRefresh: _load, child: _buildBody()),
     );
   }
-}
 
-class _MatchCard extends StatelessWidget {
-  final UserModel user;
-  final int score;
-  final VoidCallback onConnect;
+  Widget _buildBody() {
+    if (_error != null) {
+      return TgScrollFill(
+        child: TgEmptyState(
+          icon: Icons.person_search_outlined,
+          title: "Couldn't load partners",
+          message: _error,
+          actionLabel: 'Try again',
+          onAction: () {
+            setState(() => _loading = true);
+            _load();
+          },
+        ),
+      );
+    }
+    if (_matches.isEmpty) {
+      return const TgScrollFill(
+        child: TgEmptyState(
+          icon: Icons.people_alt_outlined,
+          title: 'No partners yet',
+          message: "We'll suggest students preparing for the same exam as soon as they join. Pull down to refresh.",
+        ),
+      );
+    }
+    final items = _query.isEmpty
+        ? _matches
+        : _matches
+            .where((m) =>
+                m.user.name.toLowerCase().contains(_query) ||
+                (m.user.city ?? '').toLowerCase().contains(_query))
+            .toList();
 
-  const _MatchCard(
-      {required this.user, required this.score, required this.onConnect});
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
+        const TgSectionHeader('Suggested for you'),
+        if (items.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 40),
+            child: TgEmptyState(icon: Icons.search_off, title: 'No results'),
+          ),
+        for (var i = 0; i < items.length; i++) _row(items[i].user, items[i].score, i == items.length - 1),
+        const TgFootnote('Matches are based on your exam, city, target year, level and study habits.'),
+      ],
+    );
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    final Color scoreColor = score >= 70
-        ? kSuccess
-        : score >= 50
-            ? kWarning
-            : kSub;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: kSurface,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 8,
-              offset: const Offset(0, 2)),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            AvatarCircle(name: user.name, radius: 26, fontSize: 18),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    user.name.isNotEmpty ? user.name : 'Anonymous',
-                    style: GoogleFonts.inter(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                        color: kText),
-                  ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 6,
-                    children: [
-                      _Pill(user.exam),
-                      if ((user.city ?? '').isNotEmpty) _Pill(user.city!),
-                      _Pill(user.level ?? 'beginner', capitalize: true),
-                    ],
-                  ),
-                ],
+  Widget _row(UserModel u, int score, bool last) {
+    final requested = _requested.contains(u.id);
+    final sending = _sending.contains(u.id);
+    return TgListRow(
+      leading: TgAvatar(name: u.name.isNotEmpty ? u.name : '?'),
+      title: u.name.isNotEmpty ? u.name : 'Student',
+      meta: '$score%',
+      metaColor: _scoreColor(score),
+      subtitle: _details(u),
+      showDivider: !last,
+      onTap: () => _showProfile(u, score),
+      trailingCenter: requested
+          ? Text('Sent', style: tgStyle(14, color: kSub))
+          : SizedBox(
+              height: 32,
+              child: FilledButton(
+                onPressed: sending ? null : () => _connect(u),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  shape: const StadiumBorder(),
+                  textStyle: tgStyle(14, w: FontWeight.w500),
+                ),
+                child: sending
+                    ? const SizedBox(width: 14, height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Text('Connect'),
               ),
             ),
-            const SizedBox(width: 10),
-            Column(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: scoreColor.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    '$score%',
-                    style: GoogleFonts.inter(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                        color: scoreColor),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text('match',
-                    style: GoogleFonts.inter(fontSize: 10, color: kSub)),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 32,
-                  child: FilledButton(
-                    onPressed: onConnect,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(60, 32),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      textStyle: GoogleFonts.inter(
-                          fontSize: 12, fontWeight: FontWeight.w600),
-                    ),
-                    child: const Text('Connect'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Pill extends StatelessWidget {
-  final String text;
-  final bool capitalize;
-  const _Pill(this.text, {this.capitalize = false});
-
-  @override
-  Widget build(BuildContext context) {
-    final label = capitalize && text.isNotEmpty
-        ? '${text[0].toUpperCase()}${text.substring(1)}'
-        : text;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: kBg,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: kDivider),
-      ),
-      child: Text(label,
-          style: GoogleFonts.inter(fontSize: 11, color: kSub)),
-    );
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 72, height: 72,
-            decoration: BoxDecoration(
-              color: kPrimary.withOpacity(0.08),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Icon(Icons.people_outline_rounded,
-                size: 36, color: kPrimary),
-          ),
-          const SizedBox(height: 14),
-          Text('No matches yet',
-              style: GoogleFonts.inter(
-                  fontSize: 16, fontWeight: FontWeight.w600, color: kText)),
-          const SizedBox(height: 6),
-          Text('Check back after completing your profile',
-              style: GoogleFonts.inter(fontSize: 13, color: kSub)),
-        ],
-      ),
-    );
-  }
-}
-
-class _ErrorState extends StatelessWidget {
-  final String message;
-  const _ErrorState({required this.message});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.info_outline_rounded, size: 36, color: kSub),
-            const SizedBox(height: 12),
-            Text(message,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.inter(fontSize: 14, color: kSub, height: 1.5)),
-          ],
-        ),
-      ),
     );
   }
 }

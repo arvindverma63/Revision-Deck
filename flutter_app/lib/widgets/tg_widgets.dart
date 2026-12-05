@@ -1,0 +1,760 @@
+import 'package:flutter/material.dart';
+import 'package:shimmer/shimmer.dart';
+import '../app_theme.dart';
+
+// ─── Avatar ──────────────────────────────────────────────────────────────────
+class TgAvatar extends StatelessWidget {
+  final String name;
+  final double size;
+  final List<Color>? colors;
+  final String? label;
+  final IconData? icon;
+  final bool square;
+
+  const TgAvatar({
+    super.key,
+    required this.name,
+    this.size = 52,
+    this.colors,
+    this.label,
+    this.icon,
+    this.square = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final text = label ?? initials(name);
+    final fontSize = size * (text.length > 2 ? 0.28 : 0.38);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: square ? BoxShape.rectangle : BoxShape.circle,
+        borderRadius: square ? BorderRadius.circular(size * 0.28) : null,
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: colors ?? avatarColors(name),
+        ),
+      ),
+      child: icon != null
+          ? Icon(icon, color: Colors.white, size: size * 0.5)
+          : Text(text, style: tgStyle(fontSize, w: FontWeight.w500, color: Colors.white)),
+    );
+  }
+}
+
+// ─── Chat-list style row ─────────────────────────────────────────────────────
+class TgListRow extends StatelessWidget {
+  final Widget leading;
+  final String title;
+  final IconData? titleIcon;
+  final String? subtitle;
+  final Widget? subtitleWidget;
+  final String? meta;
+  final Color? metaColor;
+  final Widget? trailing;
+  final Widget? trailingCenter;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final bool showDivider;
+
+  const TgListRow({
+    super.key,
+    required this.leading,
+    required this.title,
+    this.titleIcon,
+    this.subtitle,
+    this.subtitleWidget,
+    this.meta,
+    this.metaColor,
+    this.trailing,
+    this.trailingCenter,
+    this.onTap,
+    this.onLongPress,
+    this.showDivider = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: kSurface,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: SizedBox(
+          height: 72,
+          child: Row(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: leading,
+              ),
+              Expanded(
+                child: Container(
+                  height: 72,
+                  padding: const EdgeInsets.only(right: 14),
+                  decoration: BoxDecoration(
+                    border: showDivider
+                        ? const Border(bottom: BorderSide(color: kDivider, width: 0.7))
+                        : null,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                if (titleIcon != null) ...[
+                                  Icon(titleIcon, size: 16, color: kText),
+                                  const SizedBox(width: 4),
+                                ],
+                                Expanded(
+                                  child: Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: tgStyle(16, w: FontWeight.w500),
+                                  ),
+                                ),
+                                if (meta != null) ...[
+                                  const SizedBox(width: 8),
+                                  Text(meta!, style: tgStyle(13, color: metaColor ?? kSub)),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: subtitleWidget ??
+                                      Text(
+                                        subtitle ?? '',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: tgStyle(15, color: kSub),
+                                      ),
+                                ),
+                                if (trailing != null) ...[
+                                  const SizedBox(width: 8),
+                                  trailing!,
+                                ],
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (trailingCenter != null) ...[
+                        const SizedBox(width: 8),
+                        trailingCenter!,
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class TgBadge extends StatelessWidget {
+  final String text;
+  final Color color;
+  final IconData? icon;
+
+  const TgBadge(this.text, {super.key, this.color = kPrimary, this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 22,
+      constraints: const BoxConstraints(minWidth: 22),
+      padding: const EdgeInsets.symmetric(horizontal: 7),
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(11)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 13, color: Colors.white),
+            const SizedBox(width: 2),
+          ],
+          Text(text, style: tgStyle(13, w: FontWeight.w500, color: Colors.white)),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Settings-style sections ─────────────────────────────────────────────────
+class TgSectionHeader extends StatelessWidget {
+  final String title;
+  final Color color;
+  const TgSectionHeader(this.title, {super.key, this.color = kPrimary});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+        child: Text(title, style: tgStyle(15, w: FontWeight.w500, color: color)),
+      );
+}
+
+class TgSection extends StatelessWidget {
+  final List<Widget> children;
+  final String? header;
+
+  const TgSection({super.key, required this.children, this.header});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: kSurface,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (header != null) TgSectionHeader(header!),
+          ...children,
+        ],
+      ),
+    );
+  }
+}
+
+class TgFootnote extends StatelessWidget {
+  final String text;
+  const TgFootnote(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+        child: Text(text, style: tgStyle(14, color: kSub, height: 1.35)),
+      );
+}
+
+class TgSettingsRow extends StatelessWidget {
+  final IconData? icon;
+  final String title;
+  final String? subtitle;
+  final String? value;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final bool danger;
+  final bool showDivider;
+  final bool chevron;
+
+  const TgSettingsRow({
+    super.key,
+    this.icon,
+    required this.title,
+    this.subtitle,
+    this.value,
+    this.trailing,
+    this.onTap,
+    this.danger = false,
+    this.showDivider = true,
+    this.chevron = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = danger ? kDanger : kText;
+    final textLeft = icon != null ? 72.0 : 20.0;
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        constraints: BoxConstraints(minHeight: subtitle != null ? 62 : 50),
+        child: Stack(
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(icon != null ? 20 : 20, 0, 16, 0),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: subtitle != null ? 62 : 50),
+                child: Row(
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, size: 24, color: danger ? kDanger : kSub),
+                      const SizedBox(width: 28),
+                    ],
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(title, style: tgStyle(16, color: color)),
+                            if (subtitle != null) ...[
+                              const SizedBox(height: 2),
+                              Text(subtitle!, style: tgStyle(14, color: kSub)),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (value != null) ...[
+                      const SizedBox(width: 12),
+                      Text(value!, style: tgStyle(16, color: kPrimary)),
+                    ],
+                    if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+                    if (chevron) const Icon(Icons.chevron_right, color: kHint, size: 22),
+                  ],
+                ),
+              ),
+            ),
+            if (showDivider)
+              Positioned(
+                left: textLeft,
+                right: 0,
+                bottom: 0,
+                child: Container(height: 0.7, color: kDivider),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class TgPickerField extends StatelessWidget {
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+
+  const TgPickerField({super.key, required this.label, required this.value, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          suffixIcon: const Icon(Icons.arrow_drop_down, color: kSub),
+          suffixIconConstraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+        ),
+        child: Text(value, style: tgStyle(16)),
+      ),
+    );
+  }
+}
+
+// ─── States ──────────────────────────────────────────────────────────────────
+class TgEmptyState extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String? message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final Color color;
+
+  const TgEmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.message,
+    this.actionLabel,
+    this.onAction,
+    this.color = kPrimary,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 96,
+              height: 96,
+              decoration: BoxDecoration(color: color.withValues(alpha: 0.1), shape: BoxShape.circle),
+              child: Icon(icon, size: 44, color: color),
+            ),
+            const SizedBox(height: 18),
+            Text(title, textAlign: TextAlign.center, style: tgStyle(18, w: FontWeight.w500)),
+            if (message != null) ...[
+              const SizedBox(height: 6),
+              Text(message!, textAlign: TextAlign.center, style: tgStyle(15, color: kSub, height: 1.35)),
+            ],
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: onAction,
+                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 28)),
+                child: Text(actionLabel!),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Fills the viewport but stays scrollable, so pull-to-refresh works on empty/error states.
+class TgScrollFill extends StatelessWidget {
+  final Widget child;
+  const TgScrollFill({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (_, c) => SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: ConstrainedBox(constraints: BoxConstraints(minHeight: c.maxHeight), child: child),
+      ),
+    );
+  }
+}
+
+class TgSkeletonList extends StatelessWidget {
+  final int count;
+  final bool square;
+  const TgSkeletonList({super.key, this.count = 8, this.square = false});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget bar(double w, double h) => Container(
+          width: w,
+          height: h,
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(h / 2)),
+        );
+    return Shimmer.fromColors(
+      baseColor: const Color(0xFFECECEC),
+      highlightColor: const Color(0xFFF7F7F7),
+      child: ListView.builder(
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: count,
+        itemBuilder: (_, i) => SizedBox(
+          height: 72,
+          child: Row(
+            children: [
+              const SizedBox(width: 12),
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: square ? BoxShape.rectangle : BoxShape.circle,
+                  borderRadius: square ? BorderRadius.circular(14) : null,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  bar(i.isEven ? 150 : 110, 13),
+                  const SizedBox(height: 10),
+                  bar(i.isEven ? 210 : 180, 11),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Searchable app bar ──────────────────────────────────────────────────────
+class TgSearchAppBar extends StatefulWidget implements PreferredSizeWidget {
+  final String title;
+  final String hint;
+  final ValueChanged<String> onSearch;
+  final List<Widget> actions;
+  final PreferredSizeWidget? bottom;
+
+  const TgSearchAppBar({
+    super.key,
+    required this.title,
+    required this.onSearch,
+    this.hint = 'Search',
+    this.actions = const [],
+    this.bottom,
+  });
+
+  @override
+  Size get preferredSize => Size.fromHeight(56 + (bottom?.preferredSize.height ?? 0));
+
+  @override
+  State<TgSearchAppBar> createState() => _TgSearchAppBarState();
+}
+
+class _TgSearchAppBarState extends State<TgSearchAppBar> {
+  final _controller = TextEditingController();
+  bool _searching = false;
+
+  void _close() {
+    setState(() => _searching = false);
+    _controller.clear();
+    widget.onSearch('');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_searching,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _close();
+      },
+      child: AppBar(
+        automaticallyImplyLeading: false,
+        leading: _searching
+            ? IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'Close search', onPressed: _close)
+            : null,
+        title: _searching
+            ? TextField(
+                controller: _controller,
+                autofocus: true,
+                cursorColor: Colors.white,
+                style: tgStyle(18, color: Colors.white),
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hintText: widget.hint,
+                  hintStyle: tgStyle(18, color: Colors.white.withValues(alpha: 0.6)),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                ),
+                onChanged: (v) {
+                  setState(() {});
+                  widget.onSearch(v);
+                },
+              )
+            : Text(widget.title),
+        actions: _searching
+            ? [
+                if (_controller.text.isNotEmpty)
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    tooltip: 'Clear',
+                    onPressed: () {
+                      _controller.clear();
+                      setState(() {});
+                      widget.onSearch('');
+                    },
+                  ),
+              ]
+            : [
+                IconButton(
+                  icon: const Icon(Icons.search),
+                  tooltip: 'Search',
+                  onPressed: () => setState(() => _searching = true),
+                ),
+                ...widget.actions,
+              ],
+        bottom: widget.bottom,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+}
+
+// ─── Sheets, dialogs, snackbars ──────────────────────────────────────────────
+class TgSheetHandle extends StatelessWidget {
+  const TgSheetHandle({super.key});
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Container(
+          margin: const EdgeInsets.only(top: 8, bottom: 6),
+          width: 36,
+          height: 4,
+          decoration: BoxDecoration(color: kDivider, borderRadius: BorderRadius.circular(2)),
+        ),
+      );
+}
+
+Future<T?> showTgPicker<T>(
+  BuildContext context, {
+  required String title,
+  required List<T> options,
+  required T selected,
+  String Function(T)? labelOf,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const TgSheetHandle(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+            child: Text(title, style: tgStyle(17, w: FontWeight.w500)),
+          ),
+          Flexible(
+            child: ListView(
+              shrinkWrap: true,
+              children: options.map((o) {
+                final isSel = o == selected;
+                return InkWell(
+                  onTap: () => Navigator.pop(ctx, o),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            labelOf?.call(o) ?? '$o',
+                            style: tgStyle(16, color: isSel ? kPrimary : kText),
+                          ),
+                        ),
+                        if (isSel) const Icon(Icons.check, color: kPrimary, size: 22),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    ),
+  );
+}
+
+class TgAction {
+  final IconData icon;
+  final String label;
+  final bool danger;
+  final VoidCallback onTap;
+  const TgAction(this.icon, this.label, this.onTap, {this.danger = false});
+}
+
+Future<void> showTgActions(BuildContext context, {String? title, required List<TgAction> actions}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const TgSheetHandle(),
+          if (title != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
+              child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: tgStyle(15, w: FontWeight.w500, color: kSub)),
+            ),
+          ...actions.map((a) => InkWell(
+                onTap: () {
+                  Navigator.pop(ctx);
+                  a.onTap();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                  child: Row(
+                    children: [
+                      Icon(a.icon, color: a.danger ? kDanger : kSub, size: 24),
+                      const SizedBox(width: 28),
+                      Text(a.label, style: tgStyle(16, color: a.danger ? kDanger : kText)),
+                    ],
+                  ),
+                ),
+              )),
+          const SizedBox(height: 8),
+        ],
+      ),
+    ),
+  );
+}
+
+Future<bool> confirmTg(
+  BuildContext context, {
+  required String title,
+  required String message,
+  String confirmLabel = 'OK',
+  bool danger = false,
+}) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: Text(message, style: tgStyle(16, color: kText, height: 1.35)),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          style: TextButton.styleFrom(foregroundColor: danger ? kDanger : kPrimary),
+          child: Text(confirmLabel),
+        ),
+      ],
+    ),
+  );
+  return ok ?? false;
+}
+
+Future<String?> promptTgText(
+  BuildContext context, {
+  required String title,
+  String initial = '',
+  String? hint,
+  TextCapitalization capitalization = TextCapitalization.sentences,
+}) {
+  final controller = TextEditingController(text: initial);
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        textCapitalization: capitalization,
+        decoration: InputDecoration(hintText: hint),
+        onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('Save')),
+      ],
+    ),
+  );
+}
+
+void showTgSnack(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
+class TgInlineError extends StatelessWidget {
+  final String message;
+  const TgInlineError(this.message, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: kDanger.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: kDanger.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.error_outline, color: kDanger, size: 20),
+          const SizedBox(width: 10),
+          Expanded(child: Text(message, style: tgStyle(14, color: kText, height: 1.35))),
+        ],
+      ),
+    );
+  }
+}
