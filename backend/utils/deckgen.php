@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/ai.php';
+require_once __DIR__ . '/boxes.php';
 
 const DECK_LEVELS = ['easy', 'medium', 'hard', 'mixed'];
 
@@ -67,6 +68,7 @@ function generateCards(array $profile, string $exam, string $topic, string $note
 }
 
 function createDeckWithCards(PDO $db, string $uid, string $title, string $exam, string $subject, array $cards, string $level): int {
+    $cards = array_slice($cards, 0, MAX_CARDS_PER_DECK);
     $difficulty = in_array($level, ['easy', 'medium', 'hard'], true) ? $level : 'medium';
     $db->beginTransaction();
     try {

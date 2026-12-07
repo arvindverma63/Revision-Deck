@@ -6,7 +6,10 @@ import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/animations.dart';
 import 'create_deck_screen.dart';
+import 'box_detail_screen.dart';
+import 'box_sheets.dart';
 import 'deck_edit_screen.dart';
+import '../groups/group_info_screen.dart' show shareInviteText;
 import '../history/practice_history_screen.dart';
 import '../../models/schedule_model.dart' show timeAgo;
 import '../ai/deck_builder_screen.dart';
@@ -24,6 +27,8 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
   late final TabController _tabs = TabController(length: 2, vsync: this);
   List<DeckModel> _mine = [];
   List<DeckModel> _public = [];
+  List<DeckBoxModel> _myBoxes = [];
+  List<DeckBoxModel> _publicBoxes = [];
   bool _loading = true;
   String? _error;
   String _query = '';
@@ -41,11 +46,15 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
       final results = await Future.wait([
         api.get('/decks/list', params: {'type': 'mine'}),
         api.get('/decks/list', params: {'type': 'public'}),
+        api.get('/boxes/list', params: {'filter': 'mine'}),
+        api.get('/boxes/list', params: {'filter': 'public'}),
       ]);
       if (!mounted) return;
       setState(() {
         _mine = (results[0].data['data'] as List).map((j) => DeckModel.fromJson(j)).toList();
         _public = (results[1].data['data'] as List).map((j) => DeckModel.fromJson(j)).toList();
+        _myBoxes = (results[2].data['data'] as List).map((j) => DeckBoxModel.fromJson(j)).toList();
+        _publicBoxes = (results[3].data['data'] as List).map((j) => DeckBoxModel.fromJson(j)).toList();
         _error = null;
         _loading = false;
       });
@@ -79,27 +88,83 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
     if (created == true) _reload();
   }
 
+  Future<void> _newBox() async {
+    final created = await showCreateOrEditBoxSheet(context, availableDecks: _mine);
+    if (created != null && mounted) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => BoxDetailScreen(boxId: created.id, initialBox: created)),
+      );
+      _load();
+    }
+  }
+
+  Future<void> _openBox(DeckBoxModel box) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => BoxDetailScreen(boxId: box.id, initialBox: box)),
+    );
+    _load();
+  }
+
+  Future<void> _moveToBox(DeckModel deck) async {
+    final moved = await showMoveDeckToBoxSheet(context, deck, _myBoxes);
+    if (moved) _load();
+  }
+
   void _showNewDeckOptions() {
-    showTgActions(context, title: 'New deck', actions: [
-      TgAction(Icons.auto_awesome, 'Generate with AI (once, daily or weekly)', () async {
+    showTgActions(context, title: 'Create new', actions: [
+      TgAction(Icons.create_new_folder_outlined, 'Create subject box (sharable folder)', _newBox),
+      TgAction(Icons.auto_awesome, 'Generate deck with AI (once, daily or weekly)', () async {
         await Navigator.push(context, MaterialPageRoute(builder: (_) => const DeckBuilderScreen()));
         _load();
       }),
-      TgAction(Icons.edit_note, 'Create manually', _newDeck),
+      TgAction(Icons.edit_note, 'Create deck manually', _newDeck),
+      TgAction(Icons.folder_shared_outlined, 'Open shared box by link or code', () {
+        showOpenSharedBoxDialog(context);
+      }),
     ]);
   }
 
   void _showDeckActions(DeckModel deck) {
     showTgActions(context, title: deck.title, actions: [
       TgAction(Icons.play_circle_outline, 'Practise', () => _openDeck(deck, mine: true)),
+      TgAction(
+        Icons.edit_outlined,
+        'Edit / add cards (${deck.cardCount}/$kMaxCardsPerDeck)',
+        () async {
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => DeckEditScreen(deck: deck)));
+          _load();
+        },
+      ),
+      TgAction(
+        Icons.drive_file_move_outlined,
+        (deck.boxName ?? '').isNotEmpty ? 'Box: ${deck.boxName} (Move)' : 'Put in a box (folder)',
+        () => _moveToBox(deck),
+      ),
       TgAction(Icons.history, 'Practice history', () {
         Navigator.push(context, MaterialPageRoute(builder: (_) => PracticeHistoryScreen(deck: deck)));
       }),
-      TgAction(Icons.edit_outlined, 'Edit deck and cards', () async {
-        await Navigator.push(context, MaterialPageRoute(builder: (_) => DeckEditScreen(deck: deck)));
-        _load();
-      }),
       TgAction(Icons.delete_outline, 'Delete deck', () => _deleteDeck(deck), danger: true),
+    ]);
+  }
+
+  void _showBoxActions(DeckBoxModel box) {
+    showTgActions(context, title: box.name, actions: [
+      TgAction(Icons.folder_open_outlined, 'Open box', () => _openBox(box)),
+      TgAction(Icons.share_outlined, 'Share box link', () {
+        final subjectPart = box.subject.isNotEmpty ? ' (${box.subject})' : '';
+        shareInviteText(
+          context,
+          'Check out my RevisionDeck Box "${box.name}"$subjectPart — ${box.deckCount} decks!\n'
+          'Link: ${box.shareLink}\nShare code: ${box.shareCode}',
+          subject: 'RevisionDeck Box: ${box.name}',
+        );
+      }),
+      TgAction(Icons.edit_outlined, 'Edit box', () async {
+        final updated = await showCreateOrEditBoxSheet(context, existing: box);
+        if (updated != null) _load();
+      }),
     ]);
   }
 
@@ -138,14 +203,31 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
         .toList();
   }
 
+  List<DeckBoxModel> _filterBoxes(List<DeckBoxModel> boxes) {
+    if (_query.isEmpty) return boxes;
+    final q = _query.toLowerCase();
+    return boxes
+        .where((b) =>
+            b.name.toLowerCase().contains(q) ||
+            b.subject.toLowerCase().contains(q) ||
+            b.exam.toLowerCase().contains(q) ||
+            b.creatorName.toLowerCase().contains(q))
+        .toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: TgSearchAppBar(
         title: 'RevisionDeck',
-        hint: 'Search decks',
+        hint: 'Search boxes & decks',
         onSearch: (q) => setState(() => _query = q.trim()),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.folder_shared_outlined),
+            tooltip: 'Open shared box',
+            onPressed: () => showOpenSharedBoxDialog(context),
+          ),
           IconButton(
             icon: const Icon(Icons.history),
             tooltip: 'Practice history',
@@ -186,8 +268,10 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
 
   Widget _buildList({required bool mine}) {
     Widget content;
-    final all = mine ? _mine : _public;
-    final items = _filter(all);
+    final allDecks = mine ? _mine : _public;
+    final allBoxes = mine ? _myBoxes : _publicBoxes;
+    final deckItems = _filter(allDecks);
+    final boxItems = _filterBoxes(allBoxes);
 
     if (_error != null) {
       content = TgScrollFill(
@@ -199,70 +283,149 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
           onAction: _reload,
         ),
       );
-    } else if (all.isEmpty) {
+    } else if (allDecks.isEmpty && allBoxes.isEmpty) {
       content = TgScrollFill(
         child: mine
             ? TgEmptyState(
                 icon: Icons.style_outlined,
-                title: 'No decks yet',
-                message: 'Create a deck and add flashcards, or let the AI Tutor make one from your notes.',
-                actionLabel: 'Create deck',
+                title: 'No decks or boxes yet',
+                message: 'Create a subject Box to group decks, add cards (up to $kMaxCardsPerDeck/deck), or generate with AI.',
+                actionLabel: 'Create',
                 onAction: _showNewDeckOptions,
               )
             : const TgEmptyState(
                 icon: Icons.public,
-                title: 'No community decks yet',
-                message: 'Public decks shared by other students will show up here.',
+                title: 'No community boxes or decks yet',
+                message: 'Public boxes and decks shared by other students will show up here.',
               ),
       );
-    } else if (items.isEmpty) {
+    } else if (deckItems.isEmpty && boxItems.isEmpty) {
       content = TgScrollFill(
-        child: TgEmptyState(icon: Icons.search_off, title: 'No results', message: 'No decks match "$_query".'),
+        child: TgEmptyState(icon: Icons.search_off, title: 'No results', message: 'Nothing matches "$_query".'),
       );
     } else {
-      content = FadeSlideIn(child: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.only(bottom: 92 + MediaQuery.paddingOf(context).bottom),
-        itemCount: items.length,
-        itemBuilder: (_, i) {
-          final d = items[i];
-          final practised = d.lastPracticedAt;
-          final parts = [
-            if (practised != null)
-              'Practised ${_ago(practised)}${d.lastScore != null ? ' · ${d.lastScore}%' : ''}'
-            else ...[
-              d.exam,
-              if (d.subject.isNotEmpty) d.subject,
+      content = FadeSlideIn(
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.only(bottom: 92 + MediaQuery.paddingOf(context).bottom),
+          children: [
+            if (boxItems.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 12, 6),
+                child: Row(
+                  children: [
+                    const Icon(Icons.folder_outlined, size: 17, color: kPrimary),
+                    const SizedBox(width: 6),
+                    Text(
+                      mine ? 'Subject boxes (${boxItems.length})' : 'Community boxes (${boxItems.length})',
+                      style: tgStyle(13.5, w: FontWeight.w600, color: kPrimary),
+                    ),
+                    const Spacer(),
+                    if (mine)
+                      TextButton.icon(
+                        onPressed: _newBox,
+                        icon: const Icon(Icons.add, size: 17),
+                        label: const Text('New box'),
+                        style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                      ),
+                  ],
+                ),
+              ),
+              for (var i = 0; i < boxItems.length; i++) _buildBoxRow(boxItems[i], mine: mine, isLast: i == boxItems.length - 1),
+              const SizedBox(height: 8),
             ],
-            if (!mine && (d.creatorName ?? '').isNotEmpty) 'by ${d.creatorName}',
-          ];
-          return TgListRow(
-            leading: TgAvatar(
-              name: d.title,
-              square: true,
-              colors: examColors(d.exam),
-              label: d.exam == 'Other' || d.exam.isEmpty ? null : d.exam,
-            ),
-            title: d.title,
-            titleIcon: mine && d.isPublic ? Icons.public : null,
-            meta: '${d.cardCount} ${d.cardCount == 1 ? 'card' : 'cards'}',
-            subtitle: parts.where((p) => p.isNotEmpty).join(' · '),
-            trailingCenter: mine
-                ? IconButton(
-                    icon: Icon(Icons.more_vert, color: context.tg.hint, size: 22),
-                    tooltip: 'More',
-                    onPressed: () => _showDeckActions(d),
-                  )
-                : null,
-            showDivider: i != items.length - 1,
-            onTap: () => _openDeck(d, mine: mine),
-            onLongPress: mine ? () => _showDeckActions(d) : null,
-          );
-        },
-      ));
+            if (deckItems.isNotEmpty) ...[
+              if (boxItems.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
+                  child: Text(
+                    mine ? 'All decks (${deckItems.length})' : 'Community decks (${deckItems.length})',
+                    style: tgStyle(13.5, w: FontWeight.w600, color: kPrimary),
+                  ),
+                ),
+              for (var i = 0; i < deckItems.length; i++) _buildDeckRow(deckItems[i], mine: mine, isLast: i == deckItems.length - 1),
+            ],
+          ],
+        ),
+      );
     }
 
     return RefreshIndicator(color: kPrimary, onRefresh: _load, child: content);
+  }
+
+  Widget _buildBoxRow(DeckBoxModel b, {required bool mine, required bool isLast}) {
+    final accent = examColors(b.exam)[0];
+    final parts = [
+      if (b.subject.isNotEmpty) b.subject,
+      if (b.exam.isNotEmpty) b.exam,
+      '${b.deckCount} ${b.deckCount == 1 ? 'deck' : 'decks'}',
+      if (!mine && b.creatorName.isNotEmpty) 'by ${b.creatorName}',
+    ];
+    return TgListRow(
+      leading: Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(
+          b.isPublic ? Icons.folder_shared_outlined : Icons.folder_outlined,
+          color: accent,
+          size: 26,
+        ),
+      ),
+      title: b.name,
+      titleIcon: b.isPublic ? Icons.public : Icons.link,
+      meta: '${b.totalCards} cards',
+      subtitle: parts.where((p) => p.isNotEmpty).join(' · '),
+      trailingCenter: mine
+          ? IconButton(
+              icon: Icon(Icons.more_vert, color: context.tg.hint, size: 22),
+              tooltip: 'Box options',
+              onPressed: () => _showBoxActions(b),
+            )
+          : null,
+      showDivider: !isLast,
+      onTap: () => _openBox(b),
+      onLongPress: mine ? () => _showBoxActions(b) : null,
+    );
+  }
+
+  Widget _buildDeckRow(DeckModel d, {required bool mine, required bool isLast}) {
+    final practised = d.lastPracticedAt;
+    final parts = [
+      if (practised != null)
+        'Practised ${_ago(practised)}${d.lastScore != null ? ' · ${d.lastScore}%' : ''}'
+      else ...[
+        d.exam,
+        if (d.subject.isNotEmpty) d.subject,
+      ],
+      if ((d.boxName ?? '').isNotEmpty) 'Box: ${d.boxName}',
+      if (!mine && (d.creatorName ?? '').isNotEmpty) 'by ${d.creatorName}',
+    ];
+    return TgListRow(
+      leading: TgAvatar(
+        name: d.title,
+        square: true,
+        colors: examColors(d.exam),
+        label: d.exam == 'Other' || d.exam.isEmpty ? null : d.exam,
+      ),
+      title: d.title,
+      titleIcon: mine && d.isPublic ? Icons.public : null,
+      meta: '${d.cardCount}/$kMaxCardsPerDeck',
+      subtitle: parts.where((p) => p.isNotEmpty).join(' · '),
+      trailingCenter: mine
+          ? IconButton(
+              icon: Icon(Icons.more_vert, color: context.tg.hint, size: 22),
+              tooltip: 'More',
+              onPressed: () => _showDeckActions(d),
+            )
+          : null,
+      showDivider: !isLast,
+      onTap: () => _openDeck(d, mine: mine),
+      onLongPress: mine ? () => _showDeckActions(d) : null,
+    );
   }
 
   @override

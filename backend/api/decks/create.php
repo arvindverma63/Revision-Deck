@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
+require_once __DIR__ . '/../../utils/boxes.php';
 
 $uid   = authenticate();
 $input = json_decode(file_get_contents('php://input'), true);
@@ -15,10 +16,11 @@ if (empty($title)) {
     sendError('title is required');
 }
 
-$db   = getDB();
-$stmt = $db->prepare(
-    'INSERT INTO decks (user_id, title, exam, subject, is_public) VALUES (?, ?, ?, ?, ?)'
+$db    = getDB();
+$boxId = resolveOwnedBoxId($db, $input['box_id'] ?? null, $uid);
+$stmt  = $db->prepare(
+    'INSERT INTO decks (user_id, box_id, title, exam, subject, is_public) VALUES (?, ?, ?, ?, ?, ?)'
 );
-$stmt->execute([$uid, $title, $exam, $subject, $isPublic]);
+$stmt->execute([$uid, $boxId, $title, $exam, $subject, $isPublic]);
 
-sendSuccess(['deck_id' => (int) $db->lastInsertId()], 'Deck created');
+sendSuccess(['deck_id' => (int) $db->lastInsertId(), 'box_id' => $boxId], 'Deck created');

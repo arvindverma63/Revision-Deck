@@ -6,6 +6,7 @@ import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
 import '../../widgets/animations.dart';
+import 'box_sheets.dart';
 import 'practice_screen.dart';
 
 /// Rename a deck, change its details, and edit, add or delete cards.
@@ -22,6 +23,9 @@ class _DeckEditScreenState extends State<DeckEditScreen> {
   late final _subject = TextEditingController(text: widget.deck.subject);
   late String _exam = widget.deck.exam.trim().isNotEmpty ? widget.deck.exam.trim() : 'Other';
   late bool _isPublic = widget.deck.isPublic;
+  late int? _boxId = widget.deck.boxId;
+  late String? _boxName = widget.deck.boxName;
+  List<DeckBoxModel> _boxes = [];
   List<CardModel> _cards = [];
   bool _loading = true;
   bool _saving = false;
@@ -32,6 +36,26 @@ class _DeckEditScreenState extends State<DeckEditScreen> {
   void initState() {
     super.initState();
     _loadCards();
+    _loadBoxes();
+  }
+
+  Future<void> _loadBoxes() async {
+    try {
+      final res = await context.read<ApiService>().get('/boxes/list', params: {'filter': 'mine'});
+      if (!mounted) return;
+      final list = (res.data['data'] as List).map((j) => DeckBoxModel.fromJson(j)).toList();
+      setState(() {
+        _boxes = list;
+        if (_boxId != null && (_boxName == null || _boxName!.isEmpty)) {
+          for (final b in list) {
+            if (b.id == _boxId) {
+              _boxName = b.name;
+              break;
+            }
+          }
+        }
+      });
+    } catch (_) {}
   }
 
   Future<void> _loadCards() async {
@@ -56,8 +80,46 @@ class _DeckEditScreenState extends State<DeckEditScreen> {
   bool get _detailsDirty =>
       _title.text.trim() != widget.deck.title ||
       _subject.text.trim() != widget.deck.subject ||
-      _exam != widget.deck.exam ||
-      _isPublic != widget.deck.isPublic;
+      _exam != (widget.deck.exam.trim().isNotEmpty ? widget.deck.exam.trim() : 'Other') ||
+      _isPublic != widget.deck.isPublic ||
+      _boxId != widget.deck.boxId;
+
+  Future<void> _pickBox() async {
+    final api = context.read<ApiService>();
+    if (_boxes.isEmpty) await _loadBoxes();
+    if (!mounted) return;
+    final moved = await showMoveDeckToBoxSheet(
+      context,
+      DeckModel(
+        id: widget.deck.id,
+        userId: widget.deck.userId,
+        title: _title.text.trim().isNotEmpty ? _title.text.trim() : widget.deck.title,
+        exam: _exam,
+        subject: _subject.text.trim(),
+        isPublic: _isPublic,
+        cardCount: _cards.length,
+        boxId: _boxId,
+        boxName: _boxName,
+      ),
+      _boxes,
+    );
+    if (moved && mounted) {
+      _changed = true;
+      await _loadBoxes();
+      final res = await api.get('/decks/list', params: {'type': 'mine'});
+      if (!mounted) return;
+      final mine = (res.data['data'] as List).map((j) => DeckModel.fromJson(j)).toList();
+      for (final d in mine) {
+        if (d.id == widget.deck.id) {
+          setState(() {
+            _boxId = d.boxId;
+            _boxName = d.boxName;
+          });
+          break;
+        }
+      }
+    }
+  }
 
   Future<void> _saveDetails() async {
     if (_title.text.trim().isEmpty) {
@@ -72,6 +134,7 @@ class _DeckEditScreenState extends State<DeckEditScreen> {
         'subject': _subject.text.trim(),
         'exam': _exam,
         'is_public': _isPublic ? 1 : 0,
+        'box_id': _boxId,
       });
       ApiService.decksChanged.value++;
       if (!mounted) return;
@@ -109,10 +172,14 @@ class _DeckEditScreenState extends State<DeckEditScreen> {
   }
 
   Future<void> _addCard() async {
+    if (_cards.length >= kMaxCardsPerDeck) {
+      showTgSnack(context, 'Deck limit reached ($kMaxCardsPerDeck cards max). Create another deck in your Box.');
+      return;
+    }
     final added = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => AddCardSheet(deckId: widget.deck.id),
+      builder: (_) => AddCardSheet(deckId: widget.deck.id, currentCount: _cards.length),
     );
     if (added == true) {
       _changed = true;
@@ -190,6 +257,12 @@ class _DeckEditScreenState extends State<DeckEditScreen> {
                   },
                 ),
                 TgSettingsRow(
+                  icon: Icons.folder_outlined,
+                  title: 'Box (folder)',
+                  value: _boxName ?? 'None',
+                  onTap: _pickBox,
+                ),
+                TgSettingsRow(
                   icon: Icons.public,
                   title: 'Public deck',
                   showDivider: false,
@@ -228,11 +301,29 @@ class _DeckEditScreenState extends State<DeckEditScreen> {
       );
     }
     if (_cards.isEmpty) {
-      return const TgFootnote('No cards yet. Tap + to add your first card.');
+      return const TgFootnote(
+        'No cards yet. Tap + to add cards — you can add new cards anytime up to $kMaxCardsPerDeck cards per deck.',
+      );
     }
-    return TgSection(
-      header: '${_cards.length} ${_cards.length == 1 ? 'card' : 'cards'} · tap to edit',
+    final atLimit = _cards.length >= kMaxCardsPerDeck;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: (_cards.length / kMaxCardsPerDeck).clamp(0.0, 1.0),
+              minHeight: 5,
+              backgroundColor: context.tg.divider,
+              valueColor: AlwaysStoppedAnimation(atLimit ? kWarning : kPrimary),
+            ),
+          ),
+        ),
+        TgSection(
+          header: '${_cards.length} / $kMaxCardsPerDeck cards · tap a card to edit, + to add anytime',
+          children: [
         for (var i = 0; i < _cards.length; i++)
           FadeSlideIn(
             key: ValueKey('card-${_cards[i].id}'),
@@ -276,6 +367,8 @@ class _DeckEditScreenState extends State<DeckEditScreen> {
               ),
             ),
           ),
+      ],
+    ),
       ],
     );
   }

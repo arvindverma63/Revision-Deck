@@ -13,8 +13,9 @@ import 'deck_edit_screen.dart';
 class PracticeScreen extends StatefulWidget {
   final DeckModel deck;
   final bool canEdit;
+  final String? boxCode;
 
-  const PracticeScreen({super.key, required this.deck, this.canEdit = false});
+  const PracticeScreen({super.key, required this.deck, this.canEdit = false, this.boxCode});
 
   @override
   State<PracticeScreen> createState() => _PracticeScreenState();
@@ -48,7 +49,11 @@ class _PracticeScreenState extends State<PracticeScreen> {
       _error = null;
     });
     try {
-      final res = await context.read<ApiService>().get('/cards/list', params: {'deck_id': widget.deck.id});
+      final params = <String, dynamic>{'deck_id': widget.deck.id};
+      if (widget.boxCode != null && widget.boxCode!.isNotEmpty) {
+        params['box_code'] = widget.boxCode;
+      }
+      final res = await context.read<ApiService>().get('/cards/list', params: params);
       if (!mounted) return;
       setState(() {
         _all = (res.data['data'] as List).map((j) => CardModel.fromJson(j)).toList();
@@ -116,12 +121,19 @@ class _PracticeScreenState extends State<PracticeScreen> {
       ];
 
   Future<void> _addCard() async {
+    if (_all.length >= kMaxCardsPerDeck) {
+      showTgSnack(context, 'This deck already has the maximum $kMaxCardsPerDeck cards.');
+      return;
+    }
     final added = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => AddCardSheet(deckId: widget.deck.id),
+      builder: (_) => AddCardSheet(deckId: widget.deck.id, currentCount: _all.length),
     );
-    if (added == true) _loadCards();
+    if (added == true) {
+      ApiService.decksChanged.value++;
+      _loadCards();
+    }
   }
 
   @override
@@ -155,6 +167,12 @@ class _PracticeScreenState extends State<PracticeScreen> {
                 _startSession(_session, shuffle: true, missed: _reviewingMissed);
                 showTgSnack(context, 'Cards shuffled');
               },
+            ),
+          if (widget.canEdit && _all.length < kMaxCardsPerDeck)
+            IconButton(
+              icon: const Icon(Icons.add_card_outlined),
+              tooltip: 'Add card (${_all.length}/$kMaxCardsPerDeck)',
+              onPressed: _addCard,
             ),
           if (widget.canEdit)
             IconButton(
@@ -699,7 +717,8 @@ class _StatTile extends StatelessWidget {
 // ─── Add card ────────────────────────────────────────────────────────────────
 class AddCardSheet extends StatefulWidget {
   final int deckId;
-  const AddCardSheet({super.key, required this.deckId});
+  final int? currentCount;
+  const AddCardSheet({super.key, required this.deckId, this.currentCount});
 
   @override
   State<AddCardSheet> createState() => AddCardSheetState();
@@ -708,11 +727,18 @@ class AddCardSheet extends StatefulWidget {
 class AddCardSheetState extends State<AddCardSheet> {
   final _question = TextEditingController();
   final _answer = TextEditingController();
+  late int _count = widget.currentCount ?? 0;
   bool _saving = false;
   bool _addedAny = false;
   String? _error;
 
+  bool get _hasKnownCount => widget.currentCount != null;
+
   Future<void> _save({required bool addAnother}) async {
+    if (_hasKnownCount && _count >= kMaxCardsPerDeck) {
+      setState(() => _error = 'Deck limit reached ($kMaxCardsPerDeck cards max).');
+      return;
+    }
     if (_question.text.trim().isEmpty || _answer.text.trim().isEmpty) {
       setState(() => _error = 'Enter both a question and an answer');
       return;
@@ -722,18 +748,25 @@ class AddCardSheetState extends State<AddCardSheet> {
       _error = null;
     });
     try {
-      await context.read<ApiService>().post('/cards/create', {
+      final res = await context.read<ApiService>().post('/cards/create', {
         'deck_id': widget.deckId,
         'question': _question.text.trim(),
         'answer': _answer.text.trim(),
       });
+      final newCount = (res.data['data']?['card_count'] as num?)?.toInt();
       _addedAny = true;
       if (!mounted) return;
+      if (newCount != null) _count = newCount;
       if (addAnother) {
+        if (_count >= kMaxCardsPerDeck) {
+          showTgSnack(context, 'Card added — reached $kMaxCardsPerDeck card deck limit');
+          Navigator.pop(context, true);
+          return;
+        }
         _question.clear();
         _answer.clear();
         setState(() => _saving = false);
-        showTgSnack(context, 'Card added');
+        showTgSnack(context, 'Card added ($_count/$kMaxCardsPerDeck)');
       } else {
         Navigator.pop(context, true);
       }
@@ -763,7 +796,31 @@ class AddCardSheetState extends State<AddCardSheet> {
               children: [
                 const TgSheetHandle(),
                 const SizedBox(height: 6),
-                Text('New card', style: tgStyle(19, w: FontWeight.w500)),
+                Row(
+                  children: [
+                    Text('New card', style: tgStyle(19, w: FontWeight.w500)),
+                    const Spacer(),
+                    if (_hasKnownCount || _count > 0)
+                      Container(
+                        margin: const EdgeInsets.only(right: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: _count >= kMaxCardsPerDeck
+                              ? kWarning.withValues(alpha: 0.14)
+                              : context.tg.bg,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '$_count / $kMaxCardsPerDeck cards',
+                          style: tgStyle(
+                            12,
+                            w: FontWeight.w600,
+                            color: _count >= kMaxCardsPerDeck ? kWarning : context.tg.sub,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: Column(

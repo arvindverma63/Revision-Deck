@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:revision_deck/app_theme.dart';
 import 'package:revision_deck/widgets/chat_widgets.dart';
 import 'package:revision_deck/models/ai_quota.dart';
+import 'package:revision_deck/models/deck_model.dart';
 import 'package:revision_deck/models/aspirant_profile.dart';
 import 'package:revision_deck/models/schedule_model.dart';
 import 'package:revision_deck/models/history_model.dart';
@@ -526,6 +527,58 @@ void main() {
       expect(standard.quizRemaining, 26);
       expect(standard.labelFor('quiz'), '26/30 quizzes left');
       expect(standard.labelFor('chat'), '40/50 chats left');
+    });
+
+    test('DeckBoxModel and DeckModel parse box fields and enforce 100-card cap helpers', () {
+      expect(kMaxCardsPerDeck, 100);
+      final box = DeckBoxModel.fromJson({
+        'id': 12,
+        'user_id': 'u1',
+        'name': 'Polity Master Box',
+        'subject': 'Polity',
+        'exam': 'UPSC',
+        'description': 'Core Laxmikanth notes',
+        'is_public': 1,
+        'share_code': 'a1b2c3d4e5',
+        'share_link': 'https://revision.fakepicker.com/box/a1b2c3d4e5',
+        'deck_count': 3,
+        'total_cards': 45,
+        'creator_name': 'Aarav',
+        'is_owner': true,
+      });
+      expect(box.id, 12);
+      expect(box.name, 'Polity Master Box');
+      expect(box.subject, 'Polity');
+      expect(box.isPublic, isTrue);
+      expect(box.shareCode, 'a1b2c3d4e5');
+      expect(box.deckCount, 3);
+      expect(box.totalCards, 45);
+      expect(box.isOwner, isTrue);
+
+      final deck = DeckModel.fromJson({
+        'id': 77,
+        'user_id': 'u1',
+        'title': 'Fundamental Rights',
+        'exam': 'UPSC',
+        'subject': 'Polity',
+        'is_public': 0,
+        'card_count': 28,
+        'box_id': 12,
+        'box_name': 'Polity Master Box',
+      });
+      expect(deck.boxId, 12);
+      expect(deck.boxName, 'Polity Master Box');
+      expect(deck.remainingCardSlots, 72);
+      expect(deck.isAtCardLimit, isFalse);
+
+      final fullDeck = DeckModel.fromJson({
+        'id': 78,
+        'user_id': 'u1',
+        'title': 'Full Deck',
+        'card_count': 100,
+      });
+      expect(fullDeck.remainingCardSlots, 0);
+      expect(fullDeck.isAtCardLimit, isTrue);
     });
   });
 }
