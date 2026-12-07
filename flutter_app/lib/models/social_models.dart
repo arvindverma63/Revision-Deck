@@ -1,4 +1,5 @@
 import 'group_message_model.dart';
+import 'group_model.dart';
 
 class UserStory {
   final int id;
@@ -197,32 +198,48 @@ class GroupPollItem {
 }
 
 class GroupInfoData {
+  final GroupModel? group;
+  final bool isCreator;
+  final String inviteCode;
+  final String inviteLink;
   final List<GroupMemberInfo> members;
   final List<GroupMediaItem> media;
   final List<GroupLinkItem> links;
   final List<GroupPollItem> polls;
 
   const GroupInfoData({
+    this.group,
+    this.isCreator = false,
+    this.inviteCode = '',
+    this.inviteLink = '',
     required this.members,
     required this.media,
     required this.links,
     required this.polls,
   });
 
-  factory GroupInfoData.fromJson(Map<String, dynamic> json) => GroupInfoData(
-        members: ((json['members'] as List?) ?? const [])
-            .map((e) => GroupMemberInfo.fromJson(Map<String, dynamic>.from(e as Map)))
-            .toList(),
-        media: ((json['media'] as List?) ?? const [])
-            .map((e) => GroupMediaItem.fromJson(Map<String, dynamic>.from(e as Map)))
-            .toList(),
-        links: ((json['links'] as List?) ?? const [])
-            .map((e) => GroupLinkItem.fromJson(Map<String, dynamic>.from(e as Map)))
-            .toList(),
-        polls: ((json['polls'] as List?) ?? const [])
-            .map((e) => GroupPollItem.fromJson(Map<String, dynamic>.from(e as Map)))
-            .toList(),
-      );
+  factory GroupInfoData.fromJson(Map<String, dynamic> json) {
+    final rawGroup = json['group'];
+    final gMap = rawGroup is Map ? Map<String, dynamic>.from(rawGroup) : null;
+    return GroupInfoData(
+      group: gMap != null ? GroupModel.fromJson(gMap) : null,
+      isCreator: gMap?['is_creator'] == true,
+      inviteCode: (gMap?['invite_code'] ?? '').toString(),
+      inviteLink: (gMap?['invite_link'] ?? '').toString(),
+      members: ((json['members'] as List?) ?? const [])
+          .map((e) => GroupMemberInfo.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList(),
+      media: ((json['media'] as List?) ?? const [])
+          .map((e) => GroupMediaItem.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList(),
+      links: ((json['links'] as List?) ?? const [])
+          .map((e) => GroupLinkItem.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList(),
+      polls: ((json['polls'] as List?) ?? const [])
+          .map((e) => GroupPollItem.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList(),
+    );
+  }
 }
 
 class UserProfileData {

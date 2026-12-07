@@ -283,6 +283,9 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ## 7. Changelog
 
 ### 2026-12-07
+- **Group creator photo, add members, and shareable invite links:**
+  - Added migration `011_group_avatar_and_invite.sql` (`study_groups.avatar_url`, unique `invite_code`), `POST /api/groups/avatar` (creator-only ImgBB upload), `GET /api/groups/search-users`, `POST /api/groups/add-member`, `POST /api/groups/invite-reset`, and invite-code support in `POST /api/groups/join` (group cap 50, user cap 20).
+  - Updated `GroupInfoScreen` with creator group photo editing, **Add member** search sheet, Copy/Share invite link (native Android share sheet via `MainActivity.kt` `MethodChannel`), and **Join with invite link** on `GroupsScreen`.
 - **Profile photos, 24h stories, Group Info & clickable links:**
   - Added migration `010_avatars_and_stories.sql` (`users.avatar_url`, `user_stories`, `story_views`) and shared `backend/utils/imgbb.php`.
   - Added endpoints `POST /api/users/avatar`, `GET /api/users/profile`, `GET /api/stories/list`, `POST /api/stories/create`, `POST /api/stories/view`, `POST /api/stories/delete`, and `GET /api/groups/info` (members + shared media + extracted links + polls).

@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
+require_once __DIR__ . '/../../utils/groups.php';
 
 $uid = authenticate();
 $db  = getDB();
@@ -15,5 +16,13 @@ $stmt = $db->prepare(
      ORDER BY g.created_at DESC'
 );
 $stmt->execute([$uid]);
+$rows = $stmt->fetchAll();
 
-sendSuccess($stmt->fetchAll());
+foreach ($rows as &$r) {
+    $code = ensureGroupInviteCode($db, (int) $r['id'], $r['invite_code'] ?? null);
+    $r['invite_code'] = $code;
+    $r['invite_link'] = groupInviteUrl($code);
+}
+unset($r);
+
+sendSuccess($rows);

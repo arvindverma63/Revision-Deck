@@ -32,6 +32,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 
   List<GroupMessage> _messages = [];
   final Set<int> _votingPollIds = {};
+  late GroupModel _group = widget.group;
   bool _loading = true;
   bool _syncing = false;
   bool _fcmEnabled = false;
@@ -312,7 +313,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final g = widget.group;
+    final g = _group;
     final myUid = ApiService.currentUid ?? '';
     final subtitle = [
       '${g.memberCount} ${g.memberCount == 1 ? 'member' : 'members'}',
@@ -324,15 +325,20 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         titleSpacing: 0,
         title: InkWell(
           borderRadius: BorderRadius.circular(8),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => GroupInfoScreen(group: g)),
-          ),
+          onTap: () async {
+            final updated = await Navigator.push<GroupModel>(
+              context,
+              MaterialPageRoute(builder: (_) => GroupInfoScreen(group: g)),
+            );
+            if (updated != null && mounted) {
+              setState(() => _group = updated);
+            }
+          },
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(
               children: [
-                TgAvatar(name: g.name, size: 40),
+                TgAvatar(name: g.name, size: 40, imageUrl: g.avatarUrl),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(

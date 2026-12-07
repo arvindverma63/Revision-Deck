@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import '../models/group_message_model.dart';
+import '../models/group_model.dart';
 import '../models/social_models.dart';
 import 'api_service.dart';
 
@@ -164,6 +165,49 @@ class ChatService {
 
   Future<void> deleteStory(ApiService api, int storyId) async {
     await api.post('/stories/delete', {'story_id': storyId});
+  }
+
+  Future<String> uploadGroupAvatar(ApiService api, {required int groupId, required String filePath}) async {
+    final form = FormData.fromMap({
+      'group_id': groupId,
+      'image': await MultipartFile.fromFile(filePath),
+    });
+    final res = await api.postMultipart('/groups/avatar', form);
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    return (data['avatar_url'] ?? '').toString();
+  }
+
+  Future<List<GroupMemberInfo>> searchUsersForGroup(ApiService api, int groupId, {String query = ''}) async {
+    final res = await api.get('/groups/search-users', params: {
+      'group_id': groupId,
+      if (query.trim().isNotEmpty) 'q': query.trim(),
+    });
+    final raw = (res.data['data'] as List?) ?? const [];
+    return raw.map((j) => GroupMemberInfo.fromJson(Map<String, dynamic>.from(j as Map))).toList();
+  }
+
+  Future<GroupMemberInfo> addGroupMember(ApiService api, {required int groupId, required String userId}) async {
+    final res = await api.post('/groups/add-member', {
+      'group_id': groupId,
+      'user_id': userId,
+    });
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    return GroupMemberInfo.fromJson(Map<String, dynamic>.from(data['member'] as Map));
+  }
+
+  Future<({String inviteCode, String inviteLink})> resetGroupInvite(ApiService api, int groupId) async {
+    final res = await api.post('/groups/invite-reset', {'group_id': groupId});
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    return (
+      inviteCode: (data['invite_code'] ?? '').toString(),
+      inviteLink: (data['invite_link'] ?? '').toString(),
+    );
+  }
+
+  Future<GroupModel> joinByInvite(ApiService api, String codeOrLink) async {
+    final res = await api.post('/groups/join', {'invite_code': codeOrLink});
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    return GroupModel.fromJson(Map<String, dynamic>.from(data['group'] as Map));
   }
 
   Future<void> subscribeToGroup(int groupId) async {

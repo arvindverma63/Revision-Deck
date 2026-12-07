@@ -119,14 +119,14 @@ class StoriesStrip extends StatelessWidget {
     ];
 
     return Container(
-      height: 98,
+      height: 92,
       decoration: BoxDecoration(
         color: c.surface,
         border: Border(bottom: BorderSide(color: c.divider, width: 0.7)),
       ),
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         children: [
           _MyStoryTile(
             name: myName,
@@ -137,6 +137,33 @@ class StoriesStrip extends StatelessWidget {
                 : onAddStory,
             onTapAdd: onAddStory,
           ),
+          if (others.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(left: 14, top: 8, bottom: 16),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: onAddStory,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: c.bg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: c.divider, width: 0.7),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.auto_stories_outlined, size: 18, color: kPrimary),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Share a 24h study story',
+                        style: tgStyle(13, w: FontWeight.w500, color: c.sub),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           for (final item in others)
             Padding(
               padding: const EdgeInsets.only(left: 14),

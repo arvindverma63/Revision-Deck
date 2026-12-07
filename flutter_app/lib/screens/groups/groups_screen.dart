@@ -106,6 +106,26 @@ class _GroupsScreenState extends State<GroupsScreen> {
     }
   }
 
+  Future<void> _joinByCode() async {
+    final raw = await promptTgText(
+      context,
+      title: 'Join group',
+      hint: 'Paste invite link or code',
+      capitalization: TextCapitalization.none,
+    );
+    if (raw == null || raw.isEmpty || !mounted) return;
+    try {
+      final group = await _chat.joinByInvite(context.read<ApiService>(), raw);
+      if (!mounted) return;
+      showTgSnack(context, 'Joined ${group.name}');
+      _load();
+      Navigator.push(context, MaterialPageRoute(builder: (_) => GroupChatScreen(group: group)))
+          .then((_) => _load());
+    } catch (e) {
+      if (mounted) showTgSnack(context, apiErrorMessage(e));
+    }
+  }
+
   List<GroupModel> get _filtered {
     if (_query.isEmpty) return _groups;
     final q = _query.toLowerCase();
@@ -121,6 +141,13 @@ class _GroupsScreenState extends State<GroupsScreen> {
         title: 'Groups',
         hint: 'Search groups',
         onSearch: (q) => setState(() => _query = q.trim()),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.group_add_outlined),
+            tooltip: 'Join with invite link',
+            onPressed: _joinByCode,
+          ),
+        ],
       ),
       body: _loading
           ? const TgSkeletonList()
@@ -192,7 +219,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
       itemBuilder: (_, i) {
         final g = items[i];
         return TgListRow(
-          leading: TgAvatar(name: g.name),
+          leading: TgAvatar(name: g.name, imageUrl: g.avatarUrl),
           titleIcon: Icons.group,
           title: g.name,
           meta: g.exam,
@@ -204,7 +231,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => GroupChatScreen(group: g)),
-          ),
+          ).then((_) => _load()),
         );
       },
       ),

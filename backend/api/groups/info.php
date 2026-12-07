@@ -14,13 +14,14 @@ $db = getDB();
 assertGroupMember($db, $groupId, $uid);
 
 $gStmt = $db->prepare(
-    "SELECT g.id, g.name, g.exam, g.creator_id, g.streak,
+    "SELECT g.id, g.name, g.exam, g.creator_id, g.avatar_url, g.invite_code, g.streak,
             DATE_FORMAT(g.created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at,
             (SELECT COUNT(*) FROM group_members WHERE group_id = g.id) AS member_count
      FROM study_groups g WHERE g.id = ?"
 );
 $gStmt->execute([$groupId]);
 $group = $gStmt->fetch();
+$inviteCode = ensureGroupInviteCode($db, $groupId, $group['invite_code'] ?? null);
 
 $mStmt = $db->prepare(
     "SELECT u.id, u.name, u.avatar_url, u.exam, u.target_year, u.city, u.level,
@@ -125,6 +126,11 @@ sendSuccess([
         'id'           => (int) $group['id'],
         'name'         => $group['name'],
         'exam'         => $group['exam'] ?? '',
+        'creator_id'   => $group['creator_id'] ?? '',
+        'is_creator'   => ($group['creator_id'] ?? '') === $uid,
+        'avatar_url'   => ($group['avatar_url'] ?? '') !== '' ? $group['avatar_url'] : null,
+        'invite_code'  => $inviteCode,
+        'invite_link'  => groupInviteUrl($inviteCode),
         'streak'       => (int) ($group['streak'] ?? 0),
         'member_count' => (int) ($group['member_count'] ?? count($members)),
         'created_at'   => $group['created_at'],

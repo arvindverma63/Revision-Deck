@@ -269,6 +269,17 @@ void main() {
 
     test('GroupInfoData parses members, media, links, and polls', () {
       final info = GroupInfoData.fromJson({
+        'group': {
+          'id': 1,
+          'name': 'GATE Squad',
+          'exam': 'GATE',
+          'creator_id': 'u1',
+          'is_creator': true,
+          'avatar_url': 'https://i.ibb.co/g/grp.jpg',
+          'invite_code': 'abc123def0',
+          'invite_link': 'https://revision.fakepicker.com/join/abc123def0',
+          'member_count': 1,
+        },
         'members': [
           {'id': 'u1', 'name': 'Aarav', 'avatar_url': 'https://i.ibb.co/a/av.jpg', 'has_story': true, 'is_creator': true},
         ],
@@ -280,6 +291,10 @@ void main() {
         ],
         'polls': [],
       });
+      expect(info.isCreator, isTrue);
+      expect(info.inviteCode, 'abc123def0');
+      expect(info.group?.avatarUrl, 'https://i.ibb.co/g/grp.jpg');
+      expect(info.group?.copyWith(memberCount: 2).memberCount, 2);
       expect(info.members.single.hasStory, isTrue);
       expect(info.members.single.avatarUrl, 'https://i.ibb.co/a/av.jpg');
       expect(info.media.single.imageUrl, 'https://i.ibb.co/a/1.jpg');

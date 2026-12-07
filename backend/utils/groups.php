@@ -18,6 +18,45 @@ function assertGroupMember(PDO $db, int $groupId, string $uid): void {
     }
 }
 
+function assertGroupCreator(PDO $db, int $groupId, string $uid): array {
+    $stmt = $db->prepare('SELECT * FROM study_groups WHERE id = ?');
+    $stmt->execute([$groupId]);
+    $group = $stmt->fetch();
+    if (!$group) {
+        sendError('Group not found', 404);
+    }
+    if (($group['creator_id'] ?? '') !== $uid) {
+        sendError('Only the group creator can do this', 403);
+    }
+    return $group;
+}
+
+function generateInviteCode(): string {
+    return bin2hex(random_bytes(5));
+}
+
+function groupInviteUrl(string $code): string {
+    $base = rtrim($_ENV['APP_URL'] ?? 'https://revision.fakepicker.com', '/');
+    return "$base/join/$code";
+}
+
+function ensureGroupInviteCode(PDO $db, int $groupId, ?string $existing = null): string {
+    $code = trim((string) $existing);
+    if ($code !== '') return $code;
+    $code = generateInviteCode();
+    $db->prepare('UPDATE study_groups SET invite_code = ? WHERE id = ?')->execute([$code, $groupId]);
+    return $code;
+}
+
+function parseInviteCode(string $raw): string {
+    $s = trim($raw);
+    if ($s === '') return '';
+    if (preg_match('#/join/([a-zA-Z0-9_-]{4,24})#', $s, $m)) {
+        return strtolower($m[1]);
+    }
+    return strtolower(preg_replace('/[^a-zA-Z0-9_-]/', '', $s));
+}
+
 /**
  * Batch-loads polls, options, vote counts, and current user's votes keyed by poll_id.
  */
