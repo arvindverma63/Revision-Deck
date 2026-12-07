@@ -353,31 +353,37 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
       backgroundColor: c.bg,
       appBar: AppBar(title: Text(_editing ? 'Edit schedule' : 'AI deck builder')),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 32),
+        padding: EdgeInsets.fromLTRB(14, 12, 14, 32 + MediaQuery.paddingOf(context).bottom),
         children: [
           FadeSlideIn(
-            child: Container(
-              color: c.surface,
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+            child: _BuilderCard(
+              padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
                   const PopIn(
-                    child: TgAvatar(name: 'deck', size: 52, icon: Icons.auto_awesome,
-                        colors: [Color(0xFF82B1FF), Color(0xFF665FFF)]),
+                    child: TgAvatar(
+                      name: 'deck',
+                      size: 48,
+                      icon: Icons.auto_awesome,
+                      colors: [Color(0xFF6BB8FF), Color(0xFF5568FE)],
+                    ),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(_editing ? 'Edit scheduled deck' : 'Build a deck with AI',
-                            style: tgStyle(17, w: FontWeight.w500)),
-                        const SizedBox(height: 2),
                         Text(
-                            _editing
-                                ? 'Changes apply to future decks. Decks already created stay as they are.'
-                                : 'Pick a topic, level and language, then get it once or on a daily/weekly schedule.',
-                            style: tgStyle(14, color: c.sub)),
+                          _editing ? 'Edit scheduled deck' : 'Build a deck with AI',
+                          style: tgStyle(16.5, w: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          _editing
+                              ? 'Updates apply to future decks; existing decks stay unchanged.'
+                              : 'Pick a topic, difficulty and schedule to generate flashcards.',
+                          style: tgStyle(13.5, color: c.sub, height: 1.3),
+                        ),
                       ],
                     ),
                   ),
@@ -386,201 +392,296 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          TgSection(
+          _BuilderCard(
             header: 'What to study',
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: TextField(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
                   controller: _topic,
                   textCapitalization: TextCapitalization.sentences,
-                  style: tgStyle(16),
-                  decoration: const InputDecoration(labelText: 'Topic', hintText: 'e.g. Paging in operating systems'),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final idea in _topicIdeas)
-                      ActionChip(
-                        label: Text(idea),
-                        labelStyle: tgStyle(13, color: _topic.text == idea ? kPrimary : c.text),
-                        backgroundColor: _topic.text == idea ? kPrimary.withValues(alpha: 0.12) : c.bg,
-                        side: BorderSide.none,
-                        shape: const StadiumBorder(),
-                        onPressed: () => setState(() => _topic.text = idea),
-                      ),
-                  ],
-                ),
-              ),
-              TgSettingsRow(
-                icon: Icons.school_outlined,
-                title: 'Exam',
-                value: _exam,
-                onTap: () async {
-                  final v = await pickExam(context, _exam);
-                  if (v != null) setState(() => _exam = v);
-                },
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
-                child: TextField(
-                  controller: _notes,
-                  minLines: 2,
-                  maxLines: 8,
-                  textCapitalization: TextCapitalization.sentences,
-                  style: tgStyle(15, height: 1.4),
-                  decoration: const InputDecoration(
-                    labelText: 'Your material (optional)',
-                    hintText: 'Paste notes, a syllabus section or key points to base the cards on',
-                    alignLabelWithHint: true,
+                  style: tgStyle(15.5, color: c.text),
+                  decoration: InputDecoration(
+                    labelText: 'Topic',
+                    hintText: 'e.g. Paging in operating systems',
+                    filled: true,
+                    fillColor: c.bg,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(13),
+                      borderSide: BorderSide.none,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(13),
+                      borderSide: BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(13),
+                      borderSide: BorderSide(color: kPrimary.withValues(alpha: 0.6), width: 1.2),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          TgSection(
-            header: 'Deck settings',
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 16, 0),
-                child: Row(
-                  children: [
-                    Icon(Icons.style_outlined, color: c.sub),
-                    const SizedBox(width: 28),
-                    Expanded(child: Text('Number of cards', style: tgStyle(16))),
-                    Text('$_quantity', style: tgStyle(16, w: FontWeight.w500, color: kPrimary)),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(60, 0, 8, 4),
-                child: Slider(
-                  value: _quantity.toDouble(),
-                  min: 5,
-                  max: 30,
-                  divisions: 5,
-                  label: '$_quantity',
-                  onChanged: (v) => setState(() => _quantity = v.round()),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Level', style: tgStyle(14, w: FontWeight.w500, color: c.sub)),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: SegmentedButton<String>(
-                        segments: [
-                          for (final e in kDeckLevels.entries) ButtonSegment(value: e.key, label: Text(e.value)),
-                        ],
-                        selected: {_level},
-                        showSelectedIcon: false,
-                        style: SegmentedButton.styleFrom(
-                          selectedBackgroundColor: kPrimary.withValues(alpha: 0.12),
-                          selectedForegroundColor: kPrimary,
-                          textStyle: tgStyle(14, w: FontWeight.w500),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 34,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _topicIdeas.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 7),
+                    itemBuilder: (_, i) {
+                      final idea = _topicIdeas[i];
+                      final selected = _topic.text == idea;
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(17),
+                        onTap: () => setState(() => _topic.text = idea),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(17),
+                            color: selected ? kPrimary.withValues(alpha: 0.14) : c.bg,
+                            border: Border.all(
+                              color: selected ? kPrimary.withValues(alpha: 0.5) : c.divider,
+                              width: 0.8,
+                            ),
+                          ),
+                          child: Text(
+                            idea,
+                            style: tgStyle(
+                              12.5,
+                              w: selected ? FontWeight.w600 : FontWeight.w500,
+                              color: selected ? kPrimary : c.text,
+                            ),
+                          ),
                         ),
-                        onSelectionChanged: (s) => setState(() => _level = s.first),
-                      ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+                InkWell(
+                  borderRadius: BorderRadius.circular(13),
+                  onTap: () async {
+                    final v = await pickExam(context, _exam);
+                    if (v != null) setState(() => _exam = v);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: c.bg,
+                      borderRadius: BorderRadius.circular(13),
                     ),
-                    const SizedBox(height: 16),
-                    Row(
+                    child: Row(
                       children: [
-                        Text('Card language', style: tgStyle(14, w: FontWeight.w500, color: c.sub)),
-                        const Spacer(),
-                        if (_profile != null && _language == _profile!.language)
-                          Text('from your profile', style: tgStyle(12.5, color: c.hint)),
+                        Icon(Icons.school_outlined, size: 20, color: c.sub),
+                        const SizedBox(width: 10),
+                        Text('Field / Exam', style: tgStyle(15, color: c.text)),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            _exam,
+                            textAlign: TextAlign.end,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: tgStyle(14.5, w: FontWeight.w600, color: kPrimary),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(Icons.chevron_right, size: 19, color: c.hint),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment(value: 'english', label: Text('English')),
-                          ButtonSegment(value: 'hinglish', label: Text('Hinglish')),
-                          ButtonSegment(value: 'hindi', label: Text('हिंदी')),
-                        ],
-                        selected: {_language},
-                        showSelectedIcon: false,
-                        style: SegmentedButton.styleFrom(
-                          selectedBackgroundColor: kPrimary.withValues(alpha: 0.12),
-                          selectedForegroundColor: kPrimary,
-                          textStyle: tgStyle(14, w: FontWeight.w500),
-                        ),
-                        onSelectionChanged: (s) => setState(() => _language = s.first),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _notes,
+                  minLines: 2,
+                  maxLines: 7,
+                  textCapitalization: TextCapitalization.sentences,
+                  style: tgStyle(14.5, height: 1.4, color: c.text),
+                  decoration: InputDecoration(
+                    labelText: 'Study material (optional)',
+                    hintText: 'Paste notes, syllabus bullets or key concepts',
+                    alignLabelWithHint: true,
+                    filled: true,
+                    fillColor: c.bg,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(13),
+                      borderSide: BorderSide.none,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(13),
+                      borderSide: BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(13),
+                      borderSide: BorderSide(color: kPrimary.withValues(alpha: 0.6), width: 1.2),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          _BuilderCard(
+            header: 'Deck settings',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.style_outlined, size: 20, color: c.sub),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text('Number of cards', style: tgStyle(15.5, w: FontWeight.w500))),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: kPrimary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
                       ),
+                      child: Text('$_quantity', style: tgStyle(14, w: FontWeight.w600, color: kPrimary)),
                     ),
                   ],
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          TgSection(
-            header: 'Repeat',
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<String>(
-                    segments: [
-                      if (!_editing)
-                        const ButtonSegment(value: 'once', icon: Icon(Icons.bolt, size: 18), label: Text('Once')),
-                      const ButtonSegment(value: 'daily', icon: Icon(Icons.today, size: 18), label: Text('Daily')),
-                      const ButtonSegment(value: 'weekly', icon: Icon(Icons.date_range, size: 18), label: Text('Weekly')),
-                    ],
-                    selected: {_repeat},
-                    showSelectedIcon: false,
-                    style: SegmentedButton.styleFrom(
-                      selectedBackgroundColor: kPrimary.withValues(alpha: 0.12),
-                      selectedForegroundColor: kPrimary,
-                      textStyle: tgStyle(14, w: FontWeight.w500),
-                    ),
-                    onSelectionChanged: (s) => setState(() {
-                      _repeat = s.first;
-                      _error = null;
-                    }),
+                SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: 4,
+                    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+                    overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+                  ),
+                  child: Slider(
+                    value: _quantity.toDouble(),
+                    min: 5,
+                    max: 30,
+                    divisions: 5,
+                    label: '$_quantity',
+                    onChanged: (v) => setState(() => _quantity = v.round()),
                   ),
                 ),
-              ),
-              AnimatedSize(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                child: _repeat == 'once' ? const SizedBox(width: double.infinity) : _scheduleOptions(),
-              ),
-            ],
+                const SizedBox(height: 6),
+                Text('Difficulty level', style: tgStyle(13.5, w: FontWeight.w500, color: c.sub)),
+                const SizedBox(height: 8),
+                _PillSegment<String>(
+                  value: _level,
+                  options: [for (final e in kDeckLevels.entries) (value: e.key, label: e.value, icon: null)],
+                  onChanged: (v) => setState(() => _level = v),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Text('Card language', style: tgStyle(13.5, w: FontWeight.w500, color: c.sub)),
+                    const Spacer(),
+                    if (_profile != null && _language == _profile!.language)
+                      Text('from your profile', style: tgStyle(12, color: c.hint)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                _PillSegment<String>(
+                  value: _language,
+                  options: const [
+                    (value: 'english', label: 'English', icon: null),
+                    (value: 'hinglish', label: 'Hinglish', icon: null),
+                    (value: 'hindi', label: 'हिंदी', icon: null),
+                  ],
+                  onChanged: (v) => setState(() => _language = v),
+                ),
+              ],
+            ),
           ),
-          TgFootnote(_repeat == 'once'
-              ? 'The deck is saved to My decks as soon as it is ready.'
-              : 'A fresh deck is created ${_repeatLabel()} and you get a reminder to solve it. '
-                  'It also appears in Notifications.'),
+          const SizedBox(height: 12),
+          _BuilderCard(
+            header: 'Repeat schedule',
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _PillSegment<String>(
+                  value: _repeat,
+                  options: [
+                    if (!_editing) (value: 'once', label: 'Once', icon: Icons.bolt_rounded),
+                    (value: 'daily', label: 'Daily', icon: Icons.today_outlined),
+                    (value: 'weekly', label: 'Weekly', icon: Icons.date_range_outlined),
+                  ],
+                  onChanged: (v) => setState(() {
+                    _repeat = v;
+                    _error = null;
+                  }),
+                ),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: _repeat == 'once'
+                      ? const SizedBox(width: double.infinity)
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: _scheduleOptions(),
+                        ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 8, 6, 14),
+            child: Text(
+              _repeat == 'once'
+                  ? 'The deck is saved to My decks as soon as it is ready.'
+                  : 'A fresh deck is created ${_repeatLabel()} with a reminder in Notifications.',
+              style: tgStyle(13, color: c.sub, height: 1.35),
+            ),
+          ),
           if (_error != null)
             FadeSlideIn(
-              child: Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: TgInlineError(_error!)),
+              child: Padding(padding: const EdgeInsets.only(bottom: 12), child: TgInlineError(_error!)),
             ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: FilledButton.icon(
-              onPressed: _busy ? null : (_editing ? _saveEdit : _submit),
-              icon: _busy
-                  ? const SizedBox(width: 18, height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : Icon(_editing ? Icons.check : (_repeat == 'once' ? Icons.auto_awesome : Icons.event_repeat),
-                      size: 20),
-              label: Text(_editing ? 'Save changes' : (_repeat == 'once' ? 'Generate deck' : 'Save schedule')),
+          SizedBox(
+            height: 50,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                gradient: _busy
+                    ? null
+                    : const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF56AEFF), kPrimary],
+                      ),
+                color: _busy ? kPrimary.withValues(alpha: 0.45) : null,
+                boxShadow: _busy
+                    ? null
+                    : [
+                        BoxShadow(
+                          color: kPrimary.withValues(alpha: 0.28),
+                          blurRadius: 14,
+                          offset: const Offset(0, 5),
+                        ),
+                      ],
+              ),
+              child: ElevatedButton.icon(
+                onPressed: _busy ? null : (_editing ? _saveEdit : _submit),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.transparent,
+                  shadowColor: Colors.transparent,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  textStyle: tgStyle(16, w: FontWeight.w600),
+                ),
+                icon: _busy
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : Icon(
+                        _editing ? Icons.check : (_repeat == 'once' ? Icons.auto_awesome : Icons.event_repeat),
+                        size: 20,
+                      ),
+                label: Text(_editing ? 'Save changes' : (_repeat == 'once' ? 'Generate deck' : 'Save schedule')),
+              ),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
           if (!_editing) _schedulesSection(),
         ],
       ),
@@ -588,11 +689,12 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
   }
 
   Widget _scheduleOptions() {
+    final c = context.tg;
     return Column(
       children: [
         if (_repeat == 'weekly')
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: const EdgeInsets.only(bottom: 12),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -601,37 +703,64 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                     onTap: () => setState(() => _weekday = d),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 180),
-                      width: 40,
-                      height: 40,
+                      width: 38,
+                      height: 38,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: _weekday == d ? kPrimary : context.tg.bg,
+                        color: _weekday == d ? kPrimary : c.bg,
                       ),
-                      child: Text(kWeekdays[d - 1].substring(0, 2),
-                          style: tgStyle(13, w: FontWeight.w500, color: _weekday == d ? Colors.white : context.tg.text)),
+                      child: Text(
+                        kWeekdays[d - 1].substring(0, 2),
+                        style: tgStyle(13, w: FontWeight.w600, color: _weekday == d ? Colors.white : c.text),
+                      ),
                     ),
                   ),
               ],
             ),
           ),
-        TgSettingsRow(
-          icon: Icons.schedule,
-          title: 'Time',
-          value: formatClock(_time.hour, _time.minute),
+        InkWell(
+          borderRadius: BorderRadius.circular(13),
           onTap: () async {
             final t = await showTimePicker(context: context, initialTime: _time);
             if (t != null) setState(() => _time = t);
           },
-        ),
-        if (!_editing)
-          TgSettingsRow(
-            icon: Icons.flash_on_outlined,
-            title: 'Create the first deck now',
-            showDivider: false,
-            onTap: () => setState(() => _firstNow = !_firstNow),
-            trailing: Switch(value: _firstNow, onChanged: (v) => setState(() => _firstNow = v)),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(color: c.bg, borderRadius: BorderRadius.circular(13)),
+            child: Row(
+              children: [
+                Icon(Icons.schedule, size: 20, color: c.sub),
+                const SizedBox(width: 10),
+                Expanded(child: Text('Time', style: tgStyle(15, color: c.text))),
+                Text(formatClock(_time.hour, _time.minute), style: tgStyle(14.5, w: FontWeight.w600, color: kPrimary)),
+              ],
+            ),
           ),
+        ),
+        if (!_editing) ...[
+          const SizedBox(height: 8),
+          InkWell(
+            borderRadius: BorderRadius.circular(13),
+            onTap: () => setState(() => _firstNow = !_firstNow),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+              decoration: BoxDecoration(color: c.bg, borderRadius: BorderRadius.circular(13)),
+              child: Row(
+                children: [
+                  Icon(Icons.flash_on_outlined, size: 20, color: c.sub),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text('Create first deck now', style: tgStyle(15, color: c.text))),
+                  Switch.adaptive(
+                    value: _firstNow,
+                    activeTrackColor: kPrimary,
+                    onChanged: (v) => setState(() => _firstNow = v),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -639,30 +768,39 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
   Widget _schedulesSection() {
     if (_schedulesLoading) return const SizedBox.shrink();
     if (_schedules.isEmpty) {
-      return const TgFootnote('No scheduled decks yet. Choose Daily or Weekly above to set one up.');
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Text(
+          'No scheduled decks yet. Choose Daily or Weekly above to set one up.',
+          style: tgStyle(13, color: context.tg.sub),
+        ),
+      );
     }
-    return TgSection(
+    return _BuilderCard(
       header: 'Scheduled decks',
-      children: [
-        for (var i = 0; i < _schedules.length; i++)
-          FadeSlideIn(
-            key: ValueKey('sched-${_schedules[i].id}'),
-            delay: Duration(milliseconds: 40 * (i < 6 ? i : 6)),
-            child: _ScheduleRow(
-              schedule: _schedules[i],
-              showDivider: i != _schedules.length - 1,
-              onToggle: (v) => _toggleSchedule(_schedules[i], v),
-              onMore: () {
-                final s = _schedules[i];
-                showTgActions(context, title: s.topic, actions: [
-                  TgAction(Icons.edit_outlined, 'Edit schedule', () => _editSchedule(s)),
-                  TgAction(Icons.auto_awesome, 'Generate a deck now', () => _generateNow(s)),
-                  TgAction(Icons.delete_outline, 'Delete schedule', () => _deleteSchedule(s), danger: true),
-                ]);
-              },
+      padding: const EdgeInsets.only(top: 14, bottom: 6),
+      child: Column(
+        children: [
+          for (var i = 0; i < _schedules.length; i++)
+            FadeSlideIn(
+              key: ValueKey('sched-${_schedules[i].id}'),
+              delay: Duration(milliseconds: 40 * (i < 6 ? i : 6)),
+              child: _ScheduleRow(
+                schedule: _schedules[i],
+                showDivider: i != _schedules.length - 1,
+                onToggle: (v) => _toggleSchedule(_schedules[i], v),
+                onMore: () {
+                  final s = _schedules[i];
+                  showTgActions(context, title: s.topic, actions: [
+                    TgAction(Icons.edit_outlined, 'Edit schedule', () => _editSchedule(s)),
+                    TgAction(Icons.auto_awesome, 'Generate a deck now', () => _generateNow(s)),
+                    TgAction(Icons.delete_outline, 'Delete schedule', () => _deleteSchedule(s), danger: true),
+                  ]);
+                },
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -772,6 +910,132 @@ class _GeneratingDialog extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _BuilderCard extends StatelessWidget {
+  final String? header;
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  const _BuilderCard({
+    this.header,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: c.divider.withValues(alpha: c.isDark ? 0.6 : 0.7), width: 0.7),
+        boxShadow: c.isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.03),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (header != null) ...[
+            Padding(
+              padding: padding == const EdgeInsets.only(top: 14, bottom: 6)
+                  ? const EdgeInsets.fromLTRB(16, 0, 16, 8)
+                  : const EdgeInsets.only(bottom: 12),
+              child: Text(header!, style: tgStyle(14.5, w: FontWeight.w600, color: kPrimary)),
+            ),
+          ],
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _PillSegment<T> extends StatelessWidget {
+  final T value;
+  final List<({T value, String label, IconData? icon})> options;
+  final ValueChanged<T> onChanged;
+
+  const _PillSegment({
+    required this.value,
+    required this.options,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: c.bg,
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Row(
+        children: [
+          for (final opt in options)
+            Expanded(
+              child: GestureDetector(
+                onTap: () => onChanged(opt.value),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                  decoration: BoxDecoration(
+                    color: opt.value == value ? c.surface : Colors.transparent,
+                    borderRadius: BorderRadius.circular(10),
+                    boxShadow: (opt.value == value && !c.isDark)
+                        ? [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.06),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (opt.icon != null) ...[
+                        Icon(
+                          opt.icon,
+                          size: 15,
+                          color: opt.value == value ? kPrimary : c.sub,
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      Flexible(
+                        child: Text(
+                          opt.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tgStyle(
+                            13.5,
+                            w: opt.value == value ? FontWeight.w600 : FontWeight.w500,
+                            color: opt.value == value ? kPrimary : c.sub,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
