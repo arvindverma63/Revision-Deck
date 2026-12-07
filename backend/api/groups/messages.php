@@ -16,7 +16,7 @@ if ($groupId <= 0) {
 $db = getDB();
 assertGroupMember($db, $groupId, $uid);
 
-$cols = "id, group_id, user_id, user_name, message, DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at";
+$cols = "id, group_id, user_id, user_name, message, image_url, DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at";
 if ($afterId > 0) {
     $stmt = $db->prepare("SELECT $cols FROM group_messages WHERE group_id = ? AND id > ? ORDER BY id ASC LIMIT 100");
     $stmt->execute([$groupId, $afterId]);

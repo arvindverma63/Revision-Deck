@@ -10,7 +10,7 @@ _Last updated: 2026-12-07_
 
 ## 1. Current status (start here)
 
-**Last completed step (2026-12-07):** Migrated group chat storage from Firestore to Hostinger MySQL (`group_messages` table, `GET /api/groups/messages`, `POST /api/groups/send`) and wired Firebase Cloud Messaging (`firebase_messaging` topic `group_<id>` + pure-PHP FCM HTTP v1 push in `backend/utils/fcm.php`) for realtime delivery. Added `google-services.json` locally, fixed `app/build.gradle.kts` (`kotlin-android`) and `pubspec.yaml` (`flutter_local_notifications >=22.3.3`), passed all 18 Flutter tests, and built `app-debug.apk`.
+**Last completed step (2026-12-07):** Migrated group chat storage from Firestore to Hostinger MySQL (`group_messages` table, `GET /api/groups/messages`, `POST /api/groups/send`, `POST /api/groups/upload-image` via ImgBB) and wired Firebase Cloud Messaging (`firebase_messaging` topic `group_<id>` + pure-PHP FCM HTTP v1 push in `backend/utils/fcm.php`) for realtime delivery. Added `google-services.json` locally, fixed `app/build.gradle.kts` (`kotlin-android`) and `pubspec.yaml` (`flutter_local_notifications >=22.3.3`), passed all 18 Flutter tests, and built `app-debug.apk`.
 
 **Next step:**
 1. Push `main` to deploy the new MySQL chat endpoints + migration `007_group_messages.sql` to Hostinger.
@@ -283,11 +283,11 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ## 7. Changelog
 
 ### 2026-12-07
-- **Group chat migrated to Hostinger MySQL + FCM realtime:**
+- **Group chat migrated to Hostinger MySQL + FCM realtime + ImgBB image sharing:**
   - Diagnosed Firestore failure on device (`403 PERMISSION_DENIED: Permission denied on the service.` on `firestore.googleapis.com`).
-  - Removed `cloud_firestore` dependency; added `backend/migrations/007_group_messages.sql`, `backend/utils/groups.php`, `backend/utils/fcm.php` (pure-PHP FCM HTTP v1 topic push), `GET /api/groups/messages` (supports `after_id` incremental sync), and `POST /api/groups/send` (membership-checked, inserts UTC timestamp, triggers FCM `group_<id>` data push).
-  - Updated `deploy.yml` to pass optional `FIREBASE_SERVICE_ACCOUNT_B64` into `backend/.env`.
-  - Added `GroupMessage` model (`lib/models/group_message_model.dart`), updated `ChatService` and `GroupChatScreen` for MySQL load/send + optimistic bubbles + `FirebaseMessaging.onMessage` realtime updates + adaptive fallback polling (30s when FCM active, 4s otherwise) + retryable error state.
+  - Removed `cloud_firestore` dependency; added `backend/migrations/007_group_messages.sql`, `008_group_message_images.sql`, `backend/utils/groups.php`, `backend/utils/fcm.php` (pure-PHP FCM HTTP v1 topic push), `GET /api/groups/messages` (supports `after_id` incremental sync), `POST /api/groups/send` (membership-checked, optional `image_url`, triggers FCM `group_<id>` data push), and `POST /api/groups/upload-image` (server-side ImgBB upload using `IMGBB_API_KEY` secret).
+  - Updated `deploy.yml` to pass optional `FIREBASE_SERVICE_ACCOUNT_B64` and `IMGBB_API_KEY` into `backend/.env`.
+  - Added `GroupMessage` model (`lib/models/group_message_model.dart`), updated `ChatService`, `TgBubble`/`TgChatInput`, and `GroupChatScreen` for MySQL load/send + ImgBB photo sharing (gallery/camera, caption preview, full-screen zoom) + optimistic bubbles + `FirebaseMessaging.onMessage` realtime updates + adaptive fallback polling (30s when FCM active, 4s otherwise).
   - Restored `google-services.json` locally (gitignored), added `kotlin-android` plugin in `app/build.gradle.kts`, and relaxed `flutter_local_notifications` constraint to `>=22.3.3 <24.0.0` for Dart 3.11.3 compatibility.
   - Verified: PHP syntax lint clean across all new/edited PHP files, `flutter analyze` clean on modified Dart files, 18 unit tests passing, `flutter build apk --debug` succeeded.
 

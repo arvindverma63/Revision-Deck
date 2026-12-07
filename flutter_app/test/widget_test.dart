@@ -145,11 +145,13 @@ void main() {
         'user_id': 'u1',
         'user_name': 'Aarav',
         'message': 'Hello!',
+        'image_url': 'https://i.ibb.co/demo/notes.jpg',
         'created_at': '2026-12-07T05:30:00Z',
       });
       expect(apiMsg.id, 12);
       expect(apiMsg.groupId, 3);
       expect(apiMsg.userName, 'Aarav');
+      expect(apiMsg.imageUrl, 'https://i.ibb.co/demo/notes.jpg');
       expect(apiMsg.pending, isFalse);
 
       final fcmMsg = GroupMessage.fromFcmData({
@@ -158,12 +160,14 @@ void main() {
         'group_id': '3',
         'user_id': 'u2',
         'user_name': '',
-        'message': 'Hi there',
+        'message': '',
+        'image_url': 'https://i.ibb.co/demo/photo.jpg',
         'created_at': '2026-12-07T05:31:00Z',
       });
       expect(fcmMsg, isNotNull);
       expect(fcmMsg!.id, 13);
       expect(fcmMsg.userName, 'Student');
+      expect(fcmMsg.imageUrl, 'https://i.ibb.co/demo/photo.jpg');
       expect(GroupMessage.fromFcmData({'type': 'other'}), isNull);
     });
 

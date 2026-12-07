@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../services/chat_service.dart';
 import '../../services/api_service.dart';
@@ -21,6 +24,7 @@ class GroupChatScreen extends StatefulWidget {
 
 class _GroupChatScreenState extends State<GroupChatScreen> {
   final _input = TextEditingController();
+  final _picker = ImagePicker();
   final _chat = ChatService();
 
   List<GroupMessage> _messages = [];
@@ -28,6 +32,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   bool _syncing = false;
   bool _fcmEnabled = false;
   String? _error;
+  String? _pendingImagePath;
   String _myName = 'Student';
   int _tempId = -1;
 
@@ -134,11 +139,40 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     }
   }
 
+  void _pickImage() {
+    showTgActions(
+      context,
+      title: 'Share image',
+      actions: [
+        TgAction(Icons.photo_library_outlined, 'Choose from gallery', () => _chooseImage(ImageSource.gallery)),
+        TgAction(Icons.photo_camera_outlined, 'Take a photo', () => _chooseImage(ImageSource.camera)),
+      ],
+    );
+  }
+
+  Future<void> _chooseImage(ImageSource source) async {
+    try {
+      final file = await _picker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 82,
+      );
+      if (file != null && mounted) {
+        setState(() => _pendingImagePath = file.path);
+      }
+    } catch (_) {
+      if (mounted) showTgSnack(context, 'Could not open image picker.');
+    }
+  }
+
   Future<void> _send() async {
     final text = _input.text.trim();
+    final imagePath = _pendingImagePath;
     final uid = ApiService.currentUid;
-    if (text.isEmpty || uid == null) return;
+    if ((text.isEmpty && imagePath == null) || uid == null) return;
 
+    final api = context.read<ApiService>();
     final pendingId = _tempId--;
     final pendingMsg = GroupMessage(
       id: pendingId,
@@ -146,21 +180,28 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       userId: uid,
       userName: _myName,
       message: text,
+      localImagePath: imagePath,
       createdAt: DateTime.now(),
       pending: true,
     );
 
     _input.clear();
     setState(() {
+      _pendingImagePath = null;
       _messages = [..._messages, pendingMsg];
     });
 
     try {
+      String? imageUrl;
+      if (imagePath != null) {
+        imageUrl = await _chat.uploadImage(api, groupId: widget.group.id, filePath: imagePath);
+      }
       final saved = await _chat.sendMessage(
-        context.read<ApiService>(),
+        api,
         groupId: widget.group.id,
         userName: _myName,
         message: text,
+        imageUrl: imageUrl,
       );
       if (!mounted) return;
       setState(() {
@@ -171,8 +212,9 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       if (!mounted) return;
       setState(() {
         _messages = _messages.where((m) => m.id != pendingId).toList();
+        if (imagePath != null && _pendingImagePath == null) _pendingImagePath = imagePath;
       });
-      _input.text = text;
+      if (_input.text.isEmpty && text.isNotEmpty) _input.text = text;
       showTgSnack(context, apiErrorMessage(e, 'Message not sent. Check your connection and try again.'));
     }
   }
@@ -231,7 +273,22 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         child: Column(
           children: [
             Expanded(child: _buildBody(myUid)),
-            TgChatInput(controller: _input, onSend: _send),
+            if (_pendingImagePath != null)
+              _AttachmentPreviewBar(
+                path: _pendingImagePath!,
+                onClear: () => setState(() => _pendingImagePath = null),
+              ),
+            TgChatInput(
+              controller: _input,
+              onSend: _send,
+              canSendEmpty: _pendingImagePath != null,
+              hint: _pendingImagePath != null ? 'Add a caption...' : 'Message',
+              leading: IconButton(
+                icon: const Icon(Icons.photo_outlined, color: kSub),
+                tooltip: 'Share image',
+                onPressed: _pickImage,
+              ),
+            ),
           ],
         ),
       ),
@@ -274,6 +331,43 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   }
 }
 
+class _AttachmentPreviewBar extends StatelessWidget {
+  final String path;
+  final VoidCallback onClear;
+  const _AttachmentPreviewBar({required this.path, required this.onClear});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: kSurface,
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
+      decoration: const BoxDecoration(
+        color: kSurface,
+        border: Border(top: BorderSide(color: kDivider, width: 0.7)),
+      ),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: kIsWeb
+                ? const SizedBox(width: 48, height: 48, child: Icon(Icons.image, color: kPrimary))
+                : Image.file(File(path), width: 48, height: 48, fit: BoxFit.cover),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text('Image ready to send', style: tgStyle(14, w: FontWeight.w500, color: kPrimary)),
+          ),
+          IconButton(
+            icon: const Icon(Icons.close, color: kSub, size: 20),
+            tooltip: 'Remove image',
+            onPressed: onClear,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _MessageList extends StatelessWidget {
   final List<GroupMessage> messages;
   final String myUid;
@@ -311,10 +405,108 @@ class _MessageList extends StatelessWidget {
               tail: lastOfRun,
               showAvatarSpace: true,
               avatar: TgAvatar(name: m.userName, size: 34),
+              media: (m.imageUrl != null || m.localImagePath != null)
+                  ? _BubbleImage(imageUrl: m.imageUrl, localPath: m.localImagePath)
+                  : null,
             ),
           ],
         );
       },
+    );
+  }
+}
+
+class _BubbleImage extends StatelessWidget {
+  final String? imageUrl;
+  final String? localPath;
+  const _BubbleImage({this.imageUrl, this.localPath});
+
+  @override
+  Widget build(BuildContext context) {
+    final maxWidth = MediaQuery.of(context).size.width * 0.65;
+    final Widget img;
+    if (localPath != null && !kIsWeb) {
+      img = Image.file(
+        File(localPath!),
+        width: maxWidth,
+        height: 200,
+        fit: BoxFit.cover,
+      );
+    } else if (imageUrl != null) {
+      img = Image.network(
+        imageUrl!,
+        width: maxWidth,
+        height: 200,
+        fit: BoxFit.cover,
+        loadingBuilder: (_, child, progress) {
+          if (progress == null) return child;
+          return SizedBox(
+            width: maxWidth,
+            height: 160,
+            child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          );
+        },
+        errorBuilder: (_, __, ___) => SizedBox(
+          width: maxWidth,
+          height: 110,
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.broken_image_outlined, color: kSub, size: 28),
+                const SizedBox(height: 4),
+                Text('Image unavailable', style: tgStyle(12, color: kSub)),
+              ],
+            ),
+          ),
+        ),
+      );
+    } else {
+      return const SizedBox.shrink();
+    }
+
+    return GestureDetector(
+      onTap: imageUrl == null && (localPath == null || kIsWeb)
+          ? null
+          : () => showDialog<void>(
+                context: context,
+                builder: (_) => _FullImageDialog(imageUrl: imageUrl, localPath: localPath),
+              ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: img,
+      ),
+    );
+  }
+}
+
+class _FullImageDialog extends StatelessWidget {
+  final String? imageUrl;
+  final String? localPath;
+  const _FullImageDialog({this.imageUrl, this.localPath});
+
+  @override
+  Widget build(BuildContext context) {
+    final child = localPath != null && !kIsWeb
+        ? Image.file(File(localPath!), fit: BoxFit.contain)
+        : Image.network(imageUrl!, fit: BoxFit.contain);
+    return Dialog.fullscreen(
+      backgroundColor: Colors.black,
+      child: Stack(
+        children: [
+          Center(child: InteractiveViewer(child: child)),
+          Positioned(
+            top: 12,
+            right: 12,
+            child: SafeArea(
+              child: IconButton(
+                icon: const Icon(Icons.close, color: Colors.white, size: 28),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

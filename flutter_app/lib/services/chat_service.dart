@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import '../models/group_message_model.dart';
@@ -26,16 +27,32 @@ class ChatService {
     );
   }
 
+  Future<String> uploadImage(
+    ApiService api, {
+    required int groupId,
+    required String filePath,
+  }) async {
+    final form = FormData.fromMap({
+      'group_id': groupId,
+      'image': await MultipartFile.fromFile(filePath),
+    });
+    final res = await api.postMultipart('/groups/upload-image', form);
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    return (data['url'] ?? '').toString();
+  }
+
   Future<GroupMessage> sendMessage(
     ApiService api, {
     required int groupId,
     required String userName,
-    required String message,
+    String message = '',
+    String? imageUrl,
   }) async {
     final res = await api.post('/groups/send', {
       'group_id': groupId,
       'user_name': userName,
       'message': message,
+      if (imageUrl != null && imageUrl.isNotEmpty) 'image_url': imageUrl,
     });
     final data = Map<String, dynamic>.from(res.data['data'] as Map);
     return GroupMessage.fromJson(Map<String, dynamic>.from(data['message'] as Map));

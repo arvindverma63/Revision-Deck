@@ -69,6 +69,15 @@ class ApiService {
     return res;
   }
 
+  Future<Response> postMultipart(String endpoint, FormData data) async {
+    final token = await _getToken();
+    return _dio.post(
+      '$_baseUrl$endpoint',
+      data: data,
+      options: Options(headers: {'Authorization': 'Bearer $token'}),
+    );
+  }
+
   Future<Map<String, dynamic>> me({bool refresh = false}) async {
     if (_me != null && !refresh) return _me!;
     final res = await get('/users/me');

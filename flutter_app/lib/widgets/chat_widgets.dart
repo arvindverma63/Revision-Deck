@@ -203,6 +203,7 @@ class TgBubble extends StatelessWidget {
   final bool showAvatarSpace;
   final bool rich;
   final Color? textColor;
+  final Widget? media;
 
   const TgBubble({
     super.key,
@@ -216,6 +217,7 @@ class TgBubble extends StatelessWidget {
     this.showAvatarSpace = false,
     this.rich = false,
     this.textColor,
+    this.media,
   });
 
   @override
@@ -225,6 +227,16 @@ class TgBubble extends StatelessWidget {
     final baseStyle = tgStyle(15.5, color: textColor ?? kText, height: 1.3);
     final timeLabel = time != null ? formatTime(time!) : '';
     final metaWidth = (timeLabel.length * 6.6) + (isMe ? 22 : 6);
+    final metaRow = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(timeLabel, style: tgStyle(12, color: metaColor)),
+        if (isMe) ...[
+          const SizedBox(width: 3),
+          Icon(pending ? Icons.schedule : Icons.done, size: 15, color: metaColor),
+        ],
+      ],
+    );
 
     final bubble = Container(
       constraints: BoxConstraints(maxWidth: maxWidth),
@@ -251,30 +263,34 @@ class TgBubble extends StatelessWidget {
               child: Text(senderName!,
                   style: tgStyle(14, w: FontWeight.w500, color: avatarColors(senderName!).last)),
             ),
-          Stack(
-            children: [
-              Text.rich(TextSpan(
-                children: [
-                  rich ? richMessage(text, baseStyle) : TextSpan(text: text, style: baseStyle),
-                  WidgetSpan(child: SizedBox(width: metaWidth, height: 14)),
-                ],
-              )),
-              Positioned(
-                right: 0,
-                bottom: 0,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+          if (media != null) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 2, right: 2),
+              child: media!,
+            ),
+            if (text.isNotEmpty) const SizedBox(height: 6),
+          ],
+          if (text.isNotEmpty)
+            Stack(
+              children: [
+                Text.rich(TextSpan(
                   children: [
-                    Text(timeLabel, style: tgStyle(12, color: metaColor)),
-                    if (isMe) ...[
-                      const SizedBox(width: 3),
-                      Icon(pending ? Icons.schedule : Icons.done, size: 15, color: metaColor),
-                    ],
+                    rich ? richMessage(text, baseStyle) : TextSpan(text: text, style: baseStyle),
+                    WidgetSpan(child: SizedBox(width: metaWidth, height: 14)),
                   ],
+                )),
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: metaRow,
                 ),
-              ),
-            ],
-          ),
+              ],
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Align(alignment: Alignment.centerRight, widthFactor: 1, child: metaRow),
+            ),
         ],
       ),
     );
@@ -369,6 +385,7 @@ class TgChatInput extends StatelessWidget {
   final TextEditingController controller;
   final VoidCallback onSend;
   final bool enabled;
+  final bool canSendEmpty;
   final String hint;
   final Widget? leading;
 
@@ -377,6 +394,7 @@ class TgChatInput extends StatelessWidget {
     required this.controller,
     required this.onSend,
     this.enabled = true,
+    this.canSendEmpty = false,
     this.hint = 'Message',
     this.leading,
   });
@@ -414,7 +432,7 @@ class TgChatInput extends StatelessWidget {
               ValueListenableBuilder<TextEditingValue>(
                 valueListenable: controller,
                 builder: (_, v, __) {
-                  final canSend = enabled && v.text.trim().isNotEmpty;
+                  final canSend = enabled && (canSendEmpty || v.text.trim().isNotEmpty);
                   return IconButton(
                     tooltip: 'Send',
                     onPressed: canSend ? onSend : null,

@@ -4,6 +4,8 @@ class GroupMessage {
   final String userId;
   final String userName;
   final String message;
+  final String? imageUrl;
+  final String? localImagePath;
   final DateTime createdAt;
   final bool pending;
 
@@ -13,6 +15,8 @@ class GroupMessage {
     required this.userId,
     required this.userName,
     required this.message,
+    this.imageUrl,
+    this.localImagePath,
     required this.createdAt,
     this.pending = false,
   });
@@ -21,6 +25,7 @@ class GroupMessage {
     final rawId = json['id'];
     final rawGroupId = json['group_id'];
     final parsedDate = DateTime.tryParse((json['created_at'] ?? '').toString());
+    final rawImg = (json['image_url'] ?? '').toString().trim();
     return GroupMessage(
       id: rawId is num ? rawId.toInt() : int.tryParse(rawId.toString()) ?? 0,
       groupId: rawGroupId is num ? rawGroupId.toInt() : int.tryParse(rawGroupId.toString()) ?? 0,
@@ -29,6 +34,7 @@ class GroupMessage {
           ? 'Student'
           : json['user_name'].toString(),
       message: (json['message'] ?? '').toString(),
+      imageUrl: rawImg.isEmpty ? null : rawImg,
       createdAt: (parsedDate ?? DateTime.now()).toLocal(),
     );
   }
@@ -39,7 +45,9 @@ class GroupMessage {
     final id = int.tryParse((data['message_id'] ?? '').toString()) ?? 0;
     final groupId = int.tryParse((data['group_id'] ?? '').toString()) ?? 0;
     final text = (data['message'] ?? '').toString();
-    if (id <= 0 || groupId <= 0 || text.isEmpty) return null;
+    final rawImg = (data['image_url'] ?? '').toString().trim();
+    final imageUrl = rawImg.isEmpty ? null : rawImg;
+    if (id <= 0 || groupId <= 0 || (text.isEmpty && imageUrl == null)) return null;
     final parsedDate = DateTime.tryParse((data['created_at'] ?? '').toString());
     final name = (data['user_name'] ?? '').toString().trim();
     return GroupMessage(
@@ -48,6 +56,7 @@ class GroupMessage {
       userId: (data['user_id'] ?? '').toString(),
       userName: name.isEmpty ? 'Student' : name,
       message: text,
+      imageUrl: imageUrl,
       createdAt: (parsedDate ?? DateTime.now()).toLocal(),
     );
   }

@@ -19,12 +19,14 @@ function assertGroupMember(PDO $db, int $groupId, string $uid): void {
 }
 
 function formatGroupMessageRow(array $row): array {
+    $img = trim((string) ($row['image_url'] ?? ''));
     return [
         'id'         => (int) $row['id'],
         'group_id'   => (int) $row['group_id'],
         'user_id'    => $row['user_id'],
         'user_name'  => $row['user_name'] ?: 'Student',
         'message'    => $row['message'],
+        'image_url'  => $img !== '' ? $img : null,
         'created_at' => $row['created_at'],
     ];
 }
