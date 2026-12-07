@@ -531,11 +531,12 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
                       const SizedBox(height: 14),
                       Row(
                         children: [
-                          Text(
-                            _isQuiz ? 'Options (tap circle to mark correct)' : 'Poll options',
-                            style: tgStyle(13.5, w: FontWeight.w500, color: kPrimary),
+                          Expanded(
+                            child: Text(
+                              _isQuiz ? 'Options (tap circle to mark correct)' : 'Poll options',
+                              style: tgStyle(13.5, w: FontWeight.w500, color: kPrimary),
+                            ),
                           ),
-                          const Spacer(),
                           if (_options.length < 6)
                             TextButton.icon(
                               onPressed: _addOption,
@@ -685,29 +686,40 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
               ),
             ),
             const SizedBox(height: 10),
-            Row(
-              children: [
-                Text('Questions:', style: tgStyle(13, color: kSub)),
-                const SizedBox(width: 8),
-                ...[1, 3, 5].map((n) => Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        label: Text('$n'),
-                        selected: _aiCount == n,
-                        showCheckmark: false,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (_) => setState(() => _aiCount = n),
-                      ),
-                    )),
-                const Spacer(),
-                FilledButton.tonalIcon(
-                  onPressed: _generating ? null : _generateAi,
-                  icon: _generating
-                      ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.auto_awesome, size: 16),
-                  label: Text(_generating ? 'Generating...' : 'Generate'),
-                ),
-              ],
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Count:', style: tgStyle(13, color: kSub)),
+                      const SizedBox(width: 6),
+                      ...[1, 3, 5].map((n) => Padding(
+                            padding: const EdgeInsets.only(right: 4),
+                            child: ChoiceChip(
+                              label: Text('$n'),
+                              selected: _aiCount == n,
+                              showCheckmark: false,
+                              visualDensity: VisualDensity.compact,
+                              onSelected: (_) => setState(() => _aiCount = n),
+                            ),
+                          )),
+                    ],
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: _generating ? null : _generateAi,
+                    icon: _generating
+                        ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.auto_awesome, size: 16),
+                    label: Text(_generating ? 'Generating...' : 'Generate'),
+                  ),
+                ],
+              ),
             ),
           ],
         ],
