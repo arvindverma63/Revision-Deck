@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../app_theme.dart';
 import '../../models/deck_model.dart';
 import '../../services/api_service.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/tg_widgets.dart';
-import '../groups/group_info_screen.dart' show shareInviteText;
 import '../history/practice_history_screen.dart';
 import 'box_sheets.dart';
 import 'create_deck_screen.dart';
@@ -69,21 +67,6 @@ class _BoxDetailScreenState extends State<BoxDetailScreen> {
     }
   }
 
-  String _sharePayload(DeckBoxModel b) {
-    final subjectPart = b.subject.isNotEmpty ? ' (${b.subject})' : '';
-    return 'Check out my RevisionDeck Box "${b.name}"$subjectPart — ${b.deckCount} decks, ${b.totalCards} cards!\n'
-        'Link: ${b.shareLink}\nShare code: ${b.shareCode}';
-  }
-
-  Future<void> _copyLink(DeckBoxModel b) async {
-    await Clipboard.setData(ClipboardData(text: b.shareLink));
-    if (mounted) showTgSnack(context, 'Box link copied');
-  }
-
-  Future<void> _shareBox(DeckBoxModel b) async {
-    await shareInviteText(context, _sharePayload(b), subject: 'RevisionDeck Box: ${b.name}');
-  }
-
   Future<void> _editBox() async {
     final box = _box;
     if (box == null) return;
@@ -140,13 +123,25 @@ class _BoxDetailScreenState extends State<BoxDetailScreen> {
     }
   }
 
+  void _openBoxOptions() {
+    final box = _box;
+    if (box == null) return;
+    showBoxOptionsSheet(
+      context,
+      box,
+      onAddDeck: box.isOwner ? _addDeckToBox : null,
+      onEdit: box.isOwner ? _editBox : null,
+      onClone: !box.isOwner ? _cloneBox : null,
+      onDelete: box.isOwner ? _deleteBox : null,
+    );
+  }
+
   Future<void> _addDeckToBox() async {
     final box = _box;
     if (box == null) return;
     showTgActions(context, title: 'Add deck to ${box.name}', actions: [
       TgAction(Icons.add_box_outlined, 'Create new deck here', () async {
-        final created = await Navigator.push<bool>(
-          context,
+        final created = await Navigator.of(context, rootNavigator: true).push<bool>(
           MaterialPageRoute(
             builder: (_) => CreateDeckScreen(
               initialBoxId: box.id,
@@ -274,8 +269,7 @@ class _BoxDetailScreenState extends State<BoxDetailScreen> {
   void _showDeckMenu(DeckModel deck, DeckBoxModel box) {
     showTgActions(context, title: deck.title, actions: [
       TgAction(Icons.play_circle_outline, 'Practise', () async {
-        await Navigator.push(
-          context,
+        await Navigator.of(context, rootNavigator: true).push(
           MaterialPageRoute(
             builder: (_) => PracticeScreen(deck: deck, canEdit: box.isOwner, boxCode: box.shareCode),
           ),
@@ -283,11 +277,15 @@ class _BoxDetailScreenState extends State<BoxDetailScreen> {
         _load();
       }),
       TgAction(Icons.edit_outlined, 'Add / edit cards (${deck.cardCount}/$kMaxCardsPerDeck)', () async {
-        await Navigator.push(context, MaterialPageRoute(builder: (_) => DeckEditScreen(deck: deck)));
+        await Navigator.of(context, rootNavigator: true).push(
+          MaterialPageRoute(builder: (_) => DeckEditScreen(deck: deck)),
+        );
         _load();
       }),
       TgAction(Icons.history, 'Practice history', () {
-        Navigator.push(context, MaterialPageRoute(builder: (_) => PracticeHistoryScreen(deck: deck)));
+        Navigator.of(context, rootNavigator: true).push(
+          MaterialPageRoute(builder: (_) => PracticeHistoryScreen(deck: deck)),
+        );
       }),
       TgAction(Icons.folder_off_outlined, 'Remove from this box', () => _removeDeckFromBox(deck)),
     ]);
@@ -306,20 +304,9 @@ class _BoxDetailScreenState extends State<BoxDetailScreen> {
         actions: [
           if (box != null)
             IconButton(
-              icon: const Icon(Icons.share_outlined),
-              tooltip: 'Share box link',
-              onPressed: () => _shareBox(box),
-            ),
-          if (box?.isOwner == true)
-            PopupMenuButton<String>(
-              onSelected: (v) {
-                if (v == 'edit') _editBox();
-                if (v == 'delete') _deleteBox();
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'edit', child: Text('Edit box')),
-                PopupMenuItem(value: 'delete', child: Text('Delete box', style: TextStyle(color: kDanger))),
-              ],
+              icon: const Icon(Icons.more_vert),
+              tooltip: 'Share & box options',
+              onPressed: _openBoxOptions,
             ),
         ],
       ),
@@ -371,11 +358,17 @@ class _BoxDetailScreenState extends State<BoxDetailScreen> {
                   ),
                 ),
       floatingActionButton: box?.isOwner == true
-          ? FloatingActionButton.extended(
-              heroTag: 'fab-box-add-deck',
-              onPressed: _addDeckToBox,
-              icon: const Icon(Icons.add),
-              label: const Text('Add deck'),
+          ? Padding(
+              padding: EdgeInsets.only(
+                bottom: (MediaQuery.paddingOf(context).bottom - MediaQuery.viewPaddingOf(context).bottom)
+                    .clamp(0.0, 120.0),
+              ),
+              child: FloatingActionButton(
+                heroTag: 'fab-box-add-deck',
+                onPressed: _addDeckToBox,
+                tooltip: 'Add deck',
+                child: const Icon(Icons.add),
+              ),
             )
           : null,
     );
@@ -433,48 +426,6 @@ class _BoxDetailScreenState extends State<BoxDetailScreen> {
             const SizedBox(height: 10),
             Text(box.description, style: tgStyle(14, color: c.text, height: 1.35)),
           ],
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: c.bg,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: c.divider),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.link, size: 18, color: kPrimary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        box.isPublic ? 'Shareable box link (Community + Link)' : 'Private box share link',
-                        style: tgStyle(11.5, w: FontWeight.w500, color: c.sub),
-                      ),
-                      Text(
-                        box.shareLink.isNotEmpty ? box.shareLink : 'Code: ${box.shareCode}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: tgStyle(13, w: FontWeight.w500, color: kPrimary),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.copy_outlined, size: 19),
-                  tooltip: 'Copy link',
-                  onPressed: () => _copyLink(box),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.ios_share, size: 19),
-                  tooltip: 'Share box',
-                  onPressed: () => _shareBox(box),
-                ),
-              ],
-            ),
-          ),
           if (!box.isOwner) ...[
             const SizedBox(height: 12),
             SizedBox(
@@ -524,8 +475,7 @@ class _BoxDetailScreenState extends State<BoxDetailScreen> {
             : null,
         showDivider: !isLast,
         onTap: () async {
-          await Navigator.push(
-            context,
+          await Navigator.of(context, rootNavigator: true).push(
             MaterialPageRoute(
               builder: (_) => PracticeScreen(deck: d, canEdit: box.isOwner, boxCode: box.shareCode),
             ),

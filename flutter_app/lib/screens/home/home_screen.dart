@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../models/group_model.dart';
 import '../../models/user_model.dart';
@@ -27,17 +28,21 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
+  final _decksNavKey = GlobalKey<NavigatorState>();
   StreamSubscription<String?>? _tapSub;
   StreamSubscription<RemoteMessage>? _fcmTapSub;
   Timer? _chatSyncTimer;
   late final AppLifecycleListener _lifecycle;
 
-  static const _pages = [
-    DecksScreen(),
-    GroupsScreen(),
-    MatchScreen(),
-    AiGeneratorScreen(),
-    SettingsScreen(),
+  late final List<Widget> _pages = [
+    Navigator(
+      key: _decksNavKey,
+      onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => const DecksScreen()),
+    ),
+    const GroupsScreen(),
+    const MatchScreen(),
+    const AiGeneratorScreen(),
+    const SettingsScreen(),
   ];
 
   @override
@@ -163,38 +168,55 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final svc = NotificationService.instance;
-    return Scaffold(
-      extendBody: true,
-      body: FadeIndexedStack(index: _index, children: _pages),
-      bottomNavigationBar: TgBottomNav(
-        currentIndex: _index,
-        onTap: (i) {
-          if (i == 1) svc.clearGroupsUnread();
-          if (i == 2) svc.clearPartnersUnread();
-          setState(() => _index = i);
-        },
-        items: [
-          TgNavItem(
-            icon: Icons.style_outlined,
-            activeIcon: Icons.style,
-            label: 'Decks',
-            badge: svc.unread,
-          ),
-          TgNavItem(
-            icon: Icons.forum_outlined,
-            activeIcon: Icons.forum,
-            label: 'Groups',
-            badge: svc.groupsUnread,
-          ),
-          TgNavItem(
-            icon: Icons.people_alt_outlined,
-            activeIcon: Icons.people_alt,
-            label: 'Partners',
-            badge: svc.partnersUnread,
-          ),
-          const TgNavItem(icon: Icons.auto_awesome_outlined, activeIcon: Icons.auto_awesome, label: 'AI Tutor'),
-          const TgNavItem(icon: Icons.settings_outlined, activeIcon: Icons.settings, label: 'Settings'),
-        ],
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (_index == 0 && (_decksNavKey.currentState?.canPop() ?? false)) {
+          _decksNavKey.currentState!.pop();
+          return;
+        }
+        final popped = await Navigator.of(context).maybePop();
+        if (!popped && mounted) {
+          await SystemNavigator.pop();
+        }
+      },
+      child: Scaffold(
+        extendBody: true,
+        body: FadeIndexedStack(index: _index, children: _pages),
+        bottomNavigationBar: TgBottomNav(
+          currentIndex: _index,
+          onTap: (i) {
+            if (i == 0 && _index == 0) {
+              _decksNavKey.currentState?.popUntil((r) => r.isFirst);
+            }
+            if (i == 1) svc.clearGroupsUnread();
+            if (i == 2) svc.clearPartnersUnread();
+            setState(() => _index = i);
+          },
+          items: [
+            TgNavItem(
+              icon: Icons.style_outlined,
+              activeIcon: Icons.style,
+              label: 'Decks',
+              badge: svc.unread,
+            ),
+            TgNavItem(
+              icon: Icons.forum_outlined,
+              activeIcon: Icons.forum,
+              label: 'Groups',
+              badge: svc.groupsUnread,
+            ),
+            TgNavItem(
+              icon: Icons.people_alt_outlined,
+              activeIcon: Icons.people_alt,
+              label: 'Partners',
+              badge: svc.partnersUnread,
+            ),
+            const TgNavItem(icon: Icons.auto_awesome_outlined, activeIcon: Icons.auto_awesome, label: 'AI Tutor'),
+            const TgNavItem(icon: Icons.settings_outlined, activeIcon: Icons.settings, label: 'Settings'),
+          ],
+        ),
       ),
     );
   }

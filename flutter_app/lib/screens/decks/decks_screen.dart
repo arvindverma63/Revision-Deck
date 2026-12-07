@@ -9,7 +9,6 @@ import 'create_deck_screen.dart';
 import 'box_detail_screen.dart';
 import 'box_sheets.dart';
 import 'deck_edit_screen.dart';
-import '../groups/group_info_screen.dart' show shareInviteText;
 import '../history/practice_history_screen.dart';
 import '../../models/schedule_model.dart' show timeAgo;
 import '../ai/deck_builder_screen.dart';
@@ -73,16 +72,14 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
   }
 
   Future<void> _openDeck(DeckModel deck, {required bool mine}) async {
-    await Navigator.push(
-      context,
+    await Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute(builder: (_) => PracticeScreen(deck: deck, canEdit: mine)),
     );
     _load();
   }
 
   Future<void> _newDeck() async {
-    final created = await Navigator.push<bool>(
-      context,
+    final created = await Navigator.of(context, rootNavigator: true).push<bool>(
       MaterialPageRoute(builder: (_) => const CreateDeckScreen()),
     );
     if (created == true) _reload();
@@ -91,11 +88,12 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
   Future<void> _newBox() async {
     final created = await showCreateOrEditBoxSheet(context, availableDecks: _mine);
     if (created != null && mounted) {
-      await Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => BoxDetailScreen(boxId: created.id, initialBox: created)),
-      );
-      _load();
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Folder "${created.name}" created'),
+        action: SnackBarAction(label: 'Open', onPressed: () => _openBox(created)),
+      ));
     }
   }
 
@@ -116,7 +114,9 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
     showTgActions(context, title: 'Create new', actions: [
       TgAction(Icons.create_new_folder_outlined, 'Create subject box (sharable folder)', _newBox),
       TgAction(Icons.auto_awesome, 'Generate deck with AI (once, daily or weekly)', () async {
-        await Navigator.push(context, MaterialPageRoute(builder: (_) => const DeckBuilderScreen()));
+        await Navigator.of(context, rootNavigator: true).push(
+          MaterialPageRoute(builder: (_) => const DeckBuilderScreen()),
+        );
         _load();
       }),
       TgAction(Icons.edit_note, 'Create deck manually', _newDeck),
@@ -133,7 +133,9 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
         Icons.edit_outlined,
         'Edit / add cards (${deck.cardCount}/$kMaxCardsPerDeck)',
         () async {
-          await Navigator.push(context, MaterialPageRoute(builder: (_) => DeckEditScreen(deck: deck)));
+          await Navigator.of(context, rootNavigator: true).push(
+            MaterialPageRoute(builder: (_) => DeckEditScreen(deck: deck)),
+          );
           _load();
         },
       ),
@@ -143,29 +145,78 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
         () => _moveToBox(deck),
       ),
       TgAction(Icons.history, 'Practice history', () {
-        Navigator.push(context, MaterialPageRoute(builder: (_) => PracticeHistoryScreen(deck: deck)));
+        Navigator.of(context, rootNavigator: true).push(
+          MaterialPageRoute(builder: (_) => PracticeHistoryScreen(deck: deck)),
+        );
       }),
       TgAction(Icons.delete_outline, 'Delete deck', () => _deleteDeck(deck), danger: true),
     ]);
   }
 
+  Future<void> _deleteBox(DeckBoxModel box) async {
+    final ok = await confirmTg(
+      context,
+      title: 'Delete box',
+      message: 'Delete "${box.name}"? Decks inside will stay safe in My decks.',
+      confirmLabel: 'Delete box',
+      danger: true,
+    );
+    if (!ok || !mounted) return;
+    try {
+      await context.read<ApiService>().post('/boxes/delete', {'box_id': box.id});
+      if (mounted) {
+        showTgSnack(context, 'Box deleted');
+        _load();
+      }
+    } catch (e) {
+      if (mounted) showTgSnack(context, apiErrorMessage(e));
+    }
+  }
+
+  Future<void> _cloneBox(DeckBoxModel box) async {
+    try {
+      final res = await context.read<ApiService>().post('/boxes/clone', {
+        'box_id': box.id,
+        if (box.shareCode.isNotEmpty) 'share_code': box.shareCode,
+      });
+      final saved = DeckBoxModel.fromJson(res.data['data'] as Map<String, dynamic>);
+      if (mounted) {
+        showTgSnack(context, 'Saved "${saved.name}" to My decks');
+        _load();
+      }
+    } catch (e) {
+      if (mounted) showTgSnack(context, apiErrorMessage(e));
+    }
+  }
+
   void _showBoxActions(DeckBoxModel box) {
-    showTgActions(context, title: box.name, actions: [
-      TgAction(Icons.folder_open_outlined, 'Open box', () => _openBox(box)),
-      TgAction(Icons.share_outlined, 'Share box link', () {
-        final subjectPart = box.subject.isNotEmpty ? ' (${box.subject})' : '';
-        shareInviteText(
-          context,
-          'Check out my RevisionDeck Box "${box.name}"$subjectPart — ${box.deckCount} decks!\n'
-          'Link: ${box.shareLink}\nShare code: ${box.shareCode}',
-          subject: 'RevisionDeck Box: ${box.name}',
-        );
-      }),
-      TgAction(Icons.edit_outlined, 'Edit box', () async {
-        final updated = await showCreateOrEditBoxSheet(context, existing: box);
-        if (updated != null) _load();
-      }),
-    ]);
+    showBoxOptionsSheet(
+      context,
+      box,
+      onOpen: () => _openBox(box),
+      onAddDeck: box.isOwner
+          ? () async {
+              final created = await Navigator.of(context, rootNavigator: true).push<bool>(
+                MaterialPageRoute(
+                  builder: (_) => CreateDeckScreen(
+                    initialBoxId: box.id,
+                    initialSubject: box.subject,
+                    initialExam: box.exam.isNotEmpty ? box.exam : 'GATE',
+                  ),
+                ),
+              );
+              if (created == true) _load();
+            }
+          : null,
+      onEdit: box.isOwner
+          ? () async {
+              final updated = await showCreateOrEditBoxSheet(context, existing: box);
+              if (updated != null) _load();
+            }
+          : null,
+      onClone: !box.isOwner ? () => _cloneBox(box) : null,
+      onDelete: box.isOwner ? () => _deleteBox(box) : null,
+    );
   }
 
   Future<void> _deleteDeck(DeckModel deck) async {
@@ -231,7 +282,9 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
           IconButton(
             icon: const Icon(Icons.history),
             tooltip: 'Practice history',
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PracticeHistoryScreen())),
+            onPressed: () => Navigator.of(context, rootNavigator: true).push(
+              MaterialPageRoute(builder: (_) => const PracticeHistoryScreen()),
+            ),
           ),
           const NotificationBell(),
         ],
@@ -379,16 +432,14 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
       titleIcon: b.isPublic ? Icons.public : Icons.link,
       meta: '${b.totalCards} cards',
       subtitle: parts.where((p) => p.isNotEmpty).join(' · '),
-      trailingCenter: mine
-          ? IconButton(
-              icon: Icon(Icons.more_vert, color: context.tg.hint, size: 22),
-              tooltip: 'Box options',
-              onPressed: () => _showBoxActions(b),
-            )
-          : null,
+      trailingCenter: IconButton(
+        icon: Icon(Icons.more_vert, color: context.tg.hint, size: 22),
+        tooltip: 'Box link & options',
+        onPressed: () => _showBoxActions(b),
+      ),
       showDivider: !isLast,
       onTap: () => _openBox(b),
-      onLongPress: mine ? () => _showBoxActions(b) : null,
+      onLongPress: () => _showBoxActions(b),
     );
   }
 

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../app_theme.dart';
 import '../../models/deck_model.dart';
 import '../../services/api_service.dart';
 import '../../widgets/chat_widgets.dart';
 import '../../widgets/tg_widgets.dart';
+import '../groups/group_info_screen.dart' show shareInviteText;
 import 'box_detail_screen.dart';
 
 /// Creates or edits a subject Box folder (and optionally groups existing decks into it).
@@ -164,6 +166,158 @@ Future<void> showOpenSharedBoxDialog(BuildContext context) async {
   await Navigator.push(
     context,
     MaterialPageRoute(builder: (_) => BoxDetailScreen(shareCode: raw.trim())),
+  );
+}
+
+/// Shows Share link (Copy & native Share), Open, Add deck, Edit, Save copy, and Delete options for a Box.
+Future<void> showBoxOptionsSheet(
+  BuildContext context,
+  DeckBoxModel box, {
+  VoidCallback? onOpen,
+  VoidCallback? onAddDeck,
+  VoidCallback? onEdit,
+  VoidCallback? onClone,
+  VoidCallback? onDelete,
+}) async {
+  final c = context.tg;
+  final shareText = 'Check out my RevisionDeck Box "${box.name}"'
+      '${box.subject.isNotEmpty ? ' (${box.subject})' : ''} — ${box.deckCount} decks, ${box.totalCards} cards!\n'
+      'Link: ${box.shareLink}\nShare code: ${box.shareCode}';
+
+  await showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: c.surface,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const TgSheetHandle(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(box.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: tgStyle(18, w: FontWeight.w600)),
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          if (box.subject.isNotEmpty) box.subject,
+                          if (box.exam.isNotEmpty) box.exam,
+                          '${box.deckCount} ${box.deckCount == 1 ? 'deck' : 'decks'}',
+                          '${box.totalCards} cards',
+                        ].join(' · '),
+                        style: tgStyle(13, color: c.sub),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (box.shareLink.isNotEmpty || box.shareCode.isNotEmpty)
+            Container(
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: c.bg,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: c.divider),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.link, size: 18, color: kPrimary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          box.isPublic ? 'Shareable link (Community + Link)' : 'Private share link',
+                          style: tgStyle(11.5, w: FontWeight.w500, color: c.sub),
+                        ),
+                        Text(
+                          box.shareLink.isNotEmpty ? box.shareLink : 'Code: ${box.shareCode}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tgStyle(13, w: FontWeight.w500, color: kPrimary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.copy_outlined, size: 19),
+                    tooltip: 'Copy link',
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: box.shareLink.isNotEmpty ? box.shareLink : box.shareCode));
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (context.mounted) showTgSnack(context, 'Box link copied');
+                    },
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.ios_share, size: 19),
+                    tooltip: 'Share box',
+                    onPressed: () async {
+                      Navigator.pop(ctx);
+                      await shareInviteText(context, shareText, subject: 'RevisionDeck Box: ${box.name}');
+                    },
+                  ),
+                ],
+              ),
+            ),
+          if (onOpen != null)
+            ListTile(
+              leading: const Icon(Icons.folder_open_outlined),
+              title: Text('Open box', style: tgStyle(15.5)),
+              onTap: () {
+                Navigator.pop(ctx);
+                onOpen();
+              },
+            ),
+          if (box.isOwner && onAddDeck != null)
+            ListTile(
+              leading: const Icon(Icons.add_box_outlined),
+              title: Text('Add deck to box', style: tgStyle(15.5)),
+              onTap: () {
+                Navigator.pop(ctx);
+                onAddDeck();
+              },
+            ),
+          if (!box.isOwner && onClone != null)
+            ListTile(
+              leading: const Icon(Icons.download_outlined),
+              title: Text('Save copy to My decks', style: tgStyle(15.5)),
+              onTap: () {
+                Navigator.pop(ctx);
+                onClone();
+              },
+            ),
+          if (box.isOwner && onEdit != null)
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: Text('Edit box details', style: tgStyle(15.5)),
+              onTap: () {
+                Navigator.pop(ctx);
+                onEdit();
+              },
+            ),
+          if (box.isOwner && onDelete != null)
+            ListTile(
+              leading: const Icon(Icons.delete_outline, color: kDanger),
+              title: Text('Delete box', style: tgStyle(15.5, color: kDanger)),
+              onTap: () {
+                Navigator.pop(ctx);
+                onDelete();
+              },
+            ),
+          const SizedBox(height: 6),
+        ],
+      ),
+    ),
   );
 }
 
