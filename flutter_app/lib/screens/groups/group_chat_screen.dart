@@ -179,15 +179,15 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   }
 
   void _openAttachMenu() {
-    showTgActions(
-      context,
-      title: 'Share in group',
-      actions: [
-        TgAction(Icons.poll_outlined, 'Voting poll', () => _openPollSheet(initialQuiz: false)),
-        TgAction(Icons.lightbulb_outline, 'Quiz / AI Quiz Generator', () => _openPollSheet(initialQuiz: true)),
-        TgAction(Icons.photo_library_outlined, 'Photo from gallery', () => _chooseImage(ImageSource.gallery)),
-        TgAction(Icons.photo_camera_outlined, 'Take photo', () => _chooseImage(ImageSource.camera)),
-      ],
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (_) => GroupShareSheet(
+        onPoll: () => _openPollSheet(initialQuiz: false),
+        onQuiz: () => _openPollSheet(initialQuiz: true),
+        onGallery: () => _chooseImage(ImageSource.gallery),
+        onCamera: () => _chooseImage(ImageSource.camera),
+      ),
     );
   }
 

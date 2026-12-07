@@ -35,16 +35,17 @@ class GroupPollBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final maxWidth = MediaQuery.of(context).size.width * 0.80;
     final metaColor = isMe ? kBubbleOutMeta : kHint;
-    final subtitle = poll.isQuiz
+    final badgeColor = poll.isQuiz ? const Color(0xFF6A5AE0) : kPrimary;
+    final badgeLabel = poll.isQuiz
         ? 'Quiz'
-        : (poll.allowsMultiple ? 'Multiple-choice poll' : 'Anonymous poll');
+        : (poll.allowsMultiple ? 'Multiple choice' : 'Poll');
     final voterLabel = poll.totalVoters == 0
-        ? (poll.isQuiz ? 'Tap an option to answer' : 'No votes yet')
+        ? (poll.isQuiz ? 'Tap an option to answer' : 'Tap to vote')
         : '${poll.totalVoters} ${poll.totalVoters == 1 ? (poll.isQuiz ? 'answer' : 'vote') : (poll.isQuiz ? 'answers' : 'votes')}';
 
     final bubble = Container(
-      constraints: BoxConstraints(maxWidth: maxWidth, minWidth: 220),
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      constraints: BoxConstraints(maxWidth: maxWidth, minWidth: 230),
+      padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
       decoration: BoxDecoration(
         color: isMe ? kBubbleOut : kSurface,
         borderRadius: BorderRadius.only(
@@ -63,27 +64,43 @@ class GroupPollBubble extends StatelessWidget {
         children: [
           if (senderName != null && !isMe)
             Padding(
-              padding: const EdgeInsets.only(bottom: 3),
+              padding: const EdgeInsets.only(bottom: 4),
               child: Text(senderName!,
                   style: tgStyle(14, w: FontWeight.w500, color: avatarColors(senderName!).last)),
             ),
           Row(
             children: [
-              Icon(
-                poll.isQuiz ? Icons.lightbulb_outline : Icons.poll_outlined,
-                size: 15,
-                color: kPrimary,
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                decoration: BoxDecoration(
+                  color: badgeColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      poll.isQuiz ? Icons.lightbulb_rounded : Icons.poll_rounded,
+                      size: 13,
+                      color: badgeColor,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(badgeLabel, style: tgStyle(11.5, w: FontWeight.w600, color: badgeColor)),
+                  ],
+                ),
               ),
-              const SizedBox(width: 5),
-              Text(subtitle, style: tgStyle(12.5, w: FontWeight.w500, color: kPrimary)),
               if (voting) ...[
                 const Spacer(),
-                const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.8)),
+                SizedBox(
+                  width: 13,
+                  height: 13,
+                  child: CircularProgressIndicator(strokeWidth: 1.8, color: badgeColor),
+                ),
               ],
             ],
           ),
-          const SizedBox(height: 5),
-          Text(poll.question, style: tgStyle(15.5, w: FontWeight.w600, height: 1.3)),
+          const SizedBox(height: 6),
+          Text(poll.question, style: tgStyle(15.5, w: FontWeight.w600, height: 1.32)),
           const SizedBox(height: 10),
           ...poll.options.map((opt) => _PollOptionRow(
                 poll: poll,
@@ -91,23 +108,18 @@ class GroupPollBubble extends StatelessWidget {
                 onTap: voting ? null : () => onVote(opt.index),
               )),
           if (poll.isQuiz && poll.hasVoted && poll.explanation != null) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
               decoration: BoxDecoration(
-                color: kPrimary.withValues(alpha: 0.09),
+                color: Colors.white.withValues(alpha: 0.72),
                 borderRadius: BorderRadius.circular(10),
+                border: Border(left: BorderSide(color: badgeColor, width: 3)),
               ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.auto_awesome, size: 15, color: kPrimary),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(poll.explanation!, style: tgStyle(13, color: kText, height: 1.35)),
-                  ),
-                ],
+              child: Text(
+                poll.explanation!,
+                style: tgStyle(13, color: kText, height: 1.35),
               ),
             ),
           ],
@@ -167,15 +179,15 @@ class _PollOptionRow extends StatelessWidget {
     final isCorrect = poll.isQuiz && revealed && poll.correctOption == option.index;
     final isWrongPick = poll.isQuiz && revealed && isSelected && poll.correctOption != option.index;
 
-    final Color barColor;
+    final Color accent;
     if (isCorrect) {
-      barColor = kSuccess;
+      accent = kSuccess;
     } else if (isWrongPick) {
-      barColor = kDanger;
+      accent = kDanger;
     } else if (isSelected) {
-      barColor = kPrimary;
+      accent = kPrimary;
     } else {
-      barColor = kHint;
+      accent = kSub;
     }
 
     final fraction = revealed ? poll.optionFraction(option.votes) : 0.0;
@@ -183,73 +195,236 @@ class _PollOptionRow extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 7),
-      child: InkWell(
+      child: Material(
+        color: Colors.white.withValues(alpha: 0.78),
         borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: isCorrect
-                  ? kSuccess.withValues(alpha: 0.7)
-                  : (isWrongPick
-                      ? kDanger.withValues(alpha: 0.7)
-                      : (isSelected ? kPrimary.withValues(alpha: 0.5) : kDivider)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                width: (isCorrect || isWrongPick || isSelected) ? 1.2 : 0.8,
+                color: isCorrect
+                    ? kSuccess.withValues(alpha: 0.7)
+                    : (isWrongPick
+                        ? kDanger.withValues(alpha: 0.7)
+                        : (isSelected ? kPrimary.withValues(alpha: 0.6) : kDivider)),
+              ),
             ),
-            color: Colors.white.withValues(alpha: 0.65),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Stack(
-            children: [
-              if (revealed)
-                Positioned.fill(
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: fraction),
-                    duration: const Duration(milliseconds: 350),
-                    curve: Curves.easeOutCubic,
-                    builder: (_, val, __) => FractionallySizedBox(
-                      alignment: Alignment.centerLeft,
-                      widthFactor: val,
-                      child: Container(color: barColor.withValues(alpha: 0.18)),
+            child: Stack(
+              children: [
+                if (revealed)
+                  Positioned.fill(
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: fraction),
+                      duration: const Duration(milliseconds: 350),
+                      curve: Curves.easeOutCubic,
+                      builder: (_, val, __) => FractionallySizedBox(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: val,
+                        child: Container(color: accent.withValues(alpha: 0.16)),
+                      ),
                     ),
                   ),
-                ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                child: Row(
-                  children: [
-                    if (revealed) ...[
-                      SizedBox(
-                        width: 38,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                  child: Row(
+                    children: [
+                      if (revealed) ...[
+                        SizedBox(
+                          width: 38,
+                          child: Text(
+                            '$pct%',
+                            style: tgStyle(13, w: FontWeight.w700, color: accent),
+                          ),
+                        ),
+                      ] else ...[
+                        Icon(
+                          poll.allowsMultiple ? Icons.check_box_outline_blank : Icons.radio_button_unchecked,
+                          size: 18,
+                          color: kPrimary,
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(
                         child: Text(
-                          '$pct%',
-                          style: tgStyle(13, w: FontWeight.w600, color: barColor),
+                          option.text,
+                          style: tgStyle(
+                            14.5,
+                            w: (isSelected || isCorrect) ? FontWeight.w500 : FontWeight.w400,
+                            color: kText,
+                          ),
                         ),
                       ),
-                    ] else ...[
-                      Icon(
-                        poll.allowsMultiple ? Icons.check_box_outline_blank : Icons.radio_button_unchecked,
-                        size: 18,
-                        color: kPrimary,
-                      ),
-                      const SizedBox(width: 8),
+                      if (isCorrect)
+                        const Icon(Icons.check_circle_rounded, size: 18, color: kSuccess)
+                      else if (isWrongPick)
+                        const Icon(Icons.cancel_rounded, size: 18, color: kDanger)
+                      else if (isSelected)
+                        const Icon(Icons.check_circle_rounded, size: 18, color: kPrimary),
                     ],
-                    Expanded(
-                      child: Text(
-                        option.text,
-                        style: tgStyle(
-                          14.5,
-                          w: isSelected || isCorrect ? FontWeight.w500 : FontWeight.w400,
-                          color: kText,
-                        ),
-                      ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Telegram-style 2x2 tile attachment sheet for group chat.
+class GroupShareSheet extends StatelessWidget {
+  final VoidCallback onPoll;
+  final VoidCallback onQuiz;
+  final VoidCallback onGallery;
+  final VoidCallback onCamera;
+
+  const GroupShareSheet({
+    super.key,
+    required this.onPoll,
+    required this.onQuiz,
+    required this.onGallery,
+    required this.onCamera,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: kSurface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const TgSheetHandle(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 4, 4, 14),
+                child: Text('Share in group', style: tgStyle(17, w: FontWeight.w600)),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: _ShareTile(
+                      icon: Icons.poll_rounded,
+                      label: 'Voting Poll',
+                      subtitle: 'Ask the group',
+                      colors: const [Color(0xFF4CA5FF), Color(0xFF2B7CE9)],
+                      onTap: () {
+                        Navigator.pop(context);
+                        onPoll();
+                      },
                     ),
-                    if (isCorrect)
-                      const Icon(Icons.check_circle, size: 18, color: kSuccess)
-                    else if (isWrongPick)
-                      const Icon(Icons.cancel, size: 18, color: kDanger)
-                    else if (isSelected)
-                      const Icon(Icons.check_circle, size: 18, color: kPrimary),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _ShareTile(
+                      icon: Icons.lightbulb_rounded,
+                      label: 'Quiz & AI',
+                      subtitle: 'MCQ or AI generate',
+                      colors: const [Color(0xFF8E7CFF), Color(0xFF634FE0)],
+                      onTap: () {
+                        Navigator.pop(context);
+                        onQuiz();
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _ShareTile(
+                      icon: Icons.photo_library_rounded,
+                      label: 'Gallery',
+                      subtitle: 'Share notes/photo',
+                      colors: const [Color(0xFF6AD074), Color(0xFF42A84C)],
+                      onTap: () {
+                        Navigator.pop(context);
+                        onGallery();
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _ShareTile(
+                      icon: Icons.photo_camera_rounded,
+                      label: 'Camera',
+                      subtitle: 'Take a photo',
+                      colors: const [Color(0xFF4DDAC8), Color(0xFF20B2A1)],
+                      onTap: () {
+                        Navigator.pop(context);
+                        onCamera();
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ShareTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String subtitle;
+  final List<Color> colors;
+  final VoidCallback onTap;
+
+  const _ShareTile({
+    required this.icon,
+    required this.label,
+    required this.subtitle,
+    required this.colors,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: kBg,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors),
+                ),
+                child: Icon(icon, color: Colors.white, size: 21),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(14.5, w: FontWeight.w600)),
+                    const SizedBox(height: 1),
+                    Text(subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tgStyle(12, color: kSub)),
                   ],
                 ),
               ),
@@ -293,20 +468,14 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
   ];
 
   late bool _isQuiz = widget.initialQuiz;
+  late bool _aiMode = widget.initialQuiz;
   bool _allowsMultiple = false;
   int _correctOption = 0;
-  bool _showAi = false;
   int _aiCount = 1;
   bool _generating = false;
   bool _posting = false;
   String? _error;
   List<GeneratedQuizDraft> _generatedBatch = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _showAi = widget.initialQuiz;
-  }
 
   void _addOption() {
     if (_options.length >= 6) return;
@@ -343,7 +512,7 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
     final topic = _aiTopic.text.trim();
     final notes = _aiNotes.text.trim();
     if (topic.isEmpty && notes.isEmpty) {
-      setState(() => _error = 'Enter a topic or paste notes for AI quiz generation.');
+      setState(() => _error = 'Enter a topic or paste study material.');
       return;
     }
     setState(() {
@@ -367,6 +536,7 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
         if (drafts.length == 1) {
           _applyDraft(drafts.first);
           _generatedBatch = [];
+          _aiMode = false; // Show the pre-filled manual editor for quick review & post.
         } else {
           _generatedBatch = drafts;
         }
@@ -426,7 +596,6 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
 
     int? correct;
     if (_isQuiz) {
-      // Map selected radio index among non-empty options.
       var seen = -1;
       for (var i = 0; i < _options.length; i++) {
         if (_options[i].text.trim().isEmpty) continue;
@@ -470,167 +639,53 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: SafeArea(
-        child: DraggableScrollableSheet(
-          initialChildSize: 0.85,
-          minChildSize: 0.5,
-          maxChildSize: 0.95,
-          expand: false,
-          builder: (_, scroll) => Column(
+    final maxH = MediaQuery.sizeOf(context).height * 0.90;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return Container(
+      constraints: BoxConstraints(maxHeight: maxH),
+      decoration: const BoxDecoration(
+        color: kBg,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              const TgSheetHandle(),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 12, 8),
-                child: Row(
-                  children: [
-                    Text(_isQuiz ? 'New quiz' : 'New poll', style: tgStyle(19, w: FontWeight.w500)),
-                    const Spacer(),
-                    SegmentedButton<bool>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(value: false, label: Text('Poll')),
-                        ButtonSegment(value: true, label: Text('Quiz')),
-                      ],
-                      selected: {_isQuiz},
-                      onSelectionChanged: (s) => setState(() {
-                        _isQuiz = s.first;
-                        _generatedBatch = [];
-                        _error = null;
-                      }),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1),
-              Expanded(
-                child: ListView(
-                  controller: scroll,
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                  children: [
-                    if (_isQuiz) _buildAiCard(),
-                    if (_error != null) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Text(_error!, style: tgStyle(13.5, color: kDanger)),
-                      ),
-                    ],
-                    if (_isQuiz && _generatedBatch.isNotEmpty)
-                      _buildGeneratedBatch()
-                    else ...[
-                      TextField(
-                        controller: _question,
-                        minLines: 1,
-                        maxLines: 3,
-                        textCapitalization: TextCapitalization.sentences,
-                        style: tgStyle(16),
-                        decoration: const InputDecoration(labelText: 'Question'),
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              _isQuiz ? 'Options (tap circle to mark correct)' : 'Poll options',
-                              style: tgStyle(13.5, w: FontWeight.w500, color: kPrimary),
-                            ),
-                          ),
-                          if (_options.length < 6)
-                            TextButton.icon(
-                              onPressed: _addOption,
-                              icon: const Icon(Icons.add, size: 18),
-                              label: const Text('Add'),
-                            ),
-                        ],
-                      ),
-                      ...List.generate(_options.length, (i) {
-                        final isCorrect = _isQuiz && _correctOption == i;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Row(
-                            children: [
-                              if (_isQuiz)
-                                IconButton(
-                                  icon: Icon(
-                                    isCorrect ? Icons.check_circle : Icons.radio_button_unchecked,
-                                    color: isCorrect ? kSuccess : kSub,
-                                  ),
-                                  tooltip: 'Mark as correct answer',
-                                  onPressed: () => setState(() => _correctOption = i),
-                                ),
-                              Expanded(
-                                child: TextField(
-                                  controller: _options[i],
-                                  textCapitalization: TextCapitalization.sentences,
-                                  style: tgStyle(15),
-                                  decoration: InputDecoration(
-                                    hintText: 'Option ${i + 1}',
-                                    isDense: true,
-                                  ),
-                                ),
-                              ),
-                              if (_options.length > 2)
-                                IconButton(
-                                  icon: const Icon(Icons.close, size: 18, color: kSub),
-                                  onPressed: () => _removeOption(i),
-                                ),
-                            ],
-                          ),
-                        );
-                      }),
+              _buildHeader(),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                       if (_isQuiz) ...[
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: _explanation,
-                          minLines: 1,
-                          maxLines: 3,
-                          textCapitalization: TextCapitalization.sentences,
-                          style: tgStyle(14.5),
-                          decoration: const InputDecoration(
-                            labelText: 'Explanation (optional, shown after answer)',
-                          ),
+                        _PillSwitch(
+                          leftLabel: 'AI Generator',
+                          rightLabel: 'Manual',
+                          leftIcon: Icons.auto_awesome,
+                          rightIcon: Icons.edit_outlined,
+                          leftSelected: _aiMode,
+                          onChanged: (left) => setState(() {
+                            _aiMode = left;
+                            _error = null;
+                          }),
                         ),
-                      ] else ...[
-                        const SizedBox(height: 6),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text('Allow multiple answers', style: tgStyle(15)),
-                          value: _allowsMultiple,
-                          activeThumbColor: kPrimary,
-                          onChanged: (v) => setState(() => _allowsMultiple = v),
-                        ),
+                        const SizedBox(height: 14),
                       ],
+                      if (_error != null) _ErrorBanner(_error!),
+                      if (_isQuiz && _aiMode)
+                        (_generatedBatch.isNotEmpty ? _buildGeneratedBatch() : _buildAiForm())
+                      else
+                        _buildManualForm(),
                     ],
-                  ],
+                  ),
                 ),
               ),
-              const Divider(height: 1),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      onPressed: _posting || _generating
-                          ? null
-                          : (_isQuiz && _generatedBatch.isNotEmpty ? _postBatch : _submitManual),
-                      child: _posting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                            )
-                          : Text(_isQuiz && _generatedBatch.isNotEmpty
-                              ? 'Post ${_generatedBatch.length} quizzes'
-                              : (_isQuiz ? 'Post quiz' : 'Post poll')),
-                    ),
-                  ],
-                ),
-              ),
+              _buildFooter(),
             ],
           ),
         ),
@@ -638,110 +693,157 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
     );
   }
 
-  Widget _buildAiCard() {
+  Widget _buildHeader() {
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: kPrimary.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: kPrimary.withValues(alpha: 0.2)),
+      decoration: const BoxDecoration(
+        color: kSurface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        border: Border(bottom: BorderSide(color: kDivider, width: 0.7)),
       ),
+      padding: const EdgeInsets.fromLTRB(8, 0, 12, 10),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          InkWell(
-            onTap: () => setState(() => _showAi = !_showAi),
-            child: Row(
-              children: [
-                const Icon(Icons.auto_awesome, color: kPrimary, size: 18),
-                const SizedBox(width: 8),
-                Text('AI Quiz Generator', style: tgStyle(14.5, w: FontWeight.w600, color: kPrimary)),
-                const Spacer(),
-                Icon(_showAi ? Icons.expand_less : Icons.expand_more, color: kPrimary),
-              ],
-            ),
+          const TgSheetHandle(),
+          Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.close, color: kSub),
+                tooltip: 'Close',
+                onPressed: () => Navigator.pop(context),
+              ),
+              Expanded(
+                child: Text(
+                  _isQuiz ? 'New Quiz' : 'New Poll',
+                  style: tgStyle(18, w: FontWeight.w600),
+                ),
+              ),
+              _PillSwitch(
+                compact: true,
+                leftLabel: 'Poll',
+                rightLabel: 'Quiz',
+                leftSelected: !_isQuiz,
+                onChanged: (isPoll) => setState(() {
+                  _isQuiz = !isPoll;
+                  _generatedBatch = [];
+                  _error = null;
+                }),
+              ),
+            ],
           ),
-          if (_showAi) ...[
-            const SizedBox(height: 10),
-            TextField(
-              controller: _aiTopic,
-              textCapitalization: TextCapitalization.sentences,
-              style: tgStyle(15),
-              decoration: InputDecoration(
-                labelText: 'Topic (e.g. Deadlock, Polity, Thermodynamics)',
-                isDense: true,
-                suffixText: widget.groupExam.isNotEmpty ? widget.groupExam : null,
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _aiNotes,
-              minLines: 1,
-              maxLines: 3,
-              style: tgStyle(14),
-              decoration: const InputDecoration(
-                labelText: 'Or paste study notes (optional)',
-                isDense: true,
-              ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 8,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('Count:', style: tgStyle(13, color: kSub)),
-                      const SizedBox(width: 6),
-                      ...[1, 3, 5].map((n) => Padding(
-                            padding: const EdgeInsets.only(right: 4),
-                            child: ChoiceChip(
-                              label: Text('$n'),
-                              selected: _aiCount == n,
-                              showCheckmark: false,
-                              visualDensity: VisualDensity.compact,
-                              onSelected: (_) => setState(() => _aiCount = n),
-                            ),
-                          )),
-                    ],
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: _generating ? null : _generateAi,
-                    icon: _generating
-                        ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.auto_awesome, size: 16),
-                    label: Text(_generating ? 'Generating...' : 'Generate'),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     );
   }
 
+  Widget _buildAiForm() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionCard(
+          label: 'TOPIC OR NOTES',
+          children: [
+            TextField(
+              controller: _aiTopic,
+              textCapitalization: TextCapitalization.sentences,
+              style: tgStyle(15.5),
+              decoration: InputDecoration(
+                hintText: 'e.g. Deadlock, Polity, Thermodynamics',
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                suffixText: widget.groupExam.isNotEmpty ? widget.groupExam : null,
+                suffixStyle: tgStyle(12.5, w: FontWeight.w600, color: kPrimary),
+              ),
+            ),
+            const Divider(height: 1, indent: 14, color: kDivider),
+            TextField(
+              controller: _aiNotes,
+              minLines: 2,
+              maxLines: 4,
+              style: tgStyle(14.5),
+              decoration: const InputDecoration(
+                hintText: 'Or paste study material here (optional)',
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        _SectionCard(
+          label: 'NUMBER OF QUESTIONS',
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: Row(
+                children: [1, 3, 5].map((n) {
+                  final sel = _aiCount == n;
+                  return Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(right: n == 5 ? 0 : 8),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => setState(() => _aiCount = n),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          decoration: BoxDecoration(
+                            color: sel ? kPrimary.withValues(alpha: 0.12) : kBg,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: sel ? kPrimary : Colors.transparent, width: 1.2),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            n == 1 ? '1 Quiz' : '$n Quizzes',
+                            style: tgStyle(14, w: FontWeight.w600, color: sel ? kPrimary : kText),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
+            _aiCount == 1
+                ? '1 quiz will open in the editor so you can review before posting.'
+                : '$_aiCount quizzes will be generated as a pack ready to post.',
+            style: tgStyle(12.5, color: kSub),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildGeneratedBatch() {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            Text('Generated ${_generatedBatch.length} quizzes',
-                style: tgStyle(14, w: FontWeight.w600, color: kPrimary)),
+            Text('${_generatedBatch.length} QUIZZES READY',
+                style: tgStyle(12.5, w: FontWeight.w600, color: kSub, letterSpacing: 0.4)),
             const Spacer(),
+            TextButton(
+              onPressed: () => setState(() => _generatedBatch = []),
+              child: const Text('Regenerate'),
+            ),
             TextButton(
               onPressed: () => setState(() {
                 _applyDraft(_generatedBatch.first);
                 _generatedBatch = [];
+                _aiMode = false;
               }),
-              child: const Text('Edit 1 manually'),
+              child: const Text('Edit 1st'),
             ),
           ],
         ),
@@ -750,35 +852,214 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
           final d = e.value;
           return Container(
             margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: kBg,
-              borderRadius: BorderRadius.circular(10),
+              color: kSurface,
+              borderRadius: BorderRadius.circular(14),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Q$idx. ${d.question}', style: tgStyle(14.5, w: FontWeight.w500)),
-                const SizedBox(height: 6),
+                Text('Q$idx. ${d.question}', style: tgStyle(15, w: FontWeight.w600)),
+                const SizedBox(height: 8),
                 ...d.options.asMap().entries.map((o) {
                   final ok = o.key == d.correctOption;
                   return Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
+                    padding: const EdgeInsets.only(bottom: 4),
                     child: Row(
                       children: [
-                        Icon(ok ? Icons.check_circle : Icons.circle_outlined,
-                            size: 14, color: ok ? kSuccess : kSub),
-                        const SizedBox(width: 6),
-                        Expanded(child: Text(o.value, style: tgStyle(13.5, color: ok ? kText : kSub))),
+                        Icon(ok ? Icons.check_circle_rounded : Icons.circle_outlined,
+                            size: 16, color: ok ? kSuccess : kHint),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(o.value,
+                              style: tgStyle(14, w: ok ? FontWeight.w500 : FontWeight.w400, color: ok ? kText : kSub)),
+                        ),
                       ],
                     ),
                   );
                 }),
+                if (d.explanation.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(d.explanation, style: tgStyle(12.5, color: kSub, height: 1.3)),
+                ],
               ],
             ),
           );
         }),
       ],
+    );
+  }
+
+  Widget _buildManualForm() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionCard(
+          label: 'QUESTION',
+          children: [
+            TextField(
+              controller: _question,
+              minLines: 1,
+              maxLines: 3,
+              textCapitalization: TextCapitalization.sentences,
+              style: tgStyle(15.5),
+              decoration: const InputDecoration(
+                hintText: 'Ask a question...',
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        _SectionCard(
+          label: _isQuiz ? 'ANSWER OPTIONS (TAP TO MARK CORRECT)' : 'POLL OPTIONS',
+          trailing: '${_options.length}/6',
+          children: [
+            ...List.generate(_options.length, (i) {
+              final isCorrect = _isQuiz && _correctOption == i;
+              return Column(
+                children: [
+                  if (i > 0) const Divider(height: 1, indent: 14, color: kDivider),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    child: Row(
+                      children: [
+                        if (_isQuiz)
+                          IconButton(
+                            icon: Icon(
+                              isCorrect ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
+                              color: isCorrect ? kSuccess : kHint,
+                              size: 22,
+                            ),
+                            tooltip: 'Mark as correct answer',
+                            onPressed: () => setState(() => _correctOption = i),
+                          )
+                        else
+                          const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: _options[i],
+                            textCapitalization: TextCapitalization.sentences,
+                            style: tgStyle(15),
+                            decoration: InputDecoration(
+                              hintText: 'Option ${i + 1}',
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                          ),
+                        ),
+                        if (_options.length > 2)
+                          IconButton(
+                            icon: const Icon(Icons.close, size: 18, color: kHint),
+                            onPressed: () => _removeOption(i),
+                          )
+                        else
+                          const SizedBox(width: 8),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            }),
+            if (_options.length < 6) ...[
+              const Divider(height: 1, indent: 14, color: kDivider),
+              InkWell(
+                onTap: _addOption,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.add_circle_outline, size: 20, color: kPrimary),
+                      const SizedBox(width: 10),
+                      Text('Add an option', style: tgStyle(15, w: FontWeight.w500, color: kPrimary)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (_isQuiz)
+          _SectionCard(
+            label: 'EXPLANATION (SHOWN AFTER ANSWER)',
+            children: [
+              TextField(
+                controller: _explanation,
+                minLines: 1,
+                maxLines: 3,
+                textCapitalization: TextCapitalization.sentences,
+                style: tgStyle(14.5),
+                decoration: const InputDecoration(
+                  hintText: 'Optional: explain why the answer is right',
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                ),
+              ),
+            ],
+          )
+        else
+          _SectionCard(
+            label: 'SETTINGS',
+            children: [
+              SwitchListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                title: Text('Multiple answers', style: tgStyle(15)),
+                subtitle: Text('Members can select more than one option', style: tgStyle(12.5, color: kSub)),
+                value: _allowsMultiple,
+                activeThumbColor: kPrimary,
+                onChanged: (v) => setState(() => _allowsMultiple = v),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _buildFooter() {
+    final isAiGenerateStep = _isQuiz && _aiMode && _generatedBatch.isEmpty;
+    final busy = _posting || _generating;
+    final label = isAiGenerateStep
+        ? (_generating ? 'Generating...' : 'Generate with AI')
+        : (_isQuiz && _generatedBatch.isNotEmpty
+            ? 'Post ${_generatedBatch.length} Quizzes'
+            : (_isQuiz ? 'Post Quiz' : 'Post Poll'));
+
+    return Container(
+      color: kSurface,
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+      child: SizedBox(
+        width: double.infinity,
+        height: 48,
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: kPrimary,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            textStyle: tgStyle(15.5, w: FontWeight.w600),
+          ),
+          onPressed: busy
+              ? null
+              : (isAiGenerateStep
+                  ? _generateAi
+                  : (_isQuiz && _generatedBatch.isNotEmpty ? _postBatch : _submitManual)),
+          icon: busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                )
+              : Icon(isAiGenerateStep ? Icons.auto_awesome : Icons.send_rounded, size: 18),
+          label: Text(label),
+        ),
+      ),
     );
   }
 
@@ -792,5 +1073,134 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
       c.dispose();
     }
     super.dispose();
+  }
+}
+
+class _SectionCard extends StatelessWidget {
+  final String label;
+  final String? trailing;
+  final List<Widget> children;
+
+  const _SectionCard({required this.label, this.trailing, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+          child: Row(
+            children: [
+              Text(label, style: tgStyle(12, w: FontWeight.w600, color: kSub, letterSpacing: 0.4)),
+              const Spacer(),
+              if (trailing != null) Text(trailing!, style: tgStyle(12, w: FontWeight.w500, color: kSub)),
+            ],
+          ),
+        ),
+        Material(
+          color: kSurface,
+          borderRadius: BorderRadius.circular(14),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PillSwitch extends StatelessWidget {
+  final String leftLabel;
+  final String rightLabel;
+  final IconData? leftIcon;
+  final IconData? rightIcon;
+  final bool leftSelected;
+  final ValueChanged<bool> onChanged;
+  final bool compact;
+
+  const _PillSwitch({
+    required this.leftLabel,
+    required this.rightLabel,
+    this.leftIcon,
+    this.rightIcon,
+    required this.leftSelected,
+    required this.onChanged,
+    this.compact = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: compact ? kBg : const Color(0xFFE3E5E8),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
+        children: [
+          _tab(leftLabel, leftIcon, leftSelected, () => onChanged(true)),
+          _tab(rightLabel, rightIcon, !leftSelected, () => onChanged(false)),
+        ],
+      ),
+    );
+  }
+
+  Widget _tab(String label, IconData? icon, bool selected, VoidCallback onTap) {
+    final child = AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      padding: EdgeInsets.symmetric(horizontal: compact ? 13 : 10, vertical: compact ? 6 : 8),
+      decoration: BoxDecoration(
+        color: selected ? kSurface : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        boxShadow: selected
+            ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 3, offset: const Offset(0, 1))]
+            : null,
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 15, color: selected ? kPrimary : kSub),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            label,
+            style: tgStyle(13.5, w: selected ? FontWeight.w600 : FontWeight.w500, color: selected ? kText : kSub),
+          ),
+        ],
+      ),
+    );
+    return compact
+        ? GestureDetector(onTap: onTap, child: child)
+        : Expanded(child: GestureDetector(onTap: onTap, child: child));
+  }
+}
+
+class _ErrorBanner extends StatelessWidget {
+  final String text;
+  const _ErrorBanner(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: kDanger.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.error_outline, size: 17, color: kDanger),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text, style: tgStyle(13.5, color: kDanger))),
+        ],
+      ),
+    );
   }
 }
