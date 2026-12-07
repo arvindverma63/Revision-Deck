@@ -46,13 +46,14 @@ class _CreateDeckScreenState extends State<CreateDeckScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return Scaffold(
-      backgroundColor: kBg,
+      backgroundColor: c.bg,
       appBar: AppBar(title: const Text('New deck')),
       body: ListView(
         children: [
           Container(
-            color: kSurface,
+            color: c.surface,
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,

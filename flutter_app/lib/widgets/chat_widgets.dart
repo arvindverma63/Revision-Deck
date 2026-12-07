@@ -132,16 +132,19 @@ class TgChatBackground extends StatelessWidget {
   const TgChatBackground({super.key, required this.child});
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [kChatBgTop, kChatBgBottom],
-          ),
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [c.chatBgTop, c.chatBgBottom],
         ),
-        child: child,
-      );
+      ),
+      child: child,
+    );
+  }
 }
 
 class TgDatePill extends StatelessWidget {
@@ -222,9 +225,10 @@ class TgBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     final maxWidth = MediaQuery.of(context).size.width * 0.78;
-    final metaColor = isMe ? kBubbleOutMeta : kHint;
-    final baseStyle = tgStyle(15.5, color: textColor ?? kText, height: 1.3);
+    final metaColor = isMe ? c.bubbleOutMeta : c.hint;
+    final baseStyle = tgStyle(15.5, color: textColor ?? c.text, height: 1.3);
     final timeLabel = time != null ? formatTime(time!) : '';
     final metaWidth = (timeLabel.length * 6.6) + (isMe ? 22 : 6);
     final metaRow = Row(
@@ -242,7 +246,7 @@ class TgBubble extends StatelessWidget {
       constraints: BoxConstraints(maxWidth: maxWidth),
       padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
       decoration: BoxDecoration(
-        color: isMe ? kBubbleOut : kSurface,
+        color: isMe ? c.bubbleOut : c.surface,
         borderRadius: BorderRadius.only(
           topLeft: const Radius.circular(16),
           topRight: const Radius.circular(16),
@@ -332,7 +336,7 @@ class _TgTypingBubbleState extends State<TgTypingBubble> with SingleTickerProvid
         margin: const EdgeInsets.only(top: 2, bottom: 6),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: kSurface,
+          color: context.tg.surface,
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(16),
             topRight: Radius.circular(16),
@@ -401,8 +405,9 @@ class TgChatInput extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return Material(
-      color: kSurface,
+      color: c.surface,
       child: SafeArea(
         top: false,
         child: Padding(
@@ -418,7 +423,7 @@ class TgChatInput extends StatelessWidget {
                   minLines: 1,
                   maxLines: 5,
                   textCapitalization: TextCapitalization.sentences,
-                  style: tgStyle(16),
+                  style: tgStyle(16, color: c.text),
                   decoration: InputDecoration(
                     hintText: hint,
                     border: InputBorder.none,
@@ -436,7 +441,7 @@ class TgChatInput extends StatelessWidget {
                   return IconButton(
                     tooltip: 'Send',
                     onPressed: canSend ? onSend : null,
-                    icon: Icon(Icons.send, color: canSend ? kPrimary : kHint),
+                    icon: Icon(Icons.send, color: canSend ? kPrimary : c.hint),
                   );
                 },
               ),

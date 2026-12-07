@@ -274,7 +274,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
               Text('Deck ready', style: tgStyle(20, w: FontWeight.w500)),
               const SizedBox(height: 4),
               Text('${deck.cardCount} cards · ${deck.title}',
-                  textAlign: TextAlign.center, style: tgStyle(15, color: kSub)),
+                  textAlign: TextAlign.center, style: tgStyle(15, color: context.tg.sub)),
               const SizedBox(height: 20),
               SizedBox(
                 width: double.infinity,
@@ -348,15 +348,16 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
   // ─── UI ────────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return Scaffold(
-      backgroundColor: kBg,
+      backgroundColor: c.bg,
       appBar: AppBar(title: Text(_editing ? 'Edit schedule' : 'AI deck builder')),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
           FadeSlideIn(
             child: Container(
-              color: kSurface,
+              color: c.surface,
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
               child: Row(
                 children: [
@@ -376,7 +377,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                             _editing
                                 ? 'Changes apply to future decks. Decks already created stay as they are.'
                                 : 'Pick a topic, level and language, then get it once or on a daily/weekly schedule.',
-                            style: tgStyle(14, color: kSub)),
+                            style: tgStyle(14, color: c.sub)),
                       ],
                     ),
                   ),
@@ -406,8 +407,8 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                     for (final idea in _topicIdeas)
                       ActionChip(
                         label: Text(idea),
-                        labelStyle: tgStyle(13, color: _topic.text == idea ? kPrimary : kText),
-                        backgroundColor: _topic.text == idea ? kPrimary.withValues(alpha: 0.1) : kBg,
+                        labelStyle: tgStyle(13, color: _topic.text == idea ? kPrimary : c.text),
+                        backgroundColor: _topic.text == idea ? kPrimary.withValues(alpha: 0.12) : c.bg,
                         side: BorderSide.none,
                         shape: const StadiumBorder(),
                         onPressed: () => setState(() => _topic.text = idea),
@@ -449,7 +450,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 4, 16, 0),
                 child: Row(
                   children: [
-                    const Icon(Icons.style_outlined, color: kSub),
+                    Icon(Icons.style_outlined, color: c.sub),
                     const SizedBox(width: 28),
                     Expanded(child: Text('Number of cards', style: tgStyle(16))),
                     Text('$_quantity', style: tgStyle(16, w: FontWeight.w500, color: kPrimary)),
@@ -472,7 +473,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Level', style: tgStyle(14, w: FontWeight.w500, color: kSub)),
+                    Text('Level', style: tgStyle(14, w: FontWeight.w500, color: c.sub)),
                     const SizedBox(height: 8),
                     SizedBox(
                       width: double.infinity,
@@ -493,10 +494,10 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                     const SizedBox(height: 16),
                     Row(
                       children: [
-                        Text('Card language', style: tgStyle(14, w: FontWeight.w500, color: kSub)),
+                        Text('Card language', style: tgStyle(14, w: FontWeight.w500, color: c.sub)),
                         const Spacer(),
                         if (_profile != null && _language == _profile!.language)
-                          Text('from your profile', style: tgStyle(12.5, color: kHint)),
+                          Text('from your profile', style: tgStyle(12.5, color: c.hint)),
                       ],
                     ),
                     const SizedBox(height: 8),
@@ -605,10 +606,10 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: _weekday == d ? kPrimary : kBg,
+                        color: _weekday == d ? kPrimary : context.tg.bg,
                       ),
                       child: Text(kWeekdays[d - 1].substring(0, 2),
-                          style: tgStyle(13, w: FontWeight.w500, color: _weekday == d ? Colors.white : kText)),
+                          style: tgStyle(13, w: FontWeight.w500, color: _weekday == d ? Colors.white : context.tg.text)),
                     ),
                   ),
               ],
@@ -688,6 +689,7 @@ class _ScheduleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     final s = schedule;
     return InkWell(
       onTap: onMore,
@@ -710,7 +712,7 @@ class _ScheduleRow extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.fromLTRB(0, 12, 8, 12),
                 decoration: BoxDecoration(
-                  border: showDivider ? const Border(bottom: BorderSide(color: kDivider, width: 0.7)) : null,
+                  border: showDivider ? Border(bottom: BorderSide(color: c.divider, width: 0.7)) : null,
                 ),
                 child: Row(
                   children: [
@@ -719,10 +721,10 @@ class _ScheduleRow extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(s.topic, maxLines: 1, overflow: TextOverflow.ellipsis,
-                              style: tgStyle(16, w: FontWeight.w500, color: s.active ? kText : kSub)),
+                              style: tgStyle(16, w: FontWeight.w500, color: s.active ? c.text : c.sub)),
                           const SizedBox(height: 2),
                           Text(s.active ? s.summary : 'Paused · ${s.summary}',
-                              maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(13.5, color: kSub)),
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(13.5, color: c.sub)),
                         ],
                       ),
                     ),
@@ -761,7 +763,7 @@ class _GeneratingDialog extends StatelessWidget {
               Text('Creating your deck', style: tgStyle(18, w: FontWeight.w500)),
               const SizedBox(height: 6),
               Text('Writing $quantity cards on $topic.\nThis usually takes 10–30 seconds.',
-                  textAlign: TextAlign.center, style: tgStyle(14, color: kSub, height: 1.4)),
+                  textAlign: TextAlign.center, style: tgStyle(14, color: context.tg.sub, height: 1.4)),
               const SizedBox(height: 18),
               ClipRRect(
                 borderRadius: BorderRadius.circular(3),

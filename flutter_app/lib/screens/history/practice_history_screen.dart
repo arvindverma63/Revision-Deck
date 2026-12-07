@@ -69,7 +69,7 @@ class _PracticeHistoryScreenState extends State<PracticeHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kBg,
+      backgroundColor: context.tg.bg,
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -138,7 +138,7 @@ class _PracticeHistoryScreenState extends State<PracticeHistoryScreen> {
         child: Container(
           margin: const EdgeInsets.fromLTRB(12, 10, 12, 4),
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-          decoration: BoxDecoration(color: kSurface, borderRadius: BorderRadius.circular(14)),
+          decoration: BoxDecoration(color: context.tg.surface, borderRadius: BorderRadius.circular(14)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -146,7 +146,7 @@ class _PracticeHistoryScreenState extends State<PracticeHistoryScreen> {
                 children: [
                   Text('Last 7 days', style: tgStyle(15, w: FontWeight.w500)),
                   const Spacer(),
-                  Text('Total time ${formatDuration(_summary.seconds)}', style: tgStyle(13, color: kSub)),
+                  Text('Total time ${formatDuration(_summary.seconds)}', style: tgStyle(13, color: context.tg.sub)),
                 ],
               ),
               const SizedBox(height: 12),
@@ -194,16 +194,17 @@ class _Stat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(color: kSurface, borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(14)),
         child: Column(
           children: [
             Icon(icon, size: 20, color: color),
             const SizedBox(height: 4),
             Text(value, style: tgStyle(17, w: FontWeight.w600)),
-            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(11.5, color: kSub)),
+            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(11.5, color: c.sub)),
           ],
         ),
       ),
@@ -217,7 +218,8 @@ class _WeekChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final maxCount = counts.fold<int>(0, (m, c) => c > m ? c : m);
+    final c = context.tg;
+    final maxCount = counts.fold<int>(0, (m, v) => v > m ? v : m);
     final today = DateTime.now();
     const labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
     return SizedBox(
@@ -230,7 +232,7 @@ class _WeekChart extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Text(counts[i] > 0 ? '${counts[i]}' : '', style: tgStyle(11, color: kSub)),
+                  Text(counts[i] > 0 ? '${counts[i]}' : '', style: tgStyle(11, color: c.sub)),
                   const SizedBox(height: 4),
                   TweenAnimationBuilder<double>(
                     tween: Tween(begin: 0, end: maxCount == 0 ? 0 : counts[i] / maxCount),
@@ -242,7 +244,7 @@ class _WeekChart extends StatelessWidget {
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(6),
                         color: counts[i] == 0
-                            ? kDivider
+                            ? c.divider
                             : (i == counts.length - 1 ? kPrimary : kPrimary.withValues(alpha: 0.45)),
                       ),
                     ),
@@ -252,7 +254,7 @@ class _WeekChart extends StatelessWidget {
                     labels[today.subtract(Duration(days: counts.length - 1 - i)).weekday - 1],
                     style: tgStyle(12,
                         w: i == counts.length - 1 ? FontWeight.w600 : FontWeight.w400,
-                        color: i == counts.length - 1 ? kPrimary : kSub),
+                        color: i == counts.length - 1 ? kPrimary : c.sub),
                   ),
                 ],
               ),
@@ -273,11 +275,12 @@ class _SessionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     final s = session;
     final color = s.percent >= 70 ? kSuccess : (s.percent >= 50 ? kWarning : kDanger);
     final deckTitle = s.deck?.title ?? 'Deleted deck';
     return Material(
-      color: kSurface,
+      color: c.surface,
       child: InkWell(
         onTap: onTap,
         child: Padding(
@@ -293,7 +296,7 @@ class _SessionRow extends StatelessWidget {
                     CircularProgressIndicator(
                       value: s.total == 0 ? 0 : s.known / s.total,
                       strokeWidth: 4,
-                      backgroundColor: kDivider,
+                      backgroundColor: c.divider,
                       valueColor: AlwaysStoppedAnimation(color),
                     ),
                     Center(child: Text('${s.percent}', style: tgStyle(13, w: FontWeight.w600, color: color))),
@@ -305,7 +308,7 @@ class _SessionRow extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(0, 12, 14, 12),
                   decoration: BoxDecoration(
-                    border: showDivider ? const Border(bottom: BorderSide(color: kDivider, width: 0.7)) : null,
+                    border: showDivider ? Border(bottom: BorderSide(color: c.divider, width: 0.7)) : null,
                   ),
                   child: Row(
                     children: [
@@ -340,12 +343,12 @@ class _SessionRow extends StatelessWidget {
                                 if (showDeck) '${s.known}/${s.total} known',
                                 formatDuration(s.durationSec),
                               ].join(' · '),
-                              style: tgStyle(13.5, color: kSub),
+                              style: tgStyle(13.5, color: c.sub),
                             ),
                           ],
                         ),
                       ),
-                      Text(formatTime(s.createdAt), style: tgStyle(13, color: kSub)),
+                      Text(formatTime(s.createdAt), style: tgStyle(13, color: c.sub)),
                     ],
                   ),
                 ),

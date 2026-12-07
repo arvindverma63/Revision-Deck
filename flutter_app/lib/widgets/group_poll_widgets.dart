@@ -33,9 +33,10 @@ class GroupPollBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     final maxWidth = MediaQuery.of(context).size.width * 0.80;
-    final metaColor = isMe ? kBubbleOutMeta : kHint;
-    final badgeColor = poll.isQuiz ? const Color(0xFF6A5AE0) : kPrimary;
+    final metaColor = isMe ? c.bubbleOutMeta : c.hint;
+    final badgeColor = poll.isQuiz ? const Color(0xFF7B6CF6) : kPrimary;
     final badgeLabel = poll.isQuiz
         ? 'Quiz'
         : (poll.allowsMultiple ? 'Multiple choice' : 'Poll');
@@ -47,7 +48,7 @@ class GroupPollBubble extends StatelessWidget {
       constraints: BoxConstraints(maxWidth: maxWidth, minWidth: 230),
       padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
       decoration: BoxDecoration(
-        color: isMe ? kBubbleOut : kSurface,
+        color: isMe ? c.bubbleOut : c.surface,
         borderRadius: BorderRadius.only(
           topLeft: const Radius.circular(16),
           topRight: const Radius.circular(16),
@@ -113,13 +114,13 @@ class GroupPollBubble extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.72),
+                color: c.surface.withValues(alpha: c.isDark ? 0.45 : 0.72),
                 borderRadius: BorderRadius.circular(10),
                 border: Border(left: BorderSide(color: badgeColor, width: 3)),
               ),
               child: Text(
                 poll.explanation!,
-                style: tgStyle(13, color: kText, height: 1.35),
+                style: tgStyle(13, color: c.text, height: 1.35),
               ),
             ),
           ],
@@ -174,6 +175,7 @@ class _PollOptionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     final revealed = poll.hasVoted;
     final isSelected = poll.myVotes.contains(option.index);
     final isCorrect = poll.isQuiz && revealed && poll.correctOption == option.index;
@@ -187,7 +189,7 @@ class _PollOptionRow extends StatelessWidget {
     } else if (isSelected) {
       accent = kPrimary;
     } else {
-      accent = kSub;
+      accent = c.sub;
     }
 
     final fraction = revealed ? poll.optionFraction(option.votes) : 0.0;
@@ -196,7 +198,7 @@ class _PollOptionRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 7),
       child: Material(
-        color: Colors.white.withValues(alpha: 0.78),
+        color: c.surface.withValues(alpha: c.isDark ? 0.55 : 0.78),
         borderRadius: BorderRadius.circular(10),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -210,7 +212,7 @@ class _PollOptionRow extends StatelessWidget {
                     ? kSuccess.withValues(alpha: 0.7)
                     : (isWrongPick
                         ? kDanger.withValues(alpha: 0.7)
-                        : (isSelected ? kPrimary.withValues(alpha: 0.6) : kDivider)),
+                        : (isSelected ? kPrimary.withValues(alpha: 0.6) : c.divider)),
               ),
             ),
             child: Stack(
@@ -254,7 +256,7 @@ class _PollOptionRow extends StatelessWidget {
                           style: tgStyle(
                             14.5,
                             w: (isSelected || isCorrect) ? FontWeight.w500 : FontWeight.w400,
-                            color: kText,
+                            color: c.text,
                           ),
                         ),
                       ),
@@ -293,10 +295,11 @@ class GroupShareSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return Container(
-      decoration: const BoxDecoration(
-        color: kSurface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: SafeArea(
         top: false,
@@ -395,8 +398,9 @@ class _ShareTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return Material(
-      color: kBg,
+      color: c.bg,
       borderRadius: BorderRadius.circular(14),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -424,7 +428,7 @@ class _ShareTile extends StatelessWidget {
                     Text(subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: tgStyle(12, color: kSub)),
+                        style: tgStyle(12, color: c.sub)),
                   ],
                 ),
               ),
@@ -639,14 +643,15 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     final maxH = MediaQuery.sizeOf(context).height * 0.90;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return Container(
       constraints: BoxConstraints(maxHeight: maxH),
-      decoration: const BoxDecoration(
-        color: kBg,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      decoration: BoxDecoration(
+        color: c.bg,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: Padding(
         padding: EdgeInsets.only(bottom: bottomInset),
@@ -694,11 +699,12 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
   }
 
   Widget _buildHeader() {
+    final c = context.tg;
     return Container(
-      decoration: const BoxDecoration(
-        color: kSurface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        border: Border(bottom: BorderSide(color: kDivider, width: 0.7)),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        border: Border(bottom: BorderSide(color: c.divider, width: 0.7)),
       ),
       padding: const EdgeInsets.fromLTRB(8, 0, 12, 10),
       child: Column(
@@ -708,7 +714,7 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
           Row(
             children: [
               IconButton(
-                icon: const Icon(Icons.close, color: kSub),
+                icon: Icon(Icons.close, color: c.sub),
                 tooltip: 'Close',
                 onPressed: () => Navigator.pop(context),
               ),
@@ -757,7 +763,7 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
                 suffixStyle: tgStyle(12.5, w: FontWeight.w600, color: kPrimary),
               ),
             ),
-            const Divider(height: 1, indent: 14, color: kDivider),
+            const Divider(height: 1, indent: 14),
             TextField(
               controller: _aiNotes,
               minLines: 2,
@@ -792,14 +798,14 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
                           duration: const Duration(milliseconds: 160),
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           decoration: BoxDecoration(
-                            color: sel ? kPrimary.withValues(alpha: 0.12) : kBg,
+                            color: sel ? kPrimary.withValues(alpha: 0.14) : context.tg.bg,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(color: sel ? kPrimary : Colors.transparent, width: 1.2),
                           ),
                           alignment: Alignment.center,
                           child: Text(
                             n == 1 ? '1 Quiz' : '$n Quizzes',
-                            style: tgStyle(14, w: FontWeight.w600, color: sel ? kPrimary : kText),
+                            style: tgStyle(14, w: FontWeight.w600, color: sel ? kPrimary : context.tg.text),
                           ),
                         ),
                       ),
@@ -817,7 +823,7 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
             _aiCount == 1
                 ? '1 quiz will open in the editor so you can review before posting.'
                 : '$_aiCount quizzes will be generated as a pack ready to post.',
-            style: tgStyle(12.5, color: kSub),
+            style: tgStyle(12.5, color: context.tg.sub),
           ),
         ),
       ],
@@ -831,7 +837,7 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
         Row(
           children: [
             Text('${_generatedBatch.length} QUIZZES READY',
-                style: tgStyle(12.5, w: FontWeight.w600, color: kSub, letterSpacing: 0.4)),
+                style: tgStyle(12.5, w: FontWeight.w600, color: context.tg.sub, letterSpacing: 0.4)),
             const Spacer(),
             TextButton(
               onPressed: () => setState(() => _generatedBatch = []),
@@ -854,7 +860,7 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: kSurface,
+              color: context.tg.surface,
               borderRadius: BorderRadius.circular(14),
             ),
             child: Column(
@@ -869,11 +875,13 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
                     child: Row(
                       children: [
                         Icon(ok ? Icons.check_circle_rounded : Icons.circle_outlined,
-                            size: 16, color: ok ? kSuccess : kHint),
+                            size: 16, color: ok ? kSuccess : context.tg.hint),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(o.value,
-                              style: tgStyle(14, w: ok ? FontWeight.w500 : FontWeight.w400, color: ok ? kText : kSub)),
+                              style: tgStyle(14,
+                                  w: ok ? FontWeight.w500 : FontWeight.w400,
+                                  color: ok ? context.tg.text : context.tg.sub)),
                         ),
                       ],
                     ),
@@ -881,7 +889,7 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
                 }),
                 if (d.explanation.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  Text(d.explanation, style: tgStyle(12.5, color: kSub, height: 1.3)),
+                  Text(d.explanation, style: tgStyle(12.5, color: context.tg.sub, height: 1.3)),
                 ],
               ],
             ),
@@ -923,7 +931,7 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
               final isCorrect = _isQuiz && _correctOption == i;
               return Column(
                 children: [
-                  if (i > 0) const Divider(height: 1, indent: 14, color: kDivider),
+                  if (i > 0) const Divider(height: 1, indent: 14),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     child: Row(
@@ -932,7 +940,7 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
                           IconButton(
                             icon: Icon(
                               isCorrect ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
-                              color: isCorrect ? kSuccess : kHint,
+                              color: isCorrect ? kSuccess : context.tg.hint,
                               size: 22,
                             ),
                             tooltip: 'Mark as correct answer',
@@ -956,7 +964,7 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
                         ),
                         if (_options.length > 2)
                           IconButton(
-                            icon: const Icon(Icons.close, size: 18, color: kHint),
+                            icon: Icon(Icons.close, size: 18, color: context.tg.hint),
                             onPressed: () => _removeOption(i),
                           )
                         else
@@ -968,7 +976,7 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
               );
             }),
             if (_options.length < 6) ...[
-              const Divider(height: 1, indent: 14, color: kDivider),
+              const Divider(height: 1, indent: 14),
               InkWell(
                 onTap: _addOption,
                 child: Padding(
@@ -1013,7 +1021,7 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
               SwitchListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
                 title: Text('Multiple answers', style: tgStyle(15)),
-                subtitle: Text('Members can select more than one option', style: tgStyle(12.5, color: kSub)),
+                subtitle: Text('Members can select more than one option', style: tgStyle(12.5, color: context.tg.sub)),
                 value: _allowsMultiple,
                 activeThumbColor: kPrimary,
                 onChanged: (v) => setState(() => _allowsMultiple = v),
@@ -1034,7 +1042,7 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
             : (_isQuiz ? 'Post Quiz' : 'Post Poll'));
 
     return Container(
-      color: kSurface,
+      color: context.tg.surface,
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
       child: SizedBox(
         width: double.infinity,
@@ -1085,6 +1093,7 @@ class _SectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1092,14 +1101,14 @@ class _SectionCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
           child: Row(
             children: [
-              Text(label, style: tgStyle(12, w: FontWeight.w600, color: kSub, letterSpacing: 0.4)),
+              Text(label, style: tgStyle(12, w: FontWeight.w600, color: c.sub, letterSpacing: 0.4)),
               const Spacer(),
-              if (trailing != null) Text(trailing!, style: tgStyle(12, w: FontWeight.w500, color: kSub)),
+              if (trailing != null) Text(trailing!, style: tgStyle(12, w: FontWeight.w500, color: c.sub)),
             ],
           ),
         ),
         Material(
-          color: kSurface,
+          color: c.surface,
           borderRadius: BorderRadius.circular(14),
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -1133,30 +1142,31 @@ class _PillSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: compact ? kBg : const Color(0xFFE3E5E8),
+        color: c.isDark ? const Color(0xFF0F161E) : (compact ? c.bg : const Color(0xFFE3E5E8)),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
         children: [
-          _tab(leftLabel, leftIcon, leftSelected, () => onChanged(true)),
-          _tab(rightLabel, rightIcon, !leftSelected, () => onChanged(false)),
+          _tab(c, leftLabel, leftIcon, leftSelected, () => onChanged(true)),
+          _tab(c, rightLabel, rightIcon, !leftSelected, () => onChanged(false)),
         ],
       ),
     );
   }
 
-  Widget _tab(String label, IconData? icon, bool selected, VoidCallback onTap) {
+  Widget _tab(TgColors c, String label, IconData? icon, bool selected, VoidCallback onTap) {
     final child = AnimatedContainer(
       duration: const Duration(milliseconds: 160),
       padding: EdgeInsets.symmetric(horizontal: compact ? 13 : 10, vertical: compact ? 6 : 8),
       decoration: BoxDecoration(
-        color: selected ? kSurface : Colors.transparent,
+        color: selected ? c.surface : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
-        boxShadow: selected
+        boxShadow: selected && !c.isDark
             ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 3, offset: const Offset(0, 1))]
             : null,
       ),
@@ -1165,12 +1175,12 @@ class _PillSwitch extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 15, color: selected ? kPrimary : kSub),
+            Icon(icon, size: 15, color: selected ? kPrimary : c.sub),
             const SizedBox(width: 5),
           ],
           Text(
             label,
-            style: tgStyle(13.5, w: selected ? FontWeight.w600 : FontWeight.w500, color: selected ? kText : kSub),
+            style: tgStyle(13.5, w: selected ? FontWeight.w600 : FontWeight.w500, color: selected ? c.text : c.sub),
           ),
         ],
       ),

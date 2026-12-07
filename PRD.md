@@ -283,6 +283,9 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ## 7. Changelog
 
 ### 2026-12-07
+- **Telegram Night dark mode:**
+  - Added `TgColors` `ThemeExtension`, `buildDarkTheme()`, and `ThemeController` (persists `System default` / `Light` / `Dark` via `shared_preferences`) in `app_theme.dart` and `main.dart`.
+  - Updated all shared widgets and screens to adapt via `context.tg`, and added **Settings → Appearance → Theme** picker.
 - **Group chat polls & AI quiz generator:**
   - Added migration `009_group_polls.sql` (`group_polls`, `group_poll_options`, `group_poll_votes`, plus `msg_type`/`poll_id` on `group_messages`).
   - Added `POST /api/groups/poll-create` (single/multi-choice voting polls & quiz polls), `POST /api/groups/poll-vote` (quiz answer lock + reveal, poll vote toggle/switch, FCM `group_poll_vote` push), `GET /api/groups/poll`, and `POST /api/groups/poll-generate` (AI MCQ generator for 1–5 questions via Groq/Gemini).

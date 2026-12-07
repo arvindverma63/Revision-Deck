@@ -335,7 +335,7 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
                 ActionChip(
                   label: Text(s),
                   labelStyle: tgStyle(14),
-                  backgroundColor: Colors.white.withValues(alpha: 0.92),
+                  backgroundColor: context.tg.surface.withValues(alpha: 0.92),
                   side: BorderSide.none,
                   shape: const StadiumBorder(),
                   onPressed: () => ask(s),
@@ -348,7 +348,7 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
           FadeSlideIn(
             delay: const Duration(milliseconds: 480),
             child: Material(
-              color: kSurface,
+              color: context.tg.surface,
               borderRadius: BorderRadius.circular(14),
               clipBehavior: Clip.antiAlias,
               child: Column(
@@ -384,13 +384,13 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
                                     normalizeAiText(_recent[i].preview).replaceAll('**', '').replaceAll('\n', ' '),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: tgStyle(13, color: kSub),
+                                    style: tgStyle(13, color: context.tg.sub),
                                   ),
                                 ],
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Text(timeAgo(_recent[i].updatedAt), style: tgStyle(12, color: kHint)),
+                            Text(timeAgo(_recent[i].updatedAt), style: tgStyle(12, color: context.tg.hint)),
                           ],
                         ),
                       ),
@@ -421,10 +421,11 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
   }
 
   Widget _profileCard() {
+    final c = context.tg;
     final p = _p;
     final personalised = p != null && p.isPersonalised;
     return Material(
-      color: kSurface,
+      color: c.surface,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -450,12 +451,12 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
                             ].join(' · '),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: tgStyle(13, color: kSub),
+                            style: tgStyle(13, color: c.sub),
                           ),
                         ],
                       ),
                     ),
-                    const Icon(Icons.edit_outlined, color: kHint, size: 20),
+                    Icon(Icons.edit_outlined, color: c.hint, size: 20),
                   ],
                 )
               : Row(
@@ -472,7 +473,7 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
                           Text('Personalise your tutor', style: tgStyle(15, w: FontWeight.w500)),
                           const SizedBox(height: 2),
                           Text('Add your weak subjects and goal for tailored plans and quizzes.',
-                              style: tgStyle(13, color: kSub)),
+                              style: tgStyle(13, color: c.sub)),
                         ],
                       ),
                     ),
@@ -528,7 +529,7 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
           FadeSlideIn(
             offset: const Offset(0, -0.3),
             child: Material(
-              color: Colors.white.withValues(alpha: 0.92),
+              color: context.tg.surface.withValues(alpha: 0.92),
               child: InkWell(
                 onTap: _renameTopic,
                 child: Padding(
@@ -544,7 +545,7 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
                       ),
                       Text('Saved', style: tgStyle(12, color: kSuccess)),
                       const SizedBox(width: 6),
-                      const Icon(Icons.edit_outlined, size: 16, color: kHint),
+                      Icon(Icons.edit_outlined, size: 16, color: context.tg.hint),
                     ],
                   ),
                 ),
@@ -636,8 +637,9 @@ class _ActionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return Material(
-      color: kSurface,
+      color: c.surface,
       borderRadius: BorderRadius.circular(14),
       elevation: 0.5,
       shadowColor: Colors.black26,
@@ -658,7 +660,7 @@ class _ActionCard extends StatelessWidget {
                     Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
                         style: tgStyle(14.5, w: FontWeight.w500)),
                     const SizedBox(height: 2),
-                    Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(12.5, color: kSub)),
+                    Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(12.5, color: c.sub)),
                   ],
                 ),
               ),
@@ -679,7 +681,7 @@ class _SmallChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white.withValues(alpha: 0.85),
+      color: context.tg.surface.withValues(alpha: 0.9),
       shape: const StadiumBorder(),
       child: InkWell(
         customBorder: const StadiumBorder(),

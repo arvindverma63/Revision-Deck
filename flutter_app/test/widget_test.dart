@@ -1,4 +1,4 @@
-import 'package:flutter/painting.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:revision_deck/app_theme.dart';
 import 'package:revision_deck/widgets/chat_widgets.dart';
@@ -234,6 +234,28 @@ void main() {
       final refreshed = GroupMessage.applyUpdatedPolls([msg], [updatedPoll]);
       expect(refreshed.first.poll!.totalVoters, 5);
       expect(refreshed.first.poll!.optionPercent(4), 80);
+    });
+  });
+
+  group('ThemeController & dark theme', () {
+    test('parses and serializes ThemeMode safely', () {
+      expect(ThemeController.parse('dark'), ThemeMode.dark);
+      expect(ThemeController.parse('light'), ThemeMode.light);
+      expect(ThemeController.parse('system'), ThemeMode.system);
+      expect(ThemeController.parse(null), ThemeMode.system);
+      expect(ThemeController.serialize(ThemeMode.dark), 'dark');
+      expect(ThemeController.labelFor(ThemeMode.system), 'System default');
+    });
+
+    test('provides distinct light and dark TgColors palettes and lerps smoothly', () {
+      expect(TgColors.light.isDark, isFalse);
+      expect(TgColors.dark.isDark, isTrue);
+      expect(TgColors.dark.surface, isNot(equals(TgColors.light.surface)));
+      expect(TgColors.dark.bg, isNot(equals(TgColors.light.bg)));
+      expect(TgColors.dark.text, isNot(equals(TgColors.light.text)));
+      expect(TgColors.dark.bubbleOut, isNot(equals(TgColors.light.bubbleOut)));
+      expect(TgColors.light.lerp(TgColors.dark, 0.0).isDark, isFalse);
+      expect(TgColors.light.lerp(TgColors.dark, 1.0).isDark, isTrue);
     });
   });
 }

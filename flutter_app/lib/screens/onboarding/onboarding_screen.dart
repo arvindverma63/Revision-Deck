@@ -165,10 +165,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
+      value: c.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: kSurface,
+        backgroundColor: c.surface,
         body: PageView(
           controller: _pages,
           physics: const NeverScrollableScrollPhysics(),
@@ -242,7 +243,7 @@ class _Header extends StatelessWidget {
         const SizedBox(height: 22),
         Text(title, textAlign: TextAlign.center, style: tgStyle(22, w: FontWeight.w500)),
         const SizedBox(height: 8),
-        Text(subtitle, textAlign: TextAlign.center, style: tgStyle(15, color: kSub, height: 1.4)),
+        Text(subtitle, textAlign: TextAlign.center, style: tgStyle(15, color: context.tg.sub, height: 1.4)),
       ],
     );
   }
@@ -272,8 +273,8 @@ class _SignInPage extends StatelessWidget {
             child: OutlinedButton(
               onPressed: loading ? null : onGoogle,
               style: OutlinedButton.styleFrom(
-                foregroundColor: kText,
-                side: const BorderSide(color: kDivider, width: 1.2),
+                foregroundColor: context.tg.text,
+                side: BorderSide(color: context.tg.divider, width: 1.2),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 textStyle: tgStyle(16, w: FontWeight.w500),
               ),
@@ -302,7 +303,7 @@ class _SignInPage extends StatelessWidget {
           Text(
             'We only use your name and email to set up your account.',
             textAlign: TextAlign.center,
-            style: tgStyle(13, color: kSub),
+            style: tgStyle(13, color: context.tg.sub),
           ),
         ],
       ),

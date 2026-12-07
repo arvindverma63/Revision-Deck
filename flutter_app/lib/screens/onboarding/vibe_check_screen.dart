@@ -51,8 +51,9 @@ class _VibeCheckScreenState extends State<VibeCheckScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return ColoredBox(
-      color: kBg,
+      color: c.bg,
       child: SafeArea(
         top: widget.showIntro,
         child: Column(
@@ -62,7 +63,7 @@ class _VibeCheckScreenState extends State<VibeCheckScreen> {
                 children: [
                   if (widget.showIntro)
                     Container(
-                      color: kSurface,
+                      color: c.surface,
                       padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
                       child: Column(
                         children: [
@@ -76,7 +77,7 @@ class _VibeCheckScreenState extends State<VibeCheckScreen> {
                           Text('Your study style', style: tgStyle(22, w: FontWeight.w500)),
                           const SizedBox(height: 6),
                           Text('This helps us match you with the right study partners.',
-                              textAlign: TextAlign.center, style: tgStyle(15, color: kSub)),
+                              textAlign: TextAlign.center, style: tgStyle(15, color: c.sub)),
                         ],
                       ),
                     ),
@@ -116,7 +117,7 @@ class _VibeCheckScreenState extends State<VibeCheckScreen> {
               ),
             ),
             Container(
-              color: kSurface,
+              color: c.surface,
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
               child: SizedBox(
                 width: double.infinity,
@@ -162,7 +163,7 @@ class _OptionSection extends StatelessWidget {
             onTap: () => onSelect(options[i].$1),
             trailing: selected == options[i].$1
                 ? const Icon(Icons.check_circle, color: kPrimary, size: 24)
-                : const Icon(Icons.radio_button_unchecked, color: kDivider, size: 24),
+                : Icon(Icons.radio_button_unchecked, color: context.tg.divider, size: 24),
           ),
       ],
     );

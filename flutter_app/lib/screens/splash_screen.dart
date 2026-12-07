@@ -38,10 +38,11 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
+      value: c.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: kSurface,
+        backgroundColor: c.surface,
         body: FadeTransition(
           opacity: CurvedAnimation(parent: _ctrl, curve: Curves.easeOut),
           child: Center(
@@ -64,7 +65,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                 const SizedBox(height: 22),
                 Text('RevisionDeck', style: tgStyle(26, w: FontWeight.w500)),
                 const SizedBox(height: 6),
-                Text('Build your deck. Find your squad.', style: tgStyle(15, color: kSub)),
+                Text('Build your deck. Find your squad.', style: tgStyle(15, color: c.sub)),
               ],
             ),
           ),

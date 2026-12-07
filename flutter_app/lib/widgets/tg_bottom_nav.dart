@@ -22,13 +22,17 @@ class TgBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: kSurface,
-        boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 16, offset: const Offset(0, -4)),
-          BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 1, offset: const Offset(0, -0.5)),
-        ],
+        color: c.surface,
+        border: c.isDark ? Border(top: BorderSide(color: c.divider, width: 0.7)) : null,
+        boxShadow: c.isDark
+            ? null
+            : [
+                BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 16, offset: const Offset(0, -4)),
+                BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 1, offset: const Offset(0, -0.5)),
+              ],
       ),
       child: SafeArea(
         top: false,
@@ -65,7 +69,7 @@ class _NavButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const duration = Duration(milliseconds: 260);
-    final color = selected ? kPrimary : kSub;
+    final color = selected ? kPrimary : context.tg.sub;
 
     Widget icon = AnimatedSwitcher(
       duration: const Duration(milliseconds: 200),

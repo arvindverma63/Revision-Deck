@@ -126,9 +126,10 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     final inSession = !_loading && _error == null && _session.isNotEmpty && !_done;
     return Scaffold(
-      backgroundColor: kBg,
+      backgroundColor: c.bg,
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -178,7 +179,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
                   builder: (_, v, __) => LinearProgressIndicator(
                     value: v,
                     minHeight: 3,
-                    backgroundColor: kHeaderDark,
+                    backgroundColor: c.headerDark,
                     valueColor: const AlwaysStoppedAnimation(Colors.white),
                   ),
                 ),
@@ -234,7 +235,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
               children: [
                 _Counter(icon: Icons.close, count: _learning, label: 'Learning', color: kDanger),
                 const Spacer(),
-                Text('$remaining left', style: tgStyle(13, w: FontWeight.w500, color: kSub)),
+                Text('$remaining left', style: tgStyle(13, w: FontWeight.w500, color: context.tg.sub)),
                 const Spacer(),
                 _Counter(icon: Icons.check, count: _known, label: 'Known', color: kSuccess),
               ],
@@ -272,7 +273,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: Text('Swipe right if you know it, left to keep learning',
-                  style: tgStyle(13, color: kHint)),
+                  style: tgStyle(13, color: context.tg.hint)),
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 6, 24, 14),
@@ -290,7 +291,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
                 _RoundAction(
                   icon: Icons.undo_rounded,
                   label: 'Undo',
-                  color: kSub,
+                  color: context.tg.sub,
                   size: 48,
                   onTap: _results.isEmpty ? null : _undo,
                 ),
@@ -439,6 +440,7 @@ class _StackLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return Positioned.fill(
       child: Transform.translate(
         offset: Offset(0, depth * 10.0),
@@ -447,7 +449,7 @@ class _StackLayer extends StatelessWidget {
           alignment: Alignment.bottomCenter,
           child: Container(
             decoration: BoxDecoration(
-              color: Color.lerp(kSurface, kBg, depth * 0.35),
+              color: Color.lerp(c.surface, c.bg, depth * 0.35),
               borderRadius: BorderRadius.circular(22),
               boxShadow: [
                 BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 10, offset: const Offset(0, 4)),
@@ -501,6 +503,7 @@ class _RoundAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     final enabled = onTap != null;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -509,7 +512,7 @@ class _RoundAction extends StatelessWidget {
           duration: const Duration(milliseconds: 200),
           opacity: enabled ? 1 : 0.4,
           child: Material(
-            color: kSurface,
+            color: c.surface,
             shape: const CircleBorder(),
             elevation: enabled ? 3 : 0,
             shadowColor: Colors.black26,
@@ -525,7 +528,7 @@ class _RoundAction extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
-        Text(label, style: tgStyle(12.5, w: FontWeight.w500, color: enabled ? kSub : kHint)),
+        Text(label, style: tgStyle(12.5, w: FontWeight.w500, color: enabled ? c.sub : c.hint)),
       ],
     );
   }
@@ -590,7 +593,7 @@ class _Result extends StatelessWidget {
                       CircularProgressIndicator(
                         value: v,
                         strokeWidth: 10,
-                        backgroundColor: kDivider,
+                        backgroundColor: context.tg.divider,
                         valueColor: AlwaysStoppedAnimation(color),
                         strokeCap: StrokeCap.round,
                       ),
@@ -599,7 +602,7 @@ class _Result extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text('${(v * 100).round()}%', style: tgStyle(34, w: FontWeight.w500, color: color)),
-                            Text('known', style: tgStyle(13, color: kSub)),
+                            Text('known', style: tgStyle(13, color: context.tg.sub)),
                           ],
                         ),
                       ),
@@ -616,7 +619,7 @@ class _Result extends StatelessWidget {
               children: [
                 Text(headline, textAlign: TextAlign.center, style: tgStyle(22, w: FontWeight.w500)),
                 const SizedBox(height: 6),
-                Text(message, textAlign: TextAlign.center, style: tgStyle(15, color: kSub, height: 1.35)),
+                Text(message, textAlign: TextAlign.center, style: tgStyle(15, color: context.tg.sub, height: 1.35)),
               ],
             ),
           ),
@@ -650,7 +653,7 @@ class _Result extends StatelessWidget {
                 ],
                 OutlinedButton.icon(
                   onPressed: onRestart,
-                  style: OutlinedButton.styleFrom(backgroundColor: kSurface),
+                  style: OutlinedButton.styleFrom(backgroundColor: context.tg.surface),
                   icon: const Icon(Icons.restart_alt, size: 20),
                   label: Text('Practise all $total again'),
                 ),
@@ -674,17 +677,18 @@ class _StatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(color: kSurface, borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(14)),
         child: Column(
           children: [
             Icon(icon, color: color, size: 22),
             const SizedBox(height: 6),
             Text(value, style: tgStyle(18, w: FontWeight.w500)),
             const SizedBox(height: 2),
-            Text(label, style: tgStyle(12.5, color: kSub)),
+            Text(label, style: tgStyle(12.5, color: c.sub)),
           ],
         ),
       ),

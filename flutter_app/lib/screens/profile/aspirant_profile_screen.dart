@@ -110,7 +110,7 @@ class _AspirantProfileScreenState extends State<AspirantProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kBg,
+      backgroundColor: context.tg.bg,
       appBar: AppBar(title: const Text('Aspirant profile')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -151,7 +151,7 @@ class _AspirantProfileScreenState extends State<AspirantProfileScreen> {
       children: [
         FadeSlideIn(
           child: Container(
-            color: kSurface,
+            color: context.tg.surface,
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
             child: Row(
               children: [
@@ -167,7 +167,7 @@ class _AspirantProfileScreenState extends State<AspirantProfileScreen> {
                       Text('Personalise your AI tutor', style: tgStyle(17, w: FontWeight.w500)),
                       const SizedBox(height: 2),
                       Text('Plans, quizzes and explanations will be tailored to you.',
-                          style: tgStyle(14, color: kSub)),
+                          style: tgStyle(14, color: context.tg.sub)),
                       const SizedBox(height: 10),
                       Row(
                         children: [
@@ -258,7 +258,7 @@ class _AspirantProfileScreenState extends State<AspirantProfileScreen> {
               padding: const EdgeInsets.fromLTRB(20, 10, 16, 4),
               child: Row(
                 children: [
-                  const Icon(Icons.timer_outlined, color: kSub),
+                  Icon(Icons.timer_outlined, color: context.tg.sub),
                   const SizedBox(width: 28),
                   Expanded(child: Text('Daily study time', style: tgStyle(16))),
                   Text('${_fmtHours(_p.dailyHours)} h', style: tgStyle(16, color: kPrimary)),
@@ -325,7 +325,7 @@ class _AspirantProfileScreenState extends State<AspirantProfileScreen> {
                   duration: const Duration(milliseconds: 200),
                   child: _p.language == entry.key
                       ? const Icon(Icons.check_circle, key: ValueKey('on'), color: kPrimary)
-                      : const Icon(Icons.radio_button_unchecked, key: ValueKey('off'), color: kDivider),
+                      : Icon(Icons.radio_button_unchecked, key: const ValueKey('off'), color: context.tg.divider),
                 ),
               ),
           ],
@@ -357,9 +357,9 @@ class _AspirantProfileScreenState extends State<AspirantProfileScreen> {
                   showCheckmark: false,
                   labelStyle: tgStyle(14,
                       w: selected.contains(s) ? FontWeight.w500 : FontWeight.w400,
-                      color: selected.contains(s) ? color : kText),
-                  selectedColor: color.withValues(alpha: 0.12),
-                  backgroundColor: kBg,
+                      color: selected.contains(s) ? color : context.tg.text),
+                  backgroundColor: context.tg.bg,
+                  selectedColor: color.withValues(alpha: 0.14),
                   side: BorderSide(color: selected.contains(s) ? color.withValues(alpha: 0.5) : Colors.transparent),
                   shape: const StadiumBorder(),
                   onSelected: (_) => _toggle(s, weak: weak),
@@ -368,8 +368,8 @@ class _AspirantProfileScreenState extends State<AspirantProfileScreen> {
                 avatar: const Icon(Icons.add, size: 18, color: kPrimary),
                 label: const Text('Add'),
                 labelStyle: tgStyle(14, w: FontWeight.w500, color: kPrimary),
-                backgroundColor: kSurface,
-                side: const BorderSide(color: kDivider),
+                backgroundColor: context.tg.surface,
+                side: BorderSide(color: context.tg.divider),
                 shape: const StadiumBorder(),
                 onPressed: () => _addSubject(weak: weak),
               ),

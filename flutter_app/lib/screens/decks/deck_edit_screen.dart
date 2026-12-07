@@ -123,13 +123,14 @@ class _DeckEditScreenState extends State<DeckEditScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) Navigator.pop(context, _changed);
       },
       child: Scaffold(
-        backgroundColor: kBg,
+        backgroundColor: c.bg,
         appBar: AppBar(
           title: const Text('Edit deck'),
           actions: [
@@ -154,7 +155,7 @@ class _DeckEditScreenState extends State<DeckEditScreen> {
           padding: const EdgeInsets.only(bottom: 96),
           children: [
             Container(
-              color: kSurface,
+              color: c.surface,
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
               child: Column(
                 children: [
@@ -242,7 +243,7 @@ class _DeckEditScreenState extends State<DeckEditScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 12, 12, 12),
                 decoration: BoxDecoration(
                   border: i != _cards.length - 1
-                      ? const Border(bottom: BorderSide(color: kDivider, width: 0.7))
+                      ? Border(bottom: BorderSide(color: context.tg.divider, width: 0.7))
                       : null,
                 ),
                 child: Row(
@@ -262,13 +263,13 @@ class _DeckEditScreenState extends State<DeckEditScreen> {
                           const SizedBox(height: 4),
                           Text(_cards[i].answer,
                               maxLines: 2, overflow: TextOverflow.ellipsis,
-                              style: tgStyle(14, color: kSub, height: 1.35)),
+                              style: tgStyle(14, color: context.tg.sub, height: 1.35)),
                         ],
                       ),
                     ),
-                    const Padding(
-                      padding: EdgeInsets.only(left: 6, top: 2),
-                      child: Icon(Icons.edit_outlined, size: 18, color: kHint),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6, top: 2),
+                      child: Icon(Icons.edit_outlined, size: 18, color: context.tg.hint),
                     ),
                   ],
                 ),

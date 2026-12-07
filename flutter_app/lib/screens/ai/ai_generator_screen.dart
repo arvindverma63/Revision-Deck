@@ -237,8 +237,9 @@ class FlashcardGeneratorState extends State<FlashcardGenerator> with AutomaticKe
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final c = context.tg;
     return ColoredBox(
-      color: kBg,
+      color: c.bg,
       child: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
@@ -246,7 +247,7 @@ class FlashcardGeneratorState extends State<FlashcardGenerator> with AutomaticKe
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
               child: Material(
-                color: kPrimary.withValues(alpha: 0.08),
+                color: kPrimary.withValues(alpha: c.isDark ? 0.14 : 0.08),
                 borderRadius: BorderRadius.circular(14),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(14),
@@ -265,7 +266,7 @@ class FlashcardGeneratorState extends State<FlashcardGenerator> with AutomaticKe
                             children: [
                               Text('AI deck builder', style: tgStyle(15, w: FontWeight.w500)),
                               Text('Choose level and quantity, get decks daily or weekly with reminders',
-                                  style: tgStyle(13, color: kSub)),
+                                  style: tgStyle(13, color: c.sub)),
                             ],
                           ),
                         ),
@@ -279,7 +280,7 @@ class FlashcardGeneratorState extends State<FlashcardGenerator> with AutomaticKe
           ),
           const SizedBox(height: 12),
           Container(
-            color: kSurface,
+            color: c.surface,
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
             child: SegmentedButton<bool>(
               segments: const [
@@ -308,11 +309,11 @@ class FlashcardGeneratorState extends State<FlashcardGenerator> with AutomaticKe
             child: _fromTopic ? _topicInput() : _notesInput(),
           ),
           Container(
-            color: kSurface,
+            color: c.surface,
             padding: const EdgeInsets.fromLTRB(20, 4, 16, 12),
             child: Row(
               children: [
-                Text('Cards', style: tgStyle(15, color: kSub)),
+                Text('Cards', style: tgStyle(15, color: c.sub)),
                 const SizedBox(width: 12),
                 for (final n in const [10, 15, 20])
                   Padding(
@@ -321,9 +322,9 @@ class FlashcardGeneratorState extends State<FlashcardGenerator> with AutomaticKe
                       label: Text('$n'),
                       selected: _count == n,
                       showCheckmark: false,
-                      labelStyle: tgStyle(14, w: FontWeight.w500, color: _count == n ? Colors.white : kText),
+                      labelStyle: tgStyle(14, w: FontWeight.w500, color: _count == n ? Colors.white : c.text),
                       selectedColor: kPrimary,
-                      backgroundColor: kBg,
+                      backgroundColor: c.bg,
                       side: BorderSide.none,
                       shape: const StadiumBorder(),
                       onSelected: (_) => setState(() => _count = n),
@@ -380,7 +381,7 @@ class FlashcardGeneratorState extends State<FlashcardGenerator> with AutomaticKe
 
   Widget _notesInput() => Container(
         key: const ValueKey('notes'),
-        color: kSurface,
+        color: context.tg.surface,
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
         child: TextField(
           controller: _notes,
@@ -396,7 +397,7 @@ class FlashcardGeneratorState extends State<FlashcardGenerator> with AutomaticKe
 
   Widget _topicInput() => Container(
         key: const ValueKey('topic'),
-        color: kSurface,
+        color: context.tg.surface,
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -417,7 +418,7 @@ class FlashcardGeneratorState extends State<FlashcardGenerator> with AutomaticKe
                   ActionChip(
                     label: Text(idea),
                     labelStyle: tgStyle(13),
-                    backgroundColor: kBg,
+                    backgroundColor: context.tg.bg,
                     side: BorderSide.none,
                     shape: const StadiumBorder(),
                     onPressed: () => setState(() => _topic.text = idea),
@@ -451,12 +452,13 @@ class _GeneratedCardState extends State<_GeneratedCard> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return InkWell(
       onTap: () => setState(() => _open = !_open),
       child: Container(
         padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
         decoration: BoxDecoration(
-          border: widget.showDivider ? const Border(bottom: BorderSide(color: kDivider, width: 0.7)) : null,
+          border: widget.showDivider ? Border(bottom: BorderSide(color: c.divider, width: 0.7)) : null,
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -476,7 +478,7 @@ class _GeneratedCardState extends State<_GeneratedCard> {
                     firstChild: const SizedBox(width: double.infinity),
                     secondChild: Padding(
                       padding: const EdgeInsets.only(top: 6),
-                      child: Text(widget.card.answer, style: tgStyle(15, color: kSub, height: 1.4)),
+                      child: Text(widget.card.answer, style: tgStyle(15, color: c.sub, height: 1.4)),
                     ),
                   ),
                 ],
@@ -485,7 +487,7 @@ class _GeneratedCardState extends State<_GeneratedCard> {
             AnimatedRotation(
               turns: _open ? 0.5 : 0,
               duration: const Duration(milliseconds: 180),
-              child: const Icon(Icons.expand_more, color: kHint),
+              child: Icon(Icons.expand_more, color: c.hint),
             ),
           ],
         ),

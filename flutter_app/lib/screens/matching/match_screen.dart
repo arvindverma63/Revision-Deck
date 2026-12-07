@@ -72,7 +72,7 @@ class _MatchScreenState extends State<MatchScreen> {
         _cap(u.level),
       ].where((p) => p.isNotEmpty).join(' · ');
 
-  Color _scoreColor(int s) => s >= 70 ? kSuccess : (s >= 50 ? kWarning : kSub);
+  Color _scoreColor(BuildContext context, int s) => s >= 70 ? kSuccess : (s >= 50 ? kWarning : context.tg.sub);
 
   void _showProfile(UserModel u, int score) {
     showModalBottomSheet<void>(
@@ -89,7 +89,7 @@ class _MatchScreenState extends State<MatchScreen> {
             Text(u.name.isNotEmpty ? u.name : 'Student',
                 textAlign: TextAlign.center, style: tgStyle(20, w: FontWeight.w500)),
             const SizedBox(height: 2),
-            Text('$score% match', textAlign: TextAlign.center, style: tgStyle(14, color: _scoreColor(score))),
+            Text('$score% match', textAlign: TextAlign.center, style: tgStyle(14, color: _scoreColor(context, score))),
             const SizedBox(height: 12),
             TgSettingsRow(icon: Icons.school_outlined, title: u.exam, subtitle: 'Exam'),
             if (u.targetYear != null)
@@ -196,12 +196,12 @@ class _MatchScreenState extends State<MatchScreen> {
       leading: TgAvatar(name: u.name.isNotEmpty ? u.name : '?'),
       title: u.name.isNotEmpty ? u.name : 'Student',
       meta: '$score%',
-      metaColor: _scoreColor(score),
+      metaColor: _scoreColor(context, score),
       subtitle: _details(u),
       showDivider: !last,
       onTap: () => _showProfile(u, score),
       trailingCenter: requested
-          ? Text('Sent', style: tgStyle(14, color: kSub))
+          ? Text('Sent', style: tgStyle(14, color: context.tg.sub))
           : SizedBox(
               height: 32,
               child: FilledButton(

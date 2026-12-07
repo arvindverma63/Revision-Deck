@@ -120,7 +120,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final streak = (me?['streak'] as num?)?.toInt() ?? 0;
 
     return Scaffold(
-      backgroundColor: kBg,
+      backgroundColor: context.tg.bg,
       appBar: AppBar(title: const Text('Settings')),
       body: RefreshIndicator(
         color: kPrimary,
@@ -129,7 +129,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             Container(
-              color: kHeader,
+              color: context.tg.header,
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
               child: Row(
                 children: [
@@ -271,6 +271,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 12),
             TgSection(
+              header: 'Appearance',
+              children: [
+                ValueListenableBuilder<ThemeMode>(
+                  valueListenable: ThemeController.mode,
+                  builder: (_, current, __) => TgSettingsRow(
+                    icon: current == ThemeMode.dark ? Icons.dark_mode_outlined : Icons.brightness_6_outlined,
+                    title: 'Theme',
+                    value: ThemeController.labelFor(current),
+                    showDivider: false,
+                    onTap: () async {
+                      final picked = await showTgPicker<ThemeMode>(
+                        context,
+                        title: 'Theme',
+                        options: const [ThemeMode.system, ThemeMode.light, ThemeMode.dark],
+                        selected: current,
+                        labelOf: ThemeController.labelFor,
+                      );
+                      if (picked != null && picked != current) {
+                        await ThemeController.setMode(picked);
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TgSection(
               header: 'Help',
               children: [
                 TgSettingsRow(
@@ -298,7 +325,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Text('RevisionDeck for Android v$_kAppVersion',
-                  textAlign: TextAlign.center, style: tgStyle(13, color: kSub)),
+                  textAlign: TextAlign.center, style: tgStyle(13, color: context.tg.sub)),
             ),
           ],
         ),

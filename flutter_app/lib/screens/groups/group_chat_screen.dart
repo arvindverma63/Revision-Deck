@@ -369,7 +369,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
               canSendEmpty: _pendingImagePath != null,
               hint: _pendingImagePath != null ? 'Add a caption...' : 'Message',
               leading: IconButton(
-                icon: const Icon(Icons.add_circle_outline, color: kSub),
+                icon: Icon(Icons.add_circle_outline, color: context.tg.sub),
                 tooltip: 'Share poll, quiz or photo',
                 onPressed: _openAttachMenu,
               ),
@@ -428,11 +428,12 @@ class _AttachmentPreviewBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
-      decoration: const BoxDecoration(
-        color: kSurface,
-        border: Border(top: BorderSide(color: kDivider, width: 0.7)),
+      decoration: BoxDecoration(
+        color: c.surface,
+        border: Border(top: BorderSide(color: c.divider, width: 0.7)),
       ),
       child: Row(
         children: [
@@ -447,7 +448,7 @@ class _AttachmentPreviewBar extends StatelessWidget {
             child: Text('Image ready to send', style: tgStyle(14, w: FontWeight.w500, color: kPrimary)),
           ),
           IconButton(
-            icon: const Icon(Icons.close, color: kSub, size: 20),
+            icon: Icon(Icons.close, color: c.sub, size: 20),
             tooltip: 'Remove image',
             onPressed: onClear,
           ),
@@ -563,9 +564,9 @@ class _BubbleImage extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.broken_image_outlined, color: kSub, size: 28),
+                Icon(Icons.broken_image_outlined, color: context.tg.sub, size: 28),
                 const SizedBox(height: 4),
-                Text('Image unavailable', style: tgStyle(12, color: kSub)),
+                Text('Image unavailable', style: tgStyle(12, color: context.tg.sub)),
               ],
             ),
           ),
@@ -674,7 +675,7 @@ class _CheckInSheetState extends State<_CheckInSheet> {
                 Text('Daily check-in', style: tgStyle(19, w: FontWeight.w500)),
               ]),
               const SizedBox(height: 4),
-              Text('Share what you studied today to grow your streak.', style: tgStyle(14, color: kSub)),
+              Text('Share what you studied today to grow your streak.', style: tgStyle(14, color: context.tg.sub)),
               const SizedBox(height: 14),
               Text('Hours studied', style: tgStyle(14, w: FontWeight.w500, color: kPrimary)),
               const SizedBox(height: 8),
@@ -686,9 +687,9 @@ class _CheckInSheetState extends State<_CheckInSheet> {
                     label: Text('${h}h'),
                     selected: sel,
                     showCheckmark: false,
-                    labelStyle: tgStyle(14, w: FontWeight.w500, color: sel ? Colors.white : kText),
+                    labelStyle: tgStyle(14, w: FontWeight.w500, color: sel ? Colors.white : context.tg.text),
                     selectedColor: kPrimary,
-                    backgroundColor: kBg,
+                    backgroundColor: context.tg.bg,
                     side: BorderSide.none,
                     shape: const StadiumBorder(),
                     onSelected: (_) => setState(() => _hours = h),

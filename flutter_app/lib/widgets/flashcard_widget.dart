@@ -70,17 +70,21 @@ class _Face extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     final accent = front ? kPrimary : kSuccess;
     final text = front ? card.question : card.answer;
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: kSurface,
+        color: c.surface,
         borderRadius: BorderRadius.circular(22),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 24, offset: const Offset(0, 10)),
-          BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 2, offset: const Offset(0, 1)),
-        ],
+        border: c.isDark ? Border.all(color: c.divider, width: 0.8) : null,
+        boxShadow: c.isDark
+            ? null
+            : [
+                BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 24, offset: const Offset(0, 10)),
+                BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 2, offset: const Offset(0, 1)),
+              ],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(22),
@@ -94,7 +98,7 @@ class _Face extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.1),
+                      color: accent.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Row(
@@ -108,7 +112,7 @@ class _Face extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  if (label != null) Text(label!, style: tgStyle(13, w: FontWeight.w500, color: kHint)),
+                  if (label != null) Text(label!, style: tgStyle(13, w: FontWeight.w500, color: c.hint)),
                 ],
               ),
             ),
@@ -120,7 +124,7 @@ class _Face extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
-                  style: tgStyle(14, color: kSub, height: 1.35),
+                  style: tgStyle(14, color: c.sub, height: 1.35),
                 ),
               ),
             if (!front) const Padding(padding: EdgeInsets.fromLTRB(60, 12, 60, 0), child: Divider()),
@@ -134,6 +138,7 @@ class _Face extends StatelessWidget {
                     style: tgStyle(
                       _size(text),
                       w: front ? FontWeight.w500 : FontWeight.w400,
+                      color: c.text,
                       height: 1.45,
                     ),
                   ),
@@ -144,13 +149,13 @@ class _Face extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 16),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(color: kBg, borderRadius: BorderRadius.circular(20)),
+                decoration: BoxDecoration(color: c.bg, borderRadius: BorderRadius.circular(20)),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(front ? Icons.touch_app_outlined : Icons.flip, size: 15, color: kSub),
+                    Icon(front ? Icons.touch_app_outlined : Icons.flip, size: 15, color: c.sub),
                     const SizedBox(width: 6),
-                    Text(front ? 'Tap to reveal answer' : 'Tap to flip back', style: tgStyle(13, color: kSub)),
+                    Text(front ? 'Tap to reveal answer' : 'Tap to flip back', style: tgStyle(13, color: c.sub)),
                   ],
                 ),
               ),

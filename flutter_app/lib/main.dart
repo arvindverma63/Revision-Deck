@@ -12,6 +12,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await ApiService.loadTestMode();
+  await ThemeController.load();
   try {
     await NotificationService.instance.init();
   } catch (_) {
@@ -30,11 +31,16 @@ class RevisionDeckApp extends StatelessWidget {
         Provider<AuthService>(create: (_) => AuthService()),
         Provider<ApiService>(create: (_) => ApiService()),
       ],
-      child: MaterialApp(
-        title: 'RevisionDeck',
-        debugShowCheckedModeBanner: false,
-        theme: buildAppTheme(),
-        home: const SplashScreen(),
+      child: ValueListenableBuilder<ThemeMode>(
+        valueListenable: ThemeController.mode,
+        builder: (_, themeMode, __) => MaterialApp(
+          title: 'RevisionDeck',
+          debugShowCheckedModeBanner: false,
+          theme: buildAppTheme(),
+          darkTheme: buildDarkTheme(),
+          themeMode: themeMode,
+          home: const SplashScreen(),
+        ),
       ),
     );
   }

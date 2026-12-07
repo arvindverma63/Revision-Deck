@@ -243,7 +243,7 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
             subtitle: parts.where((p) => p.isNotEmpty).join(' · '),
             trailingCenter: mine
                 ? IconButton(
-                    icon: const Icon(Icons.more_vert, color: kHint, size: 22),
+                    icon: Icon(Icons.more_vert, color: context.tg.hint, size: 22),
                     tooltip: 'More',
                     onPressed: () => _showDeckActions(d),
                   )

@@ -79,8 +79,9 @@ class TgListRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return Material(
-      color: kSurface,
+      color: c.surface,
       child: InkWell(
         onTap: onTap,
         onLongPress: onLongPress,
@@ -98,7 +99,7 @@ class TgListRow extends StatelessWidget {
                   padding: const EdgeInsets.only(right: 14),
                   decoration: BoxDecoration(
                     border: showDivider
-                        ? const Border(bottom: BorderSide(color: kDivider, width: 0.7))
+                        ? Border(bottom: BorderSide(color: c.divider, width: 0.7))
                         : null,
                   ),
                   child: Row(
@@ -111,7 +112,7 @@ class TgListRow extends StatelessWidget {
                             Row(
                               children: [
                                 if (titleIcon != null) ...[
-                                  Icon(titleIcon, size: 16, color: kText),
+                                  Icon(titleIcon, size: 16, color: c.text),
                                   const SizedBox(width: 4),
                                 ],
                                 Expanded(
@@ -119,12 +120,12 @@ class TgListRow extends StatelessWidget {
                                     title,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: tgStyle(16, w: FontWeight.w500),
+                                    style: tgStyle(16, w: FontWeight.w500, color: c.text),
                                   ),
                                 ),
                                 if (meta != null) ...[
                                   const SizedBox(width: 8),
-                                  Text(meta!, style: tgStyle(13, color: metaColor ?? kSub)),
+                                  Text(meta!, style: tgStyle(13, color: metaColor ?? c.sub)),
                                 ],
                               ],
                             ),
@@ -137,7 +138,7 @@ class TgListRow extends StatelessWidget {
                                         subtitle ?? '',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: tgStyle(15, color: kSub),
+                                        style: tgStyle(15, color: c.sub),
                                       ),
                                 ),
                                 if (trailing != null) ...[
@@ -216,7 +217,7 @@ class TgSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: kSurface,
+      color: context.tg.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -235,7 +236,7 @@ class TgFootnote extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-        child: Text(text, style: tgStyle(14, color: kSub, height: 1.35)),
+        child: Text(text, style: tgStyle(14, color: context.tg.sub, height: 1.35)),
       );
 }
 
@@ -265,7 +266,8 @@ class TgSettingsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = danger ? kDanger : kText;
+    final c = context.tg;
+    final color = danger ? kDanger : c.text;
     final textLeft = icon != null ? 72.0 : 20.0;
     return InkWell(
       onTap: onTap,
@@ -280,7 +282,7 @@ class TgSettingsRow extends StatelessWidget {
                 child: Row(
                   children: [
                     if (icon != null) ...[
-                      Icon(icon, size: 24, color: danger ? kDanger : kSub),
+                      Icon(icon, size: 24, color: danger ? kDanger : c.sub),
                       const SizedBox(width: 28),
                     ],
                     Expanded(
@@ -293,7 +295,7 @@ class TgSettingsRow extends StatelessWidget {
                             Text(title, style: tgStyle(16, color: color)),
                             if (subtitle != null) ...[
                               const SizedBox(height: 2),
-                              Text(subtitle!, style: tgStyle(14, color: kSub)),
+                              Text(subtitle!, style: tgStyle(14, color: c.sub)),
                             ],
                           ],
                         ),
@@ -304,7 +306,7 @@ class TgSettingsRow extends StatelessWidget {
                       Text(value!, style: tgStyle(16, color: kPrimary)),
                     ],
                     if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-                    if (chevron) const Icon(Icons.chevron_right, color: kHint, size: 22),
+                    if (chevron) Icon(Icons.chevron_right, color: c.hint, size: 22),
                   ],
                 ),
               ),
@@ -314,7 +316,7 @@ class TgSettingsRow extends StatelessWidget {
                 left: textLeft,
                 right: 0,
                 bottom: 0,
-                child: Container(height: 0.7, color: kDivider),
+                child: Container(height: 0.7, color: c.divider),
               ),
           ],
         ),
@@ -337,7 +339,7 @@ class TgPickerField extends StatelessWidget {
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: label,
-          suffixIcon: const Icon(Icons.arrow_drop_down, color: kSub),
+          suffixIcon: Icon(Icons.arrow_drop_down, color: context.tg.sub),
           suffixIconConstraints: const BoxConstraints(minWidth: 24, minHeight: 24),
         ),
         child: Text(value, style: tgStyle(16)),
@@ -387,7 +389,7 @@ class TgEmptyState extends StatelessWidget {
             Text(title, textAlign: TextAlign.center, style: tgStyle(18, w: FontWeight.w500)),
             if (message != null) ...[
               const SizedBox(height: 6),
-              Text(message!, textAlign: TextAlign.center, style: tgStyle(15, color: kSub, height: 1.35)),
+              Text(message!, textAlign: TextAlign.center, style: tgStyle(15, color: context.tg.sub, height: 1.35)),
             ],
             if (actionLabel != null && onAction != null) ...[
               const SizedBox(height: 20),
@@ -428,14 +430,15 @@ class TgSkeletonList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     Widget bar(double w, double h) => Container(
           width: w,
           height: h,
           decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(h / 2)),
         );
     return Shimmer.fromColors(
-      baseColor: const Color(0xFFECECEC),
-      highlightColor: const Color(0xFFF7F7F7),
+      baseColor: c.isDark ? const Color(0xFF25303C) : const Color(0xFFECECEC),
+      highlightColor: c.isDark ? const Color(0xFF2E3C4B) : const Color(0xFFF7F7F7),
       child: ListView.builder(
         physics: const NeverScrollableScrollPhysics(),
         itemCount: count,
@@ -580,7 +583,7 @@ class TgSheetHandle extends StatelessWidget {
           margin: const EdgeInsets.only(top: 8, bottom: 6),
           width: 36,
           height: 4,
-          decoration: BoxDecoration(color: kDivider, borderRadius: BorderRadius.circular(2)),
+          decoration: BoxDecoration(color: context.tg.divider, borderRadius: BorderRadius.circular(2)),
         ),
       );
 }
@@ -618,7 +621,7 @@ Future<T?> showTgPicker<T>(
                         Expanded(
                           child: Text(
                             labelOf?.call(o) ?? '$o',
-                            style: tgStyle(16, color: isSel ? kPrimary : kText),
+                            style: tgStyle(16, color: isSel ? kPrimary : ctx.tg.text),
                           ),
                         ),
                         if (isSel) const Icon(Icons.check, color: kPrimary, size: 22),
@@ -657,7 +660,7 @@ Future<void> showTgActions(BuildContext context, {String? title, required List<T
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
               child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: tgStyle(15, w: FontWeight.w500, color: kSub)),
+                  style: tgStyle(15, w: FontWeight.w500, color: ctx.tg.sub)),
             ),
           ...actions.map((a) => InkWell(
                 onTap: () {
@@ -668,9 +671,9 @@ Future<void> showTgActions(BuildContext context, {String? title, required List<T
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
                   child: Row(
                     children: [
-                      Icon(a.icon, color: a.danger ? kDanger : kSub, size: 24),
+                      Icon(a.icon, color: a.danger ? kDanger : ctx.tg.sub, size: 24),
                       const SizedBox(width: 28),
-                      Text(a.label, style: tgStyle(16, color: a.danger ? kDanger : kText)),
+                      Text(a.label, style: tgStyle(16, color: a.danger ? kDanger : ctx.tg.text)),
                     ],
                   ),
                 ),
@@ -693,7 +696,7 @@ Future<bool> confirmTg(
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(title),
-      content: Text(message, style: tgStyle(16, color: kText, height: 1.35)),
+      content: Text(message, style: tgStyle(16, color: ctx.tg.text, height: 1.35)),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
         TextButton(
@@ -758,7 +761,7 @@ class TgInlineError extends StatelessWidget {
         children: [
           const Icon(Icons.error_outline, color: kDanger, size: 20),
           const SizedBox(width: 10),
-          Expanded(child: Text(message, style: tgStyle(14, color: kText, height: 1.35))),
+          Expanded(child: Text(message, style: tgStyle(14, color: context.tg.text, height: 1.35))),
         ],
       ),
     );

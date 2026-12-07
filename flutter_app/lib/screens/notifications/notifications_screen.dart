@@ -165,9 +165,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       final day = formatDay(n.createdAt);
       if (day != lastDay) {
         children.add(Container(
-          color: kBg,
+          color: context.tg.bg,
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-          child: Text(day, style: tgStyle(13.5, w: FontWeight.w500, color: kSub)),
+          child: Text(day, style: tgStyle(13.5, w: FontWeight.w500, color: context.tg.sub)),
         ));
         lastDay = day;
       }
@@ -195,13 +195,14 @@ class _NotificationRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     final (IconData icon, List<Color> colors) = switch (n.type) {
       'deck_ready' => (Icons.style, const [Color(0xFF72D5FD), Color(0xFF2A9EF1)]),
       'error' => (Icons.error_outline, const [Color(0xFFFF885E), Color(0xFFFF516A)]),
       _ => (Icons.notifications_none, const [Color(0xFFFFCD6A), Color(0xFFFFA85C)]),
     };
     return Material(
-      color: n.isRead ? kSurface : kPrimary.withValues(alpha: 0.05),
+      color: n.isRead ? c.surface : kPrimary.withValues(alpha: c.isDark ? 0.12 : 0.05),
       child: InkWell(
         onTap: onTap,
         child: Padding(
@@ -218,7 +219,7 @@ class _NotificationRow extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(0, 12, 14, 12),
                   decoration: BoxDecoration(
-                    border: showDivider ? const Border(bottom: BorderSide(color: kDivider, width: 0.7)) : null,
+                    border: showDivider ? Border(bottom: BorderSide(color: c.divider, width: 0.7)) : null,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -232,7 +233,7 @@ class _NotificationRow extends StatelessWidget {
                                 style: tgStyle(16, w: n.isRead ? FontWeight.w400 : FontWeight.w600)),
                           ),
                           const SizedBox(width: 8),
-                          Text(timeAgo(n.createdAt), style: tgStyle(13, color: n.isRead ? kSub : kPrimary)),
+                          Text(timeAgo(n.createdAt), style: tgStyle(13, color: n.isRead ? c.sub : kPrimary)),
                         ],
                       ),
                       const SizedBox(height: 3),
@@ -242,7 +243,7 @@ class _NotificationRow extends StatelessWidget {
                           Expanded(
                             child: Text(n.body,
                                 maxLines: 2, overflow: TextOverflow.ellipsis,
-                                style: tgStyle(14.5, color: kSub, height: 1.3)),
+                                style: tgStyle(14.5, color: c.sub, height: 1.3)),
                           ),
                           if (!n.isRead) ...[
                             const SizedBox(width: 8),
