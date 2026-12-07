@@ -89,10 +89,7 @@ function fcmAccessToken(array $sa): ?string {
     return $json['access_token'];
 }
 
-/**
- * Best-effort FCM data push to a topic for instant realtime client sync.
- */
-function fcmSendTopic(string $topic, array $data): bool {
+function fcmPostMessage(array $message): bool {
     $sa = fcmServiceAccount();
     if ($sa === null) return false;
 
@@ -101,19 +98,6 @@ function fcmSendTopic(string $topic, array $data): bool {
 
     $token = fcmAccessToken($sa);
     if ($token === null) return false;
-
-    $stringData = [];
-    foreach ($data as $k => $v) {
-        $stringData[(string) $k] = (string) $v;
-    }
-
-    $payload = json_encode([
-        'message' => [
-            'topic'   => $topic,
-            'data'    => $stringData,
-            'android' => ['priority' => 'HIGH'],
-        ],
-    ]);
 
     $ch = curl_init("https://fcm.googleapis.com/v1/projects/$projectId/messages:send");
     curl_setopt_array($ch, [
@@ -125,11 +109,66 @@ function fcmSendTopic(string $topic, array $data): bool {
             "Authorization: Bearer $token",
             'Content-Type: application/json',
         ],
-        CURLOPT_POSTFIELDS     => $payload,
+        CURLOPT_POSTFIELDS     => json_encode(['message' => $message]),
     ]);
     curl_exec($ch);
     $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
 
     return $code >= 200 && $code < 300;
+}
+
+/**
+ * Best-effort FCM data push to a topic for instant realtime client sync.
+ */
+function fcmSendTopic(string $topic, array $data, ?array $notification = null): bool {
+    $stringData = [];
+    foreach ($data as $k => $v) {
+        $stringData[(string) $k] = (string) $v;
+    }
+
+    $android = ['priority' => 'HIGH'];
+    if ($notification !== null) {
+        $android['notification'] = ['channel_id' => 'chat_messages'];
+    }
+
+    $msg = [
+        'topic'   => $topic,
+        'data'    => $stringData,
+        'android' => $android,
+    ];
+    if ($notification !== null) {
+        $msg['notification'] = $notification;
+    }
+
+    return fcmPostMessage($msg);
+}
+
+/**
+ * Best-effort FCM notification + data push directly to a user's device token.
+ */
+function fcmSendToken(string $deviceToken, array $data, ?array $notification = null): bool {
+    $deviceToken = trim($deviceToken);
+    if ($deviceToken === '') return false;
+
+    $stringData = [];
+    foreach ($data as $k => $v) {
+        $stringData[(string) $k] = (string) $v;
+    }
+
+    $android = ['priority' => 'HIGH'];
+    if ($notification !== null) {
+        $android['notification'] = ['channel_id' => 'chat_messages'];
+    }
+
+    $msg = [
+        'token'   => $deviceToken,
+        'data'    => $stringData,
+        'android' => $android,
+    ];
+    if ($notification !== null) {
+        $msg['notification'] = $notification;
+    }
+
+    return fcmPostMessage($msg);
 }

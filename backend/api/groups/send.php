@@ -39,7 +39,7 @@ $rowStmt->execute([$msgId]);
 $avatars = loadUserAvatarsByIds($db, [$uid]);
 $msg = formatGroupMessageRow($rowStmt->fetch(), null, $avatars[$uid] ?? null);
 
-$fcmPushed = fcmSendTopic("group_$groupId", [
+$fcmData = [
     'type'       => 'group_chat',
     'group_id'   => (string) $groupId,
     'message_id' => (string) $msg['id'],
@@ -49,7 +49,25 @@ $fcmPushed = fcmSendTopic("group_$groupId", [
     'message'    => $msg['message'],
     'image_url'  => $msg['image_url'] ?? '',
     'created_at' => $msg['created_at'],
-]);
+];
+$fcmPushed = fcmSendTopic("group_$groupId", $fcmData);
+
+if (fcmConfigured()) {
+    $gStmt = $db->prepare('SELECT name FROM study_groups WHERE id = ?');
+    $gStmt->execute([$groupId]);
+    $groupName = ($gStmt->fetchColumn() ?: 'Study group');
+    $tokStmt = $db->prepare(
+        "SELECT u.fcm_token FROM group_members gm
+         JOIN users u ON u.id = gm.user_id
+         WHERE gm.group_id = ? AND gm.user_id != ? AND u.fcm_token IS NOT NULL AND u.fcm_token != ''
+         LIMIT 30"
+    );
+    $tokStmt->execute([$groupId, $uid]);
+    $notifBody = $msg['user_name'] . ': ' . ($msg['message'] !== '' ? $msg['message'] : 'Sent a photo');
+    foreach ($tokStmt->fetchAll(PDO::FETCH_COLUMN) as $tok) {
+        fcmSendToken($tok, $fcmData, ['title' => $groupName, 'body' => $notifBody]);
+    }
+}
 
 sendSuccess([
     'message'    => $msg,

@@ -1,15 +1,22 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../widgets/tg_bottom_nav.dart';
+import '../../models/group_model.dart';
+import '../../models/user_model.dart';
 import '../../services/api_service.dart';
 import '../../services/notification_service.dart';
-import '../decks/decks_screen.dart';
-import '../matching/match_screen.dart';
-import '../groups/groups_screen.dart';
+import '../../widgets/tg_bottom_nav.dart';
 import '../ai/ai_generator_screen.dart';
-import '../settings/settings_screen.dart';
+import '../decks/decks_screen.dart';
+import '../groups/group_chat_screen.dart';
+import '../groups/groups_screen.dart';
+import '../matching/direct_chat_screen.dart';
+import '../matching/match_screen.dart';
 import '../notifications/notifications_screen.dart';
+import '../settings/settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -21,6 +28,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
   StreamSubscription<String?>? _tapSub;
+  StreamSubscription<RemoteMessage>? _fcmTapSub;
+  Timer? _chatSyncTimer;
   late final AppLifecycleListener _lifecycle;
 
   static const _pages = [
@@ -35,26 +44,106 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     final svc = NotificationService.instance;
-    _tapSub = svc.taps.listen((_) => _openNotifications());
+    _tapSub = svc.taps.listen(_handleNotificationPayload);
+    if (!kIsWeb) {
+      _fcmTapSub = FirebaseMessaging.onMessageOpenedApp.listen((msg) => _handleRemoteTap(msg.data));
+      FirebaseMessaging.instance.getInitialMessage().then((msg) {
+        if (msg != null) _handleRemoteTap(msg.data);
+      });
+    }
     _lifecycle = AppLifecycleListener(onResume: _catchUp);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (svc.launchPayload != null) {
+        final p = svc.launchPayload;
         svc.launchPayload = null;
-        _openNotifications();
+        _handleNotificationPayload(p);
       }
+      _initPushAndSync();
       _catchUp();
     });
   }
 
-  /// Generates any due scheduled decks and refreshes the bell badge.
+  Future<void> _initPushAndSync() async {
+    if (!mounted) return;
+    final api = context.read<ApiService>();
+    final svc = NotificationService.instance;
+    await svc.registerPush(api);
+    await svc.syncChatUpdates(api);
+    _chatSyncTimer?.cancel();
+    _chatSyncTimer = Timer.periodic(const Duration(seconds: 6), (_) {
+      if (mounted) svc.syncChatUpdates(api);
+    });
+  }
+
+  /// Generates any due scheduled decks, checks chat alerts, and refreshes badges.
   Future<void> _catchUp() async {
-    final generated = await NotificationService.instance.runDueAndRefresh(context.read<ApiService>());
+    final api = context.read<ApiService>();
+    final svc = NotificationService.instance;
+    svc.syncChatUpdates(api);
+    final generated = await svc.runDueAndRefresh(api);
     if (!mounted || generated == 0) return;
     ApiService.decksChanged.value++;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(generated == 1 ? 'Your scheduled deck is ready' : '$generated scheduled decks are ready'),
       action: SnackBarAction(label: 'View', onPressed: _openNotifications),
     ));
+  }
+
+  void _handleRemoteTap(Map<String, dynamic> data) {
+    if (!mounted) return;
+    final type = data['type']?.toString();
+    if (type == 'direct_chat') {
+      final senderId = (data['sender_id'] ?? '').toString();
+      if (senderId.isNotEmpty) {
+        Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => DirectChatScreen(
+            peer: UserModel(
+              id: senderId,
+              name: (data['user_name'] ?? 'Student').toString(),
+              avatarUrl: (data['user_avatar'] ?? '').toString().trim().isEmpty
+                  ? null
+                  : data['user_avatar'].toString(),
+              phone: '',
+              exam: '',
+            ),
+          ),
+        ));
+      }
+    } else if (type == 'group_chat') {
+      setState(() => _index = 1);
+    }
+  }
+
+  void _handleNotificationPayload(String? payload) {
+    if (!mounted) return;
+    if (payload == null || payload == NotificationService.openNotificationsPayload) {
+      _openNotifications();
+      return;
+    }
+    try {
+      final map = jsonDecode(payload);
+      if (map is! Map) {
+        _openNotifications();
+        return;
+      }
+      final type = map['type']?.toString();
+      if (type == 'dm' && map['user'] is Map) {
+        final peer = UserModel.fromJson(Map<String, dynamic>.from(map['user'] as Map));
+        NotificationService.instance.clearPartnersUnread();
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => DirectChatScreen(peer: peer)));
+      } else if (type == 'group' && map['group'] is Map) {
+        final group = GroupModel.fromJson(Map<String, dynamic>.from(map['group'] as Map));
+        NotificationService.instance.clearGroupsUnread();
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => GroupChatScreen(group: group)));
+      } else if (type == 'partners_tab') {
+        NotificationService.instance.clearPartnersUnread();
+        setState(() => _index = 2);
+      } else {
+        _openNotifications();
+      }
+    } catch (_) {
+      _openNotifications();
+    }
   }
 
   void _openNotifications() {
@@ -64,28 +153,45 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _chatSyncTimer?.cancel();
     _tapSub?.cancel();
+    _fcmTapSub?.cancel();
     _lifecycle.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final svc = NotificationService.instance;
     return Scaffold(
       extendBody: true,
       body: FadeIndexedStack(index: _index, children: _pages),
       bottomNavigationBar: TgBottomNav(
         currentIndex: _index,
-        onTap: (i) => setState(() => _index = i),
+        onTap: (i) {
+          if (i == 1) svc.clearGroupsUnread();
+          if (i == 2) svc.clearPartnersUnread();
+          setState(() => _index = i);
+        },
         items: [
           TgNavItem(
             icon: Icons.style_outlined,
             activeIcon: Icons.style,
             label: 'Decks',
-            badge: NotificationService.instance.unread,
+            badge: svc.unread,
           ),
-          const TgNavItem(icon: Icons.forum_outlined, activeIcon: Icons.forum, label: 'Groups'),
-          const TgNavItem(icon: Icons.people_alt_outlined, activeIcon: Icons.people_alt, label: 'Partners'),
+          TgNavItem(
+            icon: Icons.forum_outlined,
+            activeIcon: Icons.forum,
+            label: 'Groups',
+            badge: svc.groupsUnread,
+          ),
+          TgNavItem(
+            icon: Icons.people_alt_outlined,
+            activeIcon: Icons.people_alt,
+            label: 'Partners',
+            badge: svc.partnersUnread,
+          ),
           const TgNavItem(icon: Icons.auto_awesome_outlined, activeIcon: Icons.auto_awesome, label: 'AI Tutor'),
           const TgNavItem(icon: Icons.settings_outlined, activeIcon: Icons.settings, label: 'Settings'),
         ],

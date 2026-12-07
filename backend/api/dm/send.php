@@ -26,9 +26,10 @@ if ($imageUrl !== '' && (!preg_match('#^https?://#i', $imageUrl) || mb_strlen($i
 }
 
 $db = getDB();
-$pStmt = $db->prepare('SELECT id FROM users WHERE id = ?');
+$pStmt = $db->prepare('SELECT id, fcm_token FROM users WHERE id = ?');
 $pStmt->execute([$peerId]);
-if (!$pStmt->fetch()) {
+$peerRow = $pStmt->fetch();
+if (!$peerRow) {
     sendError('User not found', 404);
 }
 
@@ -45,8 +46,8 @@ $rowStmt->execute([$msgId]);
 $avatars = loadUserAvatarsByIds($db, [$uid]);
 $msg     = formatDmMessageRow($rowStmt->fetch(), $userName, $avatars[$uid] ?? null);
 
-$topic     = dmFcmTopic($uid, $peerId);
-$fcmPushed = fcmSendTopic($topic, [
+$topic = dmFcmTopic($uid, $peerId);
+$fcmPayload = [
     'type'        => 'direct_chat',
     'dm_topic'    => $topic,
     'message_id'  => (string) $msg['id'],
@@ -57,7 +58,15 @@ $fcmPushed = fcmSendTopic($topic, [
     'message'     => $msg['message'],
     'image_url'   => $msg['image_url'] ?? '',
     'created_at'  => $msg['created_at'],
-]);
+];
+$fcmPushed = fcmSendTopic($topic, $fcmPayload);
+$peerToken = trim((string) ($peerRow['fcm_token'] ?? ''));
+if ($peerToken !== '') {
+    $notifBody = $msg['message'] !== '' ? $msg['message'] : 'Sent a photo';
+    if (fcmSendToken($peerToken, $fcmPayload, ['title' => $msg['user_name'], 'body' => $notifBody])) {
+        $fcmPushed = true;
+    }
+}
 
 sendSuccess([
     'message'    => $msg,

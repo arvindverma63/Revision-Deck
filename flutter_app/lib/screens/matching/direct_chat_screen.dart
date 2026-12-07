@@ -8,6 +8,7 @@ import '../../models/group_message_model.dart';
 import '../../models/user_model.dart';
 import '../../services/api_service.dart';
 import '../../services/chat_service.dart';
+import '../../services/notification_service.dart';
 import '../../utils/image_presets.dart';
 import '../../widgets/chat_widgets.dart';
 import '../../widgets/tg_widgets.dart';
@@ -45,6 +46,8 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   @override
   void initState() {
     super.initState();
+    NotificationService.activeChatKey = 'dm_${widget.peer.id}';
+    NotificationService.instance.clearPartnersUnread();
     _loadName();
     _initChat();
     _lifecycle = AppLifecycleListener(onResume: _syncNew);
@@ -363,6 +366,10 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
 
   @override
   void dispose() {
+    final key = 'dm_${widget.peer.id}';
+    if (NotificationService.activeChatKey == key) {
+      NotificationService.activeChatKey = null;
+    }
     _pollTimer?.cancel();
     _fcmSub?.cancel();
     _lifecycle?.dispose();

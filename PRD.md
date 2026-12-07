@@ -283,6 +283,9 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ## 7. Changelog
 
 ### 2026-12-07
+- **Real-time & background chat notifications:**
+  - Added migration `014_fcm_tokens.sql` (`users.fcm_token`), `POST /api/users/fcm-token`, `GET /api/chat/updates` (lightweight incoming DM, group message & match request feed), `fcmSendToken` in `backend/utils/fcm.php`, and direct FCM notifications in `dm/send.php` & `groups/send.php`.
+  - Upgraded `NotificationService` (`lib/services/notification_service.dart`), `AndroidManifest.xml` (`chat_messages` channel), `main.dart` (`onBackgroundMessage`), and `HomeScreen` to request Android notification permission on startup, register FCM tokens, poll chat updates, show heads-up `chat_messages` notifications when outside the active chat, display unread badges on Groups & Partners tabs, and deep-link directly to the DM or group chat on tap.
 - **Compact Liquid Glass / frosted water UI components:**
   - Added reusable `TgGlass` frosted water container (`BackdropFilter` blur, subtle translucent gradient, crisp specular rim) in `tg_widgets.dart`.
   - Upgraded `TgBottomNav` into a true floating `extendBody` Liquid Glass capsule (`60px`, borderless sliding water-drop tab indicator, transparent backdrop so page lists blur cleanly underneath, with bottom FAB/list clearance across tabs), and upgraded `TgDatePill`, `TgServicePill`, `AttachmentPreviewBar`, `TgChatInput`, `StoriesStrip` CTA, `StoryViewerScreen` captions, and `PartnerSearchScreen` filter pills (with floating compose bar overlays in `GroupChatScreen` and `DirectChatScreen`).

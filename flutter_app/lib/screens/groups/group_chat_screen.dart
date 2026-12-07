@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../services/chat_service.dart';
 import '../../services/api_service.dart';
+import '../../services/notification_service.dart';
 import '../../utils/image_presets.dart';
 import '../../models/group_model.dart';
 import '../../models/group_message_model.dart';
@@ -47,6 +48,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   @override
   void initState() {
     super.initState();
+    NotificationService.activeChatKey = 'group_${widget.group.id}';
+    NotificationService.instance.clearGroupsUnread();
     _loadName();
     _initChat();
     _lifecycle = AppLifecycleListener(onResume: _syncNew);
@@ -436,6 +439,10 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 
   @override
   void dispose() {
+    final key = 'group_${widget.group.id}';
+    if (NotificationService.activeChatKey == key) {
+      NotificationService.activeChatKey = null;
+    }
     _pollTimer?.cancel();
     _fcmSub?.cancel();
     _lifecycle?.dispose();
