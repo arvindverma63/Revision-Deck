@@ -15,9 +15,12 @@ class MatchScreen extends StatefulWidget {
   State<MatchScreen> createState() => _MatchScreenState();
 }
 
+typedef _PartnerSuggestion = ({UserModel user, int score, bool sameField, String matchStatus});
+
 class _MatchScreenState extends State<MatchScreen> {
-  List<({UserModel user, int score})> _matches = [];
+  List<_PartnerSuggestion> _matches = [];
   final Set<String> _requested = {};
+  final Set<String> _connected = {};
   final Set<String> _sending = {};
   bool _loading = true;
   String? _error;
@@ -33,13 +36,24 @@ class _MatchScreenState extends State<MatchScreen> {
     try {
       final res = await context.read<ApiService>().get('/match/suggest');
       if (!mounted) return;
+      final loaded = (res.data['data'] as List).map<_PartnerSuggestion>((j) {
+        final user = UserModel.fromJson(Map<String, dynamic>.from(j['user'] as Map));
+        final status = (j['match_status'] ?? '').toString();
+        return (
+          user: user,
+          score: (j['score'] as num).toInt(),
+          sameField: j['same_field'] == true,
+          matchStatus: status,
+        );
+      }).toList();
       setState(() {
-        _matches = (res.data['data'] as List)
-            .map((j) => (
-                  user: UserModel.fromJson(Map<String, dynamic>.from(j['user'] as Map)),
-                  score: (j['score'] as num).toInt(),
-                ))
-            .toList();
+        _matches = loaded;
+        _requested
+          ..clear()
+          ..addAll(loaded.where((m) => m.matchStatus == 'pending').map((m) => m.user.id));
+        _connected
+          ..clear()
+          ..addAll(loaded.where((m) => m.matchStatus == 'accepted').map((m) => m.user.id));
         _error = null;
         _loading = false;
       });
@@ -109,13 +123,15 @@ class _MatchScreenState extends State<MatchScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: FilledButton(
-                onPressed: _requested.contains(u.id)
+                onPressed: (_requested.contains(u.id) || _connected.contains(u.id))
                     ? null
                     : () {
                         Navigator.pop(ctx);
                         _connect(u);
                       },
-                child: Text(_requested.contains(u.id) ? 'Request sent' : 'Connect'),
+                child: Text(_connected.contains(u.id)
+                    ? 'Connected'
+                    : (_requested.contains(u.id) ? 'Request sent' : 'Connect')),
               ),
             ),
           ],
@@ -129,7 +145,7 @@ class _MatchScreenState extends State<MatchScreen> {
     return Scaffold(
       appBar: TgSearchAppBar(
         title: 'Study partners',
-        hint: 'Search by name or city',
+        hint: 'Search by name, exam or city',
         onSearch: (q) => setState(() => _query = q.trim().toLowerCase()),
       ),
       body: _loading
@@ -167,30 +183,53 @@ class _MatchScreenState extends State<MatchScreen> {
         : _matches
             .where((m) =>
                 m.user.name.toLowerCase().contains(_query) ||
+                m.user.exam.toLowerCase().contains(_query) ||
                 (m.user.city ?? '').toLowerCase().contains(_query))
             .toList();
+
+    final sameFieldItems = items.where((m) => m.sameField).toList();
+    final otherItems = items.where((m) => !m.sameField).toList();
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
-        const TgSectionHeader('Suggested for you'),
-        if (items.isEmpty)
+        if (items.isEmpty) ...[
+          const TgSectionHeader('Study partners'),
           const Padding(
             padding: EdgeInsets.only(top: 40),
             child: TgEmptyState(icon: Icons.search_off, title: 'No results'),
           ),
-        for (var i = 0; i < items.length; i++)
-          FadeSlideIn(
-            delay: Duration(milliseconds: 50 * (i < 8 ? i : 8)),
-            child: _row(items[i].user, items[i].score, i == items.length - 1),
-          ),
-        const TgFootnote('Matches are based on your exam, city, target year, level and study habits.'),
+        ] else if (sameFieldItems.isNotEmpty) ...[
+          const TgSectionHeader('Same field · Top matches'),
+          for (var i = 0; i < sameFieldItems.length; i++)
+            FadeSlideIn(
+              delay: Duration(milliseconds: 40 * (i < 8 ? i : 8)),
+              child: _row(sameFieldItems[i].user, sameFieldItems[i].score, i == sameFieldItems.length - 1),
+            ),
+          if (otherItems.isNotEmpty) ...[
+            const TgSectionHeader('Other study partners'),
+            for (var i = 0; i < otherItems.length; i++)
+              FadeSlideIn(
+                delay: Duration(milliseconds: 40 * (i < 8 ? i : 8)),
+                child: _row(otherItems[i].user, otherItems[i].score, i == otherItems.length - 1),
+              ),
+          ],
+        ] else ...[
+          const TgSectionHeader('Study partners'),
+          for (var i = 0; i < otherItems.length; i++)
+            FadeSlideIn(
+              delay: Duration(milliseconds: 40 * (i < 8 ? i : 8)),
+              child: _row(otherItems[i].user, otherItems[i].score, i == otherItems.length - 1),
+            ),
+        ],
+        const TgFootnote('Same-field partners appear first, followed by other aspirants in the community.'),
       ],
     );
   }
 
   Widget _row(UserModel u, int score, bool last) {
     final requested = _requested.contains(u.id);
+    final connected = _connected.contains(u.id);
     final sending = _sending.contains(u.id);
     return TgListRow(
       leading: TgAvatar(name: u.name.isNotEmpty ? u.name : '?', imageUrl: u.avatarUrl),
@@ -200,9 +239,11 @@ class _MatchScreenState extends State<MatchScreen> {
       subtitle: _details(u),
       showDivider: !last,
       onTap: () => _showProfile(u, score),
-      trailingCenter: requested
-          ? Text('Sent', style: tgStyle(14, color: context.tg.sub))
-          : SizedBox(
+      trailingCenter: connected
+          ? Text('Connected', style: tgStyle(14, w: FontWeight.w500, color: kSuccess))
+          : requested
+              ? Text('Sent', style: tgStyle(14, color: context.tg.sub))
+              : SizedBox(
               height: 32,
               child: FilledButton(
                 onPressed: sending ? null : () => _connect(u),

@@ -283,6 +283,9 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ## 7. Changelog
 
 ### 2026-12-07
+- **Study partners field-first ranking:**
+  - Updated `GET /api/match/suggest` so all active non-rejected aspirants in the DB are listed (up to 30, returning `same_field` and `match_status`), sorting same-exam / same-branch partners first on top and showing other-field partners underneath instead of returning an empty list.
+  - Updated `MatchScreen` (`lib/screens/matching/match_screen.dart`) with **Same field · Top matches** and **Other study partners** sections, exam search, and persistent `Sent` / `Connected` button states.
 - **Use-case image sizing, thumbnails & reliable storage fallback:**
   - Added `ImageUploadUse` presets (`lib/utils/image_presets.dart`): avatars/group icons (`400x400`, q78), chat media (`1080x1080`, q76), and stories (`900x1600`, q78); updated `TgAvatar`, chat bubbles, and `GroupInfoScreen` Media grid with `thumb_url` + `cacheWidth`/`gaplessPlayback`.
   - Updated `backend/utils/imgbb.php` and upload endpoints (`groups/avatar`, `users/avatar`, `groups/upload-image`, `stories/create`, `groups/info`) with server-side GD resize, EXIF orientation correction, thumbnail generation (`_thumb`), and automatic fallback to `backend/uploads/` over Hostinger HTTPS whenever ImgBB fails (e.g., ImgBB key `code 103` forbidden).
