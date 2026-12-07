@@ -7,6 +7,7 @@ import 'package:revision_deck/models/schedule_model.dart';
 import 'package:revision_deck/models/history_model.dart';
 import 'package:revision_deck/models/group_message_model.dart';
 import 'package:revision_deck/models/social_models.dart';
+import 'package:revision_deck/models/user_model.dart';
 import 'package:revision_deck/services/chat_service.dart';
 import 'package:revision_deck/utils/image_presets.dart';
 import 'package:revision_deck/widgets/story_widgets.dart';
@@ -390,6 +391,14 @@ void main() {
         ),
       );
       expect(tester.takeException(), isNull);
+    });
+
+    test('UserModel parses isPublic safely', () {
+      final def = UserModel.fromJson({'id': 'u1', 'name': 'A', 'exam': 'GATE'});
+      expect(def.isPublic, isTrue);
+      final priv = UserModel.fromJson({'id': 'u2', 'name': 'B', 'exam': 'GATE', 'is_public': 0});
+      expect(priv.isPublic, isFalse);
+      expect(priv.copyWith(isPublic: true).isPublic, isTrue);
     });
   });
 }

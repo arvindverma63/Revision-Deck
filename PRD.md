@@ -283,6 +283,9 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ## 7. Changelog
 
 ### 2026-12-07
+- **Telegram-style Partners & Chats, Public Search Page, and Profile Privacy:**
+  - Added migration `013_profile_privacy.sql` (`users.is_public`), exposed `is_public` in `/api/users/me`, `/api/users/update`, and `/api/users/profile`, extracted `backend/utils/matching.php`, and added `GET /api/match/partners` (deduplicated chats, connected partners, and incoming requests) + `GET /api/match/search` (searches only public profiles, sorted same-field first).
+  - Updated `SettingsScreen` with **Privacy → Public profile** toggle, cleaned up `MatchScreen` to show only active partner chats/connections and incoming requests (zero duplicate rows), and added `PartnerSearchScreen` (`lib/screens/matching/partner_search_screen.dart`) with public aspirant search + **All public / Same field first** filters.
 - **Partner connection requests & 1-on-1 direct messaging:**
   - Added migration `012_direct_messages.sql`, `backend/utils/dm.php`, `POST /api/match/respond` (`accept`/`decline`), mutual auto-accept in `POST /api/match/request`, `match_direction` in `GET /api/match/suggest`, and DM endpoints (`GET /api/dm/threads`, `GET /api/dm/messages`, `POST /api/dm/send`, `POST /api/dm/upload-image`).
   - Added `DirectChatScreen` (`lib/screens/matching/direct_chat_screen.dart`), shared `AttachmentPreviewBar` / `ChatBubbleImage` in `chat_widgets.dart`, `Message` button in `UserProfileSheet` & `MatchScreen` (so any aspirant can message or connect regardless of exam field), and **Direct messages** + **Connection requests** (Accept/Decline) sections on `MatchScreen`.

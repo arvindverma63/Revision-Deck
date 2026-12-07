@@ -7,6 +7,25 @@ import '../models/social_models.dart';
 import '../models/user_model.dart';
 import 'api_service.dart';
 
+typedef PartnerContact = ({
+  UserModel user,
+  bool hasStory,
+  String matchStatus,
+  String matchDirection,
+  String? lastMessage,
+  DateTime? lastAt,
+  bool lastFromMe,
+  bool hasDm,
+});
+
+typedef PartnerSearchResult = ({
+  UserModel user,
+  int score,
+  bool sameField,
+  String matchStatus,
+  String matchDirection,
+});
+
 class ChatService {
   static String topicForGroup(int groupId) => 'group_$groupId';
 
@@ -241,6 +260,54 @@ class ChatService {
     final res = await api.post('/match/respond', {'user_id': userId, 'action': action});
     final data = Map<String, dynamic>.from(res.data['data'] as Map);
     return (data['status'] ?? action).toString();
+  }
+
+  Future<String> requestMatch(ApiService api, String matchedUserId) async {
+    final res = await api.post('/match/request', {'matched_user_id': matchedUserId});
+    final data = res.data['data'];
+    return data is Map ? (data['status'] ?? 'pending').toString() : 'pending';
+  }
+
+  Future<({List<PartnerContact> incoming, List<PartnerContact> contacts})> fetchPartnerContacts(
+      ApiService api) async {
+    final res = await api.get('/match/partners');
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    List<PartnerContact> parseList(String key) {
+      final raw = (data[key] as List?) ?? const [];
+      return raw.map((j) {
+        final m = Map<String, dynamic>.from(j as Map);
+        final lastAtStr = (m['last_at'] ?? '').toString();
+        return (
+          user: UserModel.fromJson(Map<String, dynamic>.from(m['user'] as Map)),
+          hasStory: m['has_story'] == true,
+          matchStatus: (m['match_status'] ?? '').toString(),
+          matchDirection: (m['match_direction'] ?? '').toString(),
+          lastMessage: m['last_message']?.toString(),
+          lastAt: lastAtStr.isEmpty ? null : DateTime.tryParse(lastAtStr)?.toLocal(),
+          lastFromMe: m['last_from_me'] == true,
+          hasDm: m['has_dm'] == true,
+        );
+      }).toList();
+    }
+
+    return (incoming: parseList('incoming'), contacts: parseList('contacts'));
+  }
+
+  Future<List<PartnerSearchResult>> searchPublicPartners(ApiService api, {String query = ''}) async {
+    final res = await api.get('/match/search', params: {
+      if (query.trim().isNotEmpty) 'q': query.trim(),
+    });
+    final raw = (res.data['data'] as List?) ?? const [];
+    return raw.map((j) {
+      final m = Map<String, dynamic>.from(j as Map);
+      return (
+        user: UserModel.fromJson(Map<String, dynamic>.from(m['user'] as Map)),
+        score: (m['score'] as num?)?.toInt() ?? 0,
+        sameField: m['same_field'] == true,
+        matchStatus: (m['match_status'] ?? '').toString(),
+        matchDirection: (m['match_direction'] ?? '').toString(),
+      );
+    }).toList();
   }
 
   Future<List<({UserModel user, String lastMessage, DateTime lastAt, bool lastFromMe})>> fetchDmThreads(

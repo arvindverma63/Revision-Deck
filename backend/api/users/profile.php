@@ -12,7 +12,7 @@ if ($targetId === '') {
 
 $db = getDB();
 $stmt = $db->prepare(
-    'SELECT id, name, avatar_url, exam, target_year, city, level, study_time, study_style, streak
+    'SELECT id, name, avatar_url, exam, target_year, city, level, study_time, study_style, streak, is_public
      FROM users WHERE id = ?'
 );
 $stmt->execute([$targetId]);
@@ -77,6 +77,7 @@ sendSuccess([
         'study_time'  => $user['study_time'] ?: null,
         'study_style' => $user['study_style'] ?: null,
         'streak'      => (int) ($user['streak'] ?? 0),
+        'is_public'   => (bool) ($user['is_public'] ?? 1),
     ],
     'aspirant' => $aspirant,
     'stories'  => $stories,

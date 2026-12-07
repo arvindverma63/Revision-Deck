@@ -5,17 +5,24 @@ require_once __DIR__ . '/../../utils/response.php';
 
 $uid   = authenticate();
 $input = json_decode(file_get_contents('php://input'), true);
+if (!is_array($input)) {
+    sendError('Invalid JSON payload');
+}
 
 $allowed = ['name', 'exam', 'target_year', 'city', 'area', 'lat', 'lng',
-            'level', 'study_time', 'study_style'];
+            'level', 'study_time', 'study_style', 'is_public'];
 
 $fields = [];
 $values = [];
 
 foreach ($allowed as $field) {
     if (array_key_exists($field, $input)) {
+        $val = $input[$field];
+        if ($field === 'is_public') {
+            $val = ($val === true || $val === 1 || $val === '1' || $val === 'true') ? 1 : 0;
+        }
         $fields[] = "$field = ?";
-        $values[] = $input[$field];
+        $values[] = $val;
     }
 }
 

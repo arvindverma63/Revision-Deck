@@ -41,6 +41,8 @@ match (true) {
     $uri === '/api/cards/delete'               && $method === 'POST' => require 'api/cards/delete.php',
     $uri === '/api/cards/create'               && $method === 'POST' => require 'api/cards/create.php',
     $uri === '/api/cards/list'                 && $method === 'GET'  => require 'api/cards/list.php',
+    $uri === '/api/match/partners'             && $method === 'GET'  => require 'api/match/partners.php',
+    $uri === '/api/match/search'               && $method === 'GET'  => require 'api/match/search.php',
     $uri === '/api/match/suggest'              && $method === 'GET'  => require 'api/match/suggest.php',
     $uri === '/api/match/request'              && $method === 'POST' => require 'api/match/request.php',
     $uri === '/api/match/respond'              && $method === 'POST' => require 'api/match/respond.php',

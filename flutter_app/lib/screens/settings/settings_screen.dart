@@ -351,6 +351,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
             const SizedBox(height: 12),
+            if (me != null) ...[
+              TgSection(
+                header: 'Privacy',
+                children: [
+                  Builder(builder: (_) {
+                    final isPublic = me['is_public'] == null
+                        ? true
+                        : (me['is_public'] == true || me['is_public'] == 1);
+                    return TgSettingsRow(
+                      icon: isPublic ? Icons.public_outlined : Icons.lock_outline,
+                      title: 'Public profile',
+                      subtitle: isPublic
+                          ? 'Visible in study partner search'
+                          : 'Private — hidden from public search',
+                      showDivider: false,
+                      trailing: Switch.adaptive(
+                        value: isPublic,
+                        activeTrackColor: kPrimary,
+                        onChanged: (v) => _update({'is_public': v ? 1 : 0}),
+                      ),
+                      onTap: () => _update({'is_public': isPublic ? 0 : 1}),
+                    );
+                  }),
+                ],
+              ),
+              const SizedBox(height: 12),
+            ],
             TgSection(
               header: 'Appearance',
               children: [
