@@ -486,30 +486,46 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    test('AiQuota parses free and pro plans and tracks exhaustion', () {
+    test('AiQuota parses free and monthly standard tiers and per-feature limits', () {
       final free = AiQuota.fromJson({
         'is_pro': false,
-        'used': 13,
-        'limit': 15,
-        'remaining': 2,
-        'chat_used': 8,
-        'deck_used': 3,
+        'plan': 'free',
+        'plan_name': 'Free',
+        'chat_used': 9,
+        'chat_limit': 10,
+        'chat_remaining': 1,
+        'deck_used': 5,
+        'deck_limit': 5,
+        'deck_remaining': 0,
         'quiz_used': 2,
-        'resets_at': '2026-12-08T00:00:00Z',
+        'quiz_limit': 5,
+        'quiz_remaining': 3,
       });
       expect(free.isPro, isFalse);
-      expect(free.low, isTrue);
-      expect(free.exhausted, isFalse);
-      expect(free.shortLabel, '2/15 AI left');
-      expect(free.fraction, closeTo(13 / 15, 0.001));
+      expect(free.isLowFor('chat'), isTrue);
+      expect(free.isExhaustedFor('deck'), isTrue);
+      expect(free.isExhaustedFor('quiz'), isFalse);
+      expect(free.labelFor('quiz'), '3/5 quizzes left');
+      expect(free.labelFor('deck'), '0/5 cards left');
+      expect(free.labelFor('chat'), '1/10 chats left');
 
-      final maxed = AiQuota.fromJson({'is_pro': 0, 'used': 15, 'limit': 15, 'remaining': 0});
-      expect(maxed.exhausted, isTrue);
-
-      final pro = AiQuota.fromJson({'is_pro': 1, 'used': 40});
-      expect(pro.isPro, isTrue);
-      expect(pro.shortLabel, 'Pro · Unlimited AI');
-      expect(pro.exhausted, isFalse);
+      final standard = AiQuota.fromJson({
+        'is_pro': 1,
+        'plan': 'standard',
+        'plan_name': 'Monthly Standard',
+        'chat_used': 10,
+        'chat_limit': 50,
+        'deck_used': 5,
+        'deck_limit': 30,
+        'quiz_used': 4,
+        'quiz_limit': 30,
+      });
+      expect(standard.isPro, isTrue);
+      expect(standard.chatRemaining, 40);
+      expect(standard.deckRemaining, 25);
+      expect(standard.quizRemaining, 26);
+      expect(standard.labelFor('quiz'), '26/30 quizzes left');
+      expect(standard.labelFor('chat'), '40/50 chats left');
     });
   });
 }

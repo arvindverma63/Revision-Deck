@@ -18,7 +18,7 @@ if ($topic === '' && $notes === '') {
 }
 
 $db      = getDB();
-assertAiQuota($db, $uid);
+assertAiQuota($db, $uid, 'deck');
 $profile = loadAspirant($db, $uid);
 $exam    = trim((string) ($input['exam'] ?? '')) ?: ($profile['exam'] ?? 'General');
 

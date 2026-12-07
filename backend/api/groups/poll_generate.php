@@ -19,7 +19,7 @@ if ($topic === '' && $notes === '') sendError('Enter a topic or paste study mate
 
 $db = getDB();
 assertGroupMember($db, $groupId, $uid);
-assertAiQuota($db, $uid);
+assertAiQuota($db, $uid, 'quiz', $count);
 
 $groupStmt = $db->prepare('SELECT exam FROM study_groups WHERE id = ?');
 $groupStmt->execute([$groupId]);
@@ -94,5 +94,5 @@ if (empty($quizzes)) {
     sendError('Could not generate valid quiz questions. Try a clearer topic.', 422);
 }
 
-$quota = recordAiUsage($db, $uid, 'quiz');
+$quota = recordAiUsage($db, $uid, 'quiz', count($quizzes));
 sendSuccess(['quizzes' => $quizzes, 'ai_quota' => $quota], 'Quizzes generated');

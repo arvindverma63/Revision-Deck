@@ -283,10 +283,10 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ## 7. Changelog
 
 ### 2026-12-07
-- **Free daily AI usage limits & Razorpay Pro upgrade:**
-  - Added migrations `015_ai_usage_limits.sql` (`users.is_pro`, `ai_usage_daily`) & `016_payments.sql` (`payments`), `backend/utils/ai_quota.php` (15 AI generations/day and 3 scheduled decks for free users, HTTP `429` on exhaustion), `GET /api/ai/usage`, and quota enforcement in `solve_doubt`, `generate_flashcards`, `generate_deck`, `poll_generate`, and `schedules/create`.
-  - Integrated native in-app Razorpay Checkout (`razorpay_flutter` on Android with HMAC-SHA256 verification via `POST /api/payments/verify`, plus `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` stored in GitHub Secrets & injected via `deploy.yml`; `backend/api/payments/checkout.php` retained as fallback).
-  - Added `AiQuota` model, `ApiService.aiQuota` live notifier, `AiQuotaPill` & `showAiQuotaSheet` (with Razorpay Pro checkout + resume auto-verify) across `AiGeneratorScreen`, `DeckBuilderScreen`, `CreatePollSheet`, and `SettingsScreen`.
+- **Tiered daily AI limits & Monthly Standard Razorpay Pro plan:**
+  - Added migration `015_ai_usage_limits.sql` (`users.is_pro`, `ai_usage_daily`), `016_payments.sql` (`payments`), `017_monthly_plan_limits.sql` (`users.pro_expires_at`), and `backend/utils/ai_quota.php` enforcing per-feature daily limits (**Free**: `5` quizzes, `5` flashcard/deck generations, `10` AI chats, `3` scheduled decks; **Monthly Standard ₹199/mo**: `30` quizzes, `30` flashcard/deck generations, `50` AI chats, `10` scheduled decks), HTTP `429` on exhaustion, and `GET /api/ai/usage`.
+  - Integrated native in-app Razorpay Checkout (`razorpay_flutter` on Android with HMAC-SHA256 verification via `POST /api/payments/verify` granting 30 days of Monthly Standard via `pro_expires_at`, plus `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` stored in GitHub Secrets & injected via `deploy.yml`; `backend/api/payments/checkout.php` retained as fallback).
+  - Updated `AiQuota`, `AiQuotaPill(kind:)`, `showAiQuotaSheet` (3 per-category progress bars + plan comparison + upgrade CTA), `AiGeneratorScreen`, `DeckBuilderScreen`, `CreatePollSheet`, and `SettingsScreen` so users can clearly view all daily limits.
 - **Custom exam/field input & AI suggestions on "Other":**
   - Added `POST /api/ai/suggest-fields` (`backend/api/ai/suggest_fields.php`) returning AI-generated field suggestions from an optional user hint (with static fallback).
   - Upgraded `pickExam` (`lib/widgets/chat_widgets.dart`) so choosing **Other** opens a custom field sheet where users can type their own exam/field, tap starter chips, or generate AI suggestions; updated `SettingsScreen`, `AspirantProfileScreen`, `AiGeneratorScreen`, `DeckBuilderScreen`, and `DeckEditScreen` to preserve custom fields; and redesigned `DeckBuilderScreen` with inset rounded cards, filled inputs, horizontal topic pills, and sliding pill segments.

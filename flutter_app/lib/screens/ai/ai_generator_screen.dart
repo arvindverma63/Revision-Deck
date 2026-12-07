@@ -111,6 +111,8 @@ class _AiGeneratorScreenState extends State<AiGeneratorScreen> with SingleTicker
             builder: (ctx, q, _) {
               if (q == null) return const SizedBox.shrink();
               final c = ctx.tg;
+              final kind = onAsk ? 'chat' : 'deck';
+              final exhausted = q.isExhaustedFor(kind);
               return InkWell(
                 onTap: () => showAiQuotaSheet(ctx),
                 child: Container(
@@ -122,15 +124,15 @@ class _AiGeneratorScreenState extends State<AiGeneratorScreen> with SingleTicker
                   ),
                   child: Row(
                     children: [
-                      const AiQuotaPill(),
+                      AiQuotaPill(kind: kind),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           q.isPro
-                              ? 'Pro plan · Unlimited daily AI access'
-                              : (q.exhausted
-                                  ? 'Daily limit reached · Tap to upgrade'
-                                  : 'Free daily AI uses · Tap for Pro'),
+                              ? 'Monthly Standard · Tap for daily usage'
+                              : (exhausted
+                                  ? 'Limit reached · Upgrade for more'
+                                  : 'Free tier · Tap for limits & Standard'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: tgStyle(12.5, color: c.sub),

@@ -750,7 +750,7 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
           padding: EdgeInsets.only(bottom: 10),
           child: Row(
             children: [
-              AiQuotaPill(),
+              AiQuotaPill(kind: 'quiz'),
             ],
           ),
         ),

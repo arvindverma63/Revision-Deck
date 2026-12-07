@@ -58,6 +58,14 @@ function markOrderPaid(PDO $db, string $orderId, string $paymentId): ?string {
             "UPDATE payments SET status = 'paid', payment_id = ?, paid_at = UTC_TIMESTAMP() WHERE id = ?"
         )->execute([$paymentId, $row['id']]);
     }
-    $db->prepare('UPDATE users SET is_pro = 1 WHERE id = ?')->execute([$row['user_id']]);
+    $db->prepare(
+        "UPDATE users
+         SET is_pro = 1,
+             pro_expires_at = DATE_ADD(
+                 GREATEST(COALESCE(pro_expires_at, UTC_TIMESTAMP()), UTC_TIMESTAMP()),
+                 INTERVAL 30 DAY
+             )
+         WHERE id = ?"
+    )->execute([$row['user_id']]);
     return $row['user_id'];
 }

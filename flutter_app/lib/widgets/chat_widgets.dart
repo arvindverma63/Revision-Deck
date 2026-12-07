@@ -760,10 +760,11 @@ class _CustomFieldSheetState extends State<_CustomFieldSheet> {
   }
 }
 
-/// Compact tappable pill showing daily free AI allowance.
+/// Compact tappable pill showing daily AI allowance (overall or per-feature kind).
 class AiQuotaPill extends StatelessWidget {
+  final String? kind; // 'chat' | 'deck' | 'quiz' | null
   final VoidCallback? onTap;
-  const AiQuotaPill({super.key, this.onTap});
+  const AiQuotaPill({super.key, this.kind, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -771,7 +772,9 @@ class AiQuotaPill extends StatelessWidget {
       valueListenable: ApiService.aiQuota,
       builder: (context, q, _) {
         if (q == null) return const SizedBox.shrink();
-        final color = q.exhausted ? kDanger : (q.low ? kWarning : kPrimary);
+        final exhausted = q.isExhaustedFor(kind);
+        final low = q.isLowFor(kind);
+        final color = exhausted ? kDanger : (low ? kWarning : kPrimary);
         return InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: onTap ?? () => showAiQuotaSheet(context),
@@ -788,7 +791,7 @@ class AiQuotaPill extends StatelessWidget {
                 Icon(Icons.auto_awesome, size: 13.5, color: color),
                 const SizedBox(width: 5),
                 Text(
-                  q.shortLabel,
+                  q.labelFor(kind),
                   style: tgStyle(12.5, w: FontWeight.w600, color: color),
                 ),
               ],
@@ -806,88 +809,124 @@ Future<void> showAiQuotaSheet(BuildContext context) async {
   } catch (_) {}
   await showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (ctx) => ValueListenableBuilder<AiQuota?>(
       valueListenable: ApiService.aiQuota,
       builder: (_, q, __) {
         final c = ctx.tg;
-        final used = q?.used ?? 0;
-        final limit = q?.limit ?? 15;
         final isPro = q?.isPro ?? false;
-        final color = (q?.exhausted ?? false) ? kDanger : ((q?.low ?? false) ? kWarning : kPrimary);
-        return Container(
-          decoration: BoxDecoration(
-            color: c.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Center(child: TgSheetHandle()),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      const TgAvatar(
-                        name: 'ai',
-                        size: 42,
-                        icon: Icons.auto_awesome,
-                        colors: [Color(0xFF6BB8FF), Color(0xFF5568FE)],
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(isPro ? 'Pro AI access' : 'Free daily AI allowance',
-                                style: tgStyle(17, w: FontWeight.w600)),
-                            const SizedBox(height: 2),
-                            Text(
-                              isPro
-                                  ? 'Unlimited doubts, decks & group quizzes'
-                                  : '$used of $limit daily AI uses consumed',
-                              style: tgStyle(13.5, color: c.sub),
-                            ),
-                          ],
+        final exp = q?.proExpiresAt;
+        final expText = exp != null ? 'Active until ${formatDay(exp)}' : '30-day active plan';
+
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.88),
+          child: Container(
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Center(child: TgSheetHandle()),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        TgAvatar(
+                          name: 'ai',
+                          size: 44,
+                          icon: isPro ? Icons.workspace_premium_outlined : Icons.auto_awesome,
+                          colors: isPro
+                              ? const [Color(0xFF4FAE4E), Color(0xFF28894A)]
+                              : const [Color(0xFF6BB8FF), Color(0xFF5568FE)],
                         ),
-                      ),
-                    ],
-                  ),
-                  if (!isPro) ...[
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isPro ? 'Monthly Standard Plan' : 'Free Tier · Daily AI Limits',
+                                style: tgStyle(17, w: FontWeight.w600),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                isPro
+                                    ? expText
+                                    : '5 quizzes · 5 cards/decks · 10 AI chats per day',
+                                style: tgStyle(13.5, color: c.sub),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    _QuotaBarRow(
+                      icon: Icons.quiz_outlined,
+                      label: 'Group AI Quizzes',
+                      used: q?.quizUsed ?? 0,
+                      limit: q?.quizLimit ?? (isPro ? 30 : 5),
+                    ),
+                    const SizedBox(height: 12),
+                    _QuotaBarRow(
+                      icon: Icons.style_outlined,
+                      label: 'Flashcard & Deck Builder',
+                      used: q?.deckUsed ?? 0,
+                      limit: q?.deckLimit ?? (isPro ? 30 : 5),
+                    ),
+                    const SizedBox(height: 12),
+                    _QuotaBarRow(
+                      icon: Icons.forum_outlined,
+                      label: 'AI Tutor Chats',
+                      used: q?.chatUsed ?? 0,
+                      limit: q?.chatLimit ?? (isPro ? 50 : 10),
+                    ),
                     const SizedBox(height: 14),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: q?.fraction ?? 0,
-                        minHeight: 7,
-                        backgroundColor: c.bg,
-                        valueColor: AlwaysStoppedAnimation(color),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: c.bg,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isPro ? 'Monthly Standard benefits' : 'Upgrade to Monthly Standard (₹199/mo)',
+                            style: tgStyle(13.5, w: FontWeight.w600, color: c.text),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '• 30 AI group quiz questions per day\n'
+                            '• 30 flashcard & deck generations per day\n'
+                            '• 50 AI Tutor doubt chats per day\n'
+                            '• Up to 10 scheduled decks (Free: 3)',
+                            style: tgStyle(12.5, color: c.sub, height: 1.45),
+                          ),
+                        ],
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Daily usage resets every day at 00:00 UTC.',
+                      style: tgStyle(12, color: c.hint),
+                    ),
+                    if (!isPro) ...[
+                      const SizedBox(height: 14),
+                      _UpgradeProButton(onUpgraded: () {
+                        Navigator.pop(ctx);
+                        showTgSnack(context, 'Welcome to Monthly Standard! Daily limits upgraded.');
+                      }),
+                    ],
                   ],
-                  const SizedBox(height: 14),
-                  _QuotaRow(Icons.forum_outlined, 'AI Tutor doubts', '${q?.chatUsed ?? 0} today'),
-                  _QuotaRow(Icons.style_outlined, 'Flashcards & decks', '${q?.deckUsed ?? 0} today'),
-                  _QuotaRow(Icons.quiz_outlined, 'Group AI quizzes', '${q?.quizUsed ?? 0} today'),
-                  const SizedBox(height: 8),
-                  Text(
-                    isPro
-                        ? 'Thank you for supporting RevisionDeck.'
-                        : 'Free accounts include $limit AI generations per day across Tutor, Flashcards, Deck Builder, and Group Quizzes. Resets daily at 00:00 UTC.',
-                    style: tgStyle(12.5, color: c.sub, height: 1.35),
-                  ),
-                  if (!isPro) ...[
-                    const SizedBox(height: 16),
-                    _UpgradeProButton(onUpgraded: () {
-                      Navigator.pop(ctx);
-                      showTgSnack(context, 'Welcome to RevisionDeck Pro! Unlimited AI unlocked.');
-                    }),
-                  ],
-                ],
+                ),
               ),
             ),
           ),
@@ -895,6 +934,57 @@ Future<void> showAiQuotaSheet(BuildContext context) async {
       },
     ),
   );
+}
+
+class _QuotaBarRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final int used;
+  final int limit;
+  const _QuotaBarRow({
+    required this.icon,
+    required this.label,
+    required this.used,
+    required this.limit,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    final remaining = (limit - used).clamp(0, limit);
+    final fraction = limit > 0 ? (used / limit).clamp(0.0, 1.0) : 0.0;
+    final color = remaining <= 0
+        ? kDanger
+        : (remaining <= (limit >= 30 ? 5 : 2) ? kWarning : kPrimary);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 17, color: c.sub),
+            const SizedBox(width: 8),
+            Expanded(child: Text(label, style: tgStyle(14, w: FontWeight.w500, color: c.text))),
+            Text(
+              '$used / $limit used',
+              style: tgStyle(13, w: FontWeight.w600, color: color),
+            ),
+            Text(' · $remaining left', style: tgStyle(12.5, color: c.sub)),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: fraction,
+            minHeight: 6,
+            backgroundColor: c.bg,
+            valueColor: AlwaysStoppedAnimation(color),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _UpgradeProButton extends StatefulWidget {
@@ -1059,7 +1149,7 @@ class _UpgradeProButtonState extends State<_UpgradeProButton> {
                   child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                 )
               : const Icon(Icons.workspace_premium_outlined, size: 19),
-          label: const Text('Upgrade to Pro · ₹199'),
+          label: const Text('Upgrade to Monthly Standard · ₹199'),
         ),
       ),
     );
@@ -1153,29 +1243,6 @@ class _PaymentVerifyDialogState extends State<_PaymentVerifyDialog> {
   void dispose() {
     _lifecycle.dispose();
     super.dispose();
-  }
-}
-
-class _QuotaRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String count;
-  const _QuotaRow(this.icon, this.label, this.count);
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.tg;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Icon(icon, size: 19, color: c.sub),
-          const SizedBox(width: 10),
-          Expanded(child: Text(label, style: tgStyle(14.5, color: c.text))),
-          Text(count, style: tgStyle(14, w: FontWeight.w600, color: kPrimary)),
-        ],
-      ),
-    );
   }
 }
 

@@ -17,7 +17,7 @@ if ($question === '') {
 }
 
 $db      = getDB();
-assertAiQuota($db, $uid);
+assertAiQuota($db, $uid, 'chat');
 $profile = loadAspirant($db, $uid);
 $exam    = trim($input['exam'] ?? '') ?: ($profile['exam'] ?? 'General');
 $context = aspirantContext($profile, $exam);

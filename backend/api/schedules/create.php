@@ -12,9 +12,10 @@ $parsed = parseScheduleInput($input);
 $db   = getDB();
 $stmt = $db->prepare('SELECT COUNT(*) FROM deck_schedules WHERE user_id = ?');
 $stmt->execute([$uid]);
-$limit = isUserPro($db, $uid) ? 10 : FREE_SCHEDULE_LIMIT;
+$limit = isUserPro($db, $uid) ? AI_LIMITS['standard']['schedules'] : AI_LIMITS['free']['schedules'];
 if ((int) $stmt->fetchColumn() >= $limit) {
-    sendError("Free accounts can have up to $limit scheduled decks. Delete one to add another.");
+    $plan = isUserPro($db, $uid) ? 'Monthly Standard' : 'Free';
+    sendError("$plan accounts can have up to $limit scheduled decks. Delete one to add another.");
 }
 
 $f = $parsed['fields'];

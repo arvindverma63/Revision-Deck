@@ -332,12 +332,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   valueListenable: ApiService.aiQuota,
                   builder: (ctx, q, _) => TgSettingsRow(
                     icon: q?.isPro == true ? Icons.workspace_premium_outlined : Icons.auto_awesome_outlined,
-                    title: q?.isPro == true ? 'RevisionDeck Pro' : 'Daily AI usage & Pro',
+                    title: q?.isPro == true ? 'Monthly Standard Plan' : 'Daily AI limits & Plan',
                     subtitle: q == null
-                        ? 'View daily AI credits'
-                        : (q.isPro
-                            ? 'Unlimited AI doubts, decks & quizzes'
-                            : '${q.used}/${q.limit ?? 15} used today · Upgrade to Pro'),
+                        ? 'View your daily AI limits'
+                        : '${q.planName} · ${q.breakdownSummary}',
                     chevron: true,
                     onTap: () => showAiQuotaSheet(ctx),
                   ),

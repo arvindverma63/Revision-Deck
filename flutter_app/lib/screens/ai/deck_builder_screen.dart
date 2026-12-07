@@ -386,7 +386,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                         ),
                         if (!_editing) ...[
                           const SizedBox(height: 8),
-                          const Align(alignment: Alignment.centerLeft, child: AiQuotaPill()),
+                          const Align(alignment: Alignment.centerLeft, child: AiQuotaPill(kind: 'deck')),
                         ],
                       ],
                     ),
