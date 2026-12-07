@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:revision_deck/app_theme.dart';
 import 'package:revision_deck/widgets/chat_widgets.dart';
+import 'package:revision_deck/models/ai_quota.dart';
 import 'package:revision_deck/models/aspirant_profile.dart';
 import 'package:revision_deck/models/schedule_model.dart';
 import 'package:revision_deck/models/history_model.dart';
@@ -483,6 +484,32 @@ void main() {
 
       expect(chosen, 'B.Tech CSE');
       expect(tester.takeException(), isNull);
+    });
+
+    test('AiQuota parses free and pro plans and tracks exhaustion', () {
+      final free = AiQuota.fromJson({
+        'is_pro': false,
+        'used': 13,
+        'limit': 15,
+        'remaining': 2,
+        'chat_used': 8,
+        'deck_used': 3,
+        'quiz_used': 2,
+        'resets_at': '2026-12-08T00:00:00Z',
+      });
+      expect(free.isPro, isFalse);
+      expect(free.low, isTrue);
+      expect(free.exhausted, isFalse);
+      expect(free.shortLabel, '2/15 AI left');
+      expect(free.fraction, closeTo(13 / 15, 0.001));
+
+      final maxed = AiQuota.fromJson({'is_pro': 0, 'used': 15, 'limit': 15, 'remaining': 0});
+      expect(maxed.exhausted, isTrue);
+
+      final pro = AiQuota.fromJson({'is_pro': 1, 'used': 40});
+      expect(pro.isPro, isTrue);
+      expect(pro.shortLabel, 'Pro · Unlimited AI');
+      expect(pro.exhausted, isFalse);
     });
   });
 }

@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/deckgen.php';
+require_once __DIR__ . '/../../utils/ai_quota.php';
 
 $uid = authenticate();
 
@@ -16,13 +17,16 @@ if ($text === '' && $topic === '') {
     sendError('Provide study notes or a topic');
 }
 
-$profile = loadAspirant(getDB(), $uid);
+$db = getDB();
+assertAiQuota($db, $uid);
+$profile = loadAspirant($db, $uid);
 $exam    = trim($input['exam'] ?? '') ?: ($profile['exam'] ?? 'General');
 
 try {
-    $cards = generateCards($profile, $exam, $topic, $text, $count, $level, $input['language'] ?? null);
+    $cards = generateCards($profile, $exam, $topic, $notes = $text, $count, $level, $input['language'] ?? null);
 } catch (RuntimeException $e) {
     sendError($e->getMessage(), 422);
 }
 
+recordAiUsage($db, $uid, 'deck');
 sendSuccess($cards, 'Flashcards generated successfully');

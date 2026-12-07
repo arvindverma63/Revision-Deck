@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/deckgen.php';
+require_once __DIR__ . '/../../utils/ai_quota.php';
 
 $uid   = authenticate();
 $input = json_decode(file_get_contents('php://input'), true) ?? [];
@@ -17,6 +18,7 @@ if ($topic === '' && $notes === '') {
 }
 
 $db      = getDB();
+assertAiQuota($db, $uid);
 $profile = loadAspirant($db, $uid);
 $exam    = trim((string) ($input['exam'] ?? '')) ?: ($profile['exam'] ?? 'General');
 
@@ -30,10 +32,13 @@ $subject = deckSubtitle($level);
 $title   = trim((string) ($input['title'] ?? '')) ?: ($topic !== '' ? $topic : 'My notes');
 $deckId  = createDeckWithCards($db, $uid, $title, $exam, $subject, $cards, $level);
 
+$quota = recordAiUsage($db, $uid, 'deck');
+
 sendSuccess([
     'deck_id'    => $deckId,
     'title'      => $title,
     'exam'       => $exam,
     'subject'    => $subject,
     'card_count' => count($cards),
+    'ai_quota'   => $quota,
 ], 'Deck created');

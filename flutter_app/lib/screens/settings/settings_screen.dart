@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import '../../models/ai_quota.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/chat_service.dart';
@@ -327,6 +328,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
             TgSection(
               header: 'Study tools',
               children: [
+                ValueListenableBuilder<AiQuota?>(
+                  valueListenable: ApiService.aiQuota,
+                  builder: (ctx, q, _) => TgSettingsRow(
+                    icon: q?.isPro == true ? Icons.workspace_premium_outlined : Icons.auto_awesome_outlined,
+                    title: q?.isPro == true ? 'RevisionDeck Pro' : 'Daily AI usage & Pro',
+                    subtitle: q == null
+                        ? 'View daily AI credits'
+                        : (q.isPro
+                            ? 'Unlimited AI doubts, decks & quizzes'
+                            : '${q.used}/${q.limit ?? 15} used today · Upgrade to Pro'),
+                    chevron: true,
+                    onTap: () => showAiQuotaSheet(ctx),
+                  ),
+                ),
                 TgSettingsRow(
                   icon: Icons.event_repeat,
                   title: 'Scheduled AI decks',

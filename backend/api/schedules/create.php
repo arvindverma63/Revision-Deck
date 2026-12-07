@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/deckgen.php';
+require_once __DIR__ . '/../../utils/ai_quota.php';
 
 $uid    = authenticate();
 $input  = json_decode(file_get_contents('php://input'), true) ?? [];
@@ -11,8 +12,9 @@ $parsed = parseScheduleInput($input);
 $db   = getDB();
 $stmt = $db->prepare('SELECT COUNT(*) FROM deck_schedules WHERE user_id = ?');
 $stmt->execute([$uid]);
-if ((int) $stmt->fetchColumn() >= 10) {
-    sendError('You can have up to 10 scheduled decks. Delete one to add another.');
+$limit = isUserPro($db, $uid) ? 10 : FREE_SCHEDULE_LIMIT;
+if ((int) $stmt->fetchColumn() >= $limit) {
+    sendError("Free accounts can have up to $limit scheduled decks. Delete one to add another.");
 }
 
 $f = $parsed['fields'];

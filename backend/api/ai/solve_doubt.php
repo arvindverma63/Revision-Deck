@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/ai.php';
+require_once __DIR__ . '/../../utils/ai_quota.php';
 
 $uid = authenticate();
 
@@ -16,6 +17,7 @@ if ($question === '') {
 }
 
 $db      = getDB();
+assertAiQuota($db, $uid);
 $profile = loadAspirant($db, $uid);
 $exam    = trim($input['exam'] ?? '') ?: ($profile['exam'] ?? 'General');
 $context = aspirantContext($profile, $exam);
@@ -83,7 +85,8 @@ if ($hasChats) {
     }
 }
 
-sendSuccess(['answer' => $answer, 'chat_id' => $chatId ?: null, 'topic' => $topic], 'Doubt solved');
+$quota = recordAiUsage($db, $uid, 'chat');
+sendSuccess(['answer' => $answer, 'chat_id' => $chatId ?: null, 'topic' => $topic, 'ai_quota' => $quota], 'Doubt solved');
 
 /** Short topic title for a new chat; falls back to the first words of the question. */
 function chatTopic(string $text, string $exam): string {

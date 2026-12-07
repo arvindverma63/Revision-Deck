@@ -3,7 +3,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../app_theme.dart';
+import '../models/ai_quota.dart';
 import '../models/social_models.dart' show kUrlRegex;
 import '../services/api_service.dart';
 import 'tg_widgets.dart';
@@ -754,6 +756,341 @@ class _CustomFieldSheetState extends State<_CustomFieldSheet> {
   void dispose() {
     _ctrl.dispose();
     super.dispose();
+  }
+}
+
+/// Compact tappable pill showing daily free AI allowance.
+class AiQuotaPill extends StatelessWidget {
+  final VoidCallback? onTap;
+  const AiQuotaPill({super.key, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<AiQuota?>(
+      valueListenable: ApiService.aiQuota,
+      builder: (context, q, _) {
+        if (q == null) return const SizedBox.shrink();
+        final color = q.exhausted ? kDanger : (q.low ? kWarning : kPrimary);
+        return InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap ?? () => showAiQuotaSheet(context),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: color.withValues(alpha: 0.28), width: 0.8),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.auto_awesome, size: 13.5, color: color),
+                const SizedBox(width: 5),
+                Text(
+                  q.shortLabel,
+                  style: tgStyle(12.5, w: FontWeight.w600, color: color),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+Future<void> showAiQuotaSheet(BuildContext context) async {
+  try {
+    Provider.of<ApiService>(context, listen: false).refreshAiQuota();
+  } catch (_) {}
+  await showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) => ValueListenableBuilder<AiQuota?>(
+      valueListenable: ApiService.aiQuota,
+      builder: (_, q, __) {
+        final c = ctx.tg;
+        final used = q?.used ?? 0;
+        final limit = q?.limit ?? 15;
+        final isPro = q?.isPro ?? false;
+        final color = (q?.exhausted ?? false) ? kDanger : ((q?.low ?? false) ? kWarning : kPrimary);
+        return Container(
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Center(child: TgSheetHandle()),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const TgAvatar(
+                        name: 'ai',
+                        size: 42,
+                        icon: Icons.auto_awesome,
+                        colors: [Color(0xFF6BB8FF), Color(0xFF5568FE)],
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(isPro ? 'Pro AI access' : 'Free daily AI allowance',
+                                style: tgStyle(17, w: FontWeight.w600)),
+                            const SizedBox(height: 2),
+                            Text(
+                              isPro
+                                  ? 'Unlimited doubts, decks & group quizzes'
+                                  : '$used of $limit daily AI uses consumed',
+                              style: tgStyle(13.5, color: c.sub),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (!isPro) ...[
+                    const SizedBox(height: 14),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: q?.fraction ?? 0,
+                        minHeight: 7,
+                        backgroundColor: c.bg,
+                        valueColor: AlwaysStoppedAnimation(color),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  _QuotaRow(Icons.forum_outlined, 'AI Tutor doubts', '${q?.chatUsed ?? 0} today'),
+                  _QuotaRow(Icons.style_outlined, 'Flashcards & decks', '${q?.deckUsed ?? 0} today'),
+                  _QuotaRow(Icons.quiz_outlined, 'Group AI quizzes', '${q?.quizUsed ?? 0} today'),
+                  const SizedBox(height: 8),
+                  Text(
+                    isPro
+                        ? 'Thank you for supporting RevisionDeck.'
+                        : 'Free accounts include $limit AI generations per day across Tutor, Flashcards, Deck Builder, and Group Quizzes. Resets daily at 00:00 UTC.',
+                    style: tgStyle(12.5, color: c.sub, height: 1.35),
+                  ),
+                  if (!isPro) ...[
+                    const SizedBox(height: 16),
+                    _UpgradeProButton(onUpgraded: () {
+                      Navigator.pop(ctx);
+                      showTgSnack(context, 'Welcome to RevisionDeck Pro! Unlimited AI unlocked.');
+                    }),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
+
+class _UpgradeProButton extends StatefulWidget {
+  final VoidCallback onUpgraded;
+  const _UpgradeProButton({required this.onUpgraded});
+
+  @override
+  State<_UpgradeProButton> createState() => _UpgradeProButtonState();
+}
+
+class _UpgradeProButtonState extends State<_UpgradeProButton> {
+  bool _busy = false;
+
+  Future<void> _startCheckout() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final api = Provider.of<ApiService>(context, listen: false);
+    try {
+      final res = await api.post('/payments/create-order', {});
+      final data = Map<String, dynamic>.from(res.data['data'] as Map);
+      if (data['already_pro'] == true) {
+        await api.me(refresh: true);
+        if (mounted) widget.onUpgraded();
+        return;
+      }
+      final url = (data['checkout_url'] ?? '').toString();
+      final orderId = (data['order_id'] ?? '').toString();
+      if (url.isEmpty || orderId.isEmpty) {
+        throw Exception('Invalid checkout URL');
+      }
+      final uri = Uri.tryParse(url);
+      if (uri == null || !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        if (mounted) showTgSnack(context, 'Could not open payment page.');
+        return;
+      }
+      if (!mounted) return;
+      final upgraded = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _PaymentVerifyDialog(orderId: orderId),
+      );
+      if (upgraded == true && mounted) {
+        widget.onUpgraded();
+      }
+    } catch (e) {
+      if (mounted) showTgSnack(context, apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 46,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF56AEFF), kPrimary],
+          ),
+        ),
+        child: ElevatedButton.icon(
+          onPressed: _busy ? null : _startCheckout,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.transparent,
+            shadowColor: Colors.transparent,
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            textStyle: tgStyle(15, w: FontWeight.w600),
+          ),
+          icon: _busy
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                )
+              : const Icon(Icons.workspace_premium_outlined, size: 19),
+          label: const Text('Upgrade to Pro · ₹199'),
+        ),
+      ),
+    );
+  }
+}
+
+class _PaymentVerifyDialog extends StatefulWidget {
+  final String orderId;
+  const _PaymentVerifyDialog({required this.orderId});
+
+  @override
+  State<_PaymentVerifyDialog> createState() => _PaymentVerifyDialogState();
+}
+
+class _PaymentVerifyDialogState extends State<_PaymentVerifyDialog> {
+  late final AppLifecycleListener _lifecycle;
+  bool _checking = false;
+  String? _statusMsg;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _checkStatus);
+  }
+
+  Future<void> _checkStatus() async {
+    if (_checking || !mounted) return;
+    setState(() {
+      _checking = true;
+      _statusMsg = null;
+    });
+    final api = Provider.of<ApiService>(context, listen: false);
+    try {
+      final res = await api.post('/payments/verify', {'order_id': widget.orderId});
+      final data = Map<String, dynamic>.from(res.data['data'] as Map);
+      final isPro = data['is_pro'] == true;
+      if (isPro) {
+        await api.me(refresh: true);
+        if (mounted) Navigator.pop(context, true);
+        return;
+      }
+      if (mounted) {
+        setState(() {
+          _checking = false;
+          _statusMsg = 'Payment not completed yet. Finish checkout in browser and tap Check again.';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _checking = false;
+          _statusMsg = apiErrorMessage(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Completing Razorpay checkout'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_checking)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: CircularProgressIndicator(),
+            ),
+          Text(
+            _statusMsg ??
+                'Finish the ₹199 payment in Razorpay, then return here — Pro status updates automatically.',
+            style: tgStyle(14, color: context.tg.sub, height: 1.4),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _checking ? null : () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _checking ? null : _checkStatus,
+          child: const Text('Verify payment'),
+        ),
+      ],
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+}
+
+class _QuotaRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String count;
+  const _QuotaRow(this.icon, this.label, this.count);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Icon(icon, size: 19, color: c.sub),
+          const SizedBox(width: 10),
+          Expanded(child: Text(label, style: tgStyle(14.5, color: c.text))),
+          Text(count, style: tgStyle(14, w: FontWeight.w600, color: kPrimary)),
+        ],
+      ),
+    );
   }
 }
 

@@ -283,6 +283,10 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ## 7. Changelog
 
 ### 2026-12-07
+- **Free daily AI usage limits & Razorpay Pro upgrade:**
+  - Added migrations `015_ai_usage_limits.sql` (`users.is_pro`, `ai_usage_daily`) & `016_payments.sql` (`payments`), `backend/utils/ai_quota.php` (15 AI generations/day and 3 scheduled decks for free users, HTTP `429` on exhaustion), `GET /api/ai/usage`, and quota enforcement in `solve_doubt`, `generate_flashcards`, `generate_deck`, `poll_generate`, and `schedules/create`.
+  - Integrated Razorpay Test Checkout (`RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` stored in GitHub Secrets & injected via `deploy.yml`): `backend/utils/razorpay.php`, `POST /api/payments/create-order`, `GET /api/payments/checkout`, `POST /api/payments/verify-callback`, and `POST /api/payments/verify` (₹199 Pro upgrade sets `users.is_pro = 1` with HMAC-SHA256 verification).
+  - Added `AiQuota` model, `ApiService.aiQuota` live notifier, `AiQuotaPill` & `showAiQuotaSheet` (with Razorpay Pro checkout + resume auto-verify) across `AiGeneratorScreen`, `DeckBuilderScreen`, `CreatePollSheet`, and `SettingsScreen`.
 - **Custom exam/field input & AI suggestions on "Other":**
   - Added `POST /api/ai/suggest-fields` (`backend/api/ai/suggest_fields.php`) returning AI-generated field suggestions from an optional user hint (with static fallback).
   - Upgraded `pickExam` (`lib/widgets/chat_widgets.dart`) so choosing **Other** opens a custom field sheet where users can type their own exam/field, tap starter chips, or generate AI suggestions; updated `SettingsScreen`, `AspirantProfileScreen`, `AiGeneratorScreen`, `DeckBuilderScreen`, and `DeckEditScreen` to preserve custom fields; and redesigned `DeckBuilderScreen` with inset rounded cards, filled inputs, horizontal topic pills, and sliding pill segments.

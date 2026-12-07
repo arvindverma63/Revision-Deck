@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/groups.php';
 require_once __DIR__ . '/../../utils/ai.php';
+require_once __DIR__ . '/../../utils/ai_quota.php';
 
 $uid     = authenticate();
 $input   = json_decode(file_get_contents('php://input'), true);
@@ -18,6 +19,7 @@ if ($topic === '' && $notes === '') sendError('Enter a topic or paste study mate
 
 $db = getDB();
 assertGroupMember($db, $groupId, $uid);
+assertAiQuota($db, $uid);
 
 $groupStmt = $db->prepare('SELECT exam FROM study_groups WHERE id = ?');
 $groupStmt->execute([$groupId]);
@@ -92,4 +94,5 @@ if (empty($quizzes)) {
     sendError('Could not generate valid quiz questions. Try a clearer topic.', 422);
 }
 
-sendSuccess(['quizzes' => $quizzes], 'Quizzes generated');
+$quota = recordAiUsage($db, $uid, 'quiz');
+sendSuccess(['quizzes' => $quizzes, 'ai_quota' => $quota], 'Quizzes generated');

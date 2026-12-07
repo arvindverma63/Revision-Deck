@@ -384,6 +384,10 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
                               : 'Pick a topic, difficulty and schedule to generate flashcards.',
                           style: tgStyle(13.5, color: c.sub, height: 1.3),
                         ),
+                        if (!_editing) ...[
+                          const SizedBox(height: 8),
+                          const Align(alignment: Alignment.centerLeft, child: AiQuotaPill()),
+                        ],
                       ],
                     ),
                   ),

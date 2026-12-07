@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/ai_quota.dart';
 import '../models/aspirant_profile.dart';
 
 class ApiService {
@@ -19,6 +20,7 @@ class ApiService {
 
   /// Bumped whenever decks are created elsewhere (AI builder, schedules) so lists can reload.
   static final ValueNotifier<int> decksChanged = ValueNotifier<int>(0);
+  static final ValueNotifier<AiQuota?> aiQuota = ValueNotifier<AiQuota?>(null);
   static Map<String, dynamic>? _me;
   static AspirantProfile? _aspirant;
   static bool _aspirantLoaded = false;
@@ -42,6 +44,13 @@ class ApiService {
     _me = null;
     _aspirant = null;
     _aspirantLoaded = false;
+    aiQuota.value = null;
+  }
+
+  static void _syncQuotaFromMap(dynamic payload) {
+    if (payload is Map && payload['ai_quota'] is Map) {
+      aiQuota.value = AiQuota.fromJson(Map<String, dynamic>.from(payload['ai_quota'] as Map));
+    }
   }
 
   Future<String?> _getToken() async {
@@ -60,13 +69,24 @@ class ApiService {
 
   Future<Response> post(String endpoint, Map<String, dynamic> data) async {
     final token = await _getToken();
-    final res = await _dio.post(
-      '$_baseUrl$endpoint',
-      data: data,
-      options: Options(headers: {'Authorization': 'Bearer $token'}),
-    );
-    if (endpoint == '/users/update') _me = null;
-    return res;
+    try {
+      final res = await _dio.post(
+        '$_baseUrl$endpoint',
+        data: data,
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      if (endpoint == '/users/update') _me = null;
+      _syncQuotaFromMap(res.data?['data']);
+      if (endpoint == '/ai/generate-flashcards') {
+        refreshAiQuota();
+      }
+      return res;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 429) {
+        refreshAiQuota();
+      }
+      rethrow;
+    }
   }
 
   Future<Response> postMultipart(String endpoint, FormData data) async {
@@ -82,7 +102,21 @@ class ApiService {
     if (_me != null && !refresh) return _me!;
     final res = await get('/users/me');
     _me = Map<String, dynamic>.from(res.data['data'] as Map);
+    _syncQuotaFromMap(_me);
     return _me!;
+  }
+
+  Future<AiQuota?> refreshAiQuota() async {
+    try {
+      final res = await get('/ai/usage');
+      final data = res.data['data'];
+      if (data is Map) {
+        final q = AiQuota.fromJson(Map<String, dynamic>.from(data));
+        aiQuota.value = q;
+        return q;
+      }
+    } catch (_) {}
+    return aiQuota.value;
   }
 
   /// Returns null when the student hasn't created an aspirant profile yet.

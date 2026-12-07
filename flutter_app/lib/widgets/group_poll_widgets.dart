@@ -746,6 +746,14 @@ class _CreatePollSheetState extends State<CreatePollSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const Padding(
+          padding: EdgeInsets.only(bottom: 10),
+          child: Row(
+            children: [
+              AiQuotaPill(),
+            ],
+          ),
+        ),
         _SectionCard(
           label: 'TOPIC OR NOTES',
           children: [

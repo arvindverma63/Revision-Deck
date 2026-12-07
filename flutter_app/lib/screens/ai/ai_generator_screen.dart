@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../models/ai_quota.dart';
 import '../../models/aspirant_profile.dart';
 import '../../services/api_service.dart';
 import '../../models/deck_model.dart';
@@ -103,19 +104,62 @@ class _AiGeneratorScreenState extends State<AiGeneratorScreen> with SingleTicker
         ),
       ),
       // IndexedStack keeps both tabs alive so "Make flashcards" can hand text to the generator immediately.
-      body: IndexedStack(
-        index: _tabs.index,
+      body: Column(
         children: [
-          DoubtSolverScreen(
-            key: _askKey,
-            exam: _exam,
-            name: _name,
-            profile: _profile,
-            targetYear: _targetYear,
-            onEditProfile: _editProfile,
-            onMakeFlashcards: _makeFlashcards,
+          ValueListenableBuilder<AiQuota?>(
+            valueListenable: ApiService.aiQuota,
+            builder: (ctx, q, _) {
+              if (q == null) return const SizedBox.shrink();
+              final c = ctx.tg;
+              return InkWell(
+                onTap: () => showAiQuotaSheet(ctx),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    border: Border(bottom: BorderSide(color: c.divider, width: 0.7)),
+                  ),
+                  child: Row(
+                    children: [
+                      const AiQuotaPill(),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          q.isPro
+                              ? 'Pro plan · Unlimited daily AI access'
+                              : (q.exhausted
+                                  ? 'Daily limit reached · Tap to upgrade'
+                                  : 'Free daily AI uses · Tap for Pro'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tgStyle(12.5, color: c.sub),
+                        ),
+                      ),
+                      Icon(Icons.chevron_right, size: 17, color: c.hint),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
-          FlashcardGenerator(key: _cardsKey, exam: _exam, profile: _profile),
+          Expanded(
+            child: IndexedStack(
+              index: _tabs.index,
+              children: [
+                DoubtSolverScreen(
+                  key: _askKey,
+                  exam: _exam,
+                  name: _name,
+                  profile: _profile,
+                  targetYear: _targetYear,
+                  onEditProfile: _editProfile,
+                  onMakeFlashcards: _makeFlashcards,
+                ),
+                FlashcardGenerator(key: _cardsKey, exam: _exam, profile: _profile),
+              ],
+            ),
+          ),
         ],
       ),
     );
