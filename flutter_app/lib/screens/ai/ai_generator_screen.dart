@@ -241,7 +241,7 @@ class FlashcardGeneratorState extends State<FlashcardGenerator> with AutomaticKe
     return ColoredBox(
       color: c.bg,
       child: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
         children: [
           FadeSlideIn(
             child: Padding(

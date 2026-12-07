@@ -143,7 +143,7 @@ class _MatchScreenState extends State<MatchScreen> {
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(bottom: 84 + MediaQuery.paddingOf(context).bottom),
       children: [
         if (_incoming.isNotEmpty) ...[
           const TgSectionHeader('Connection requests'),

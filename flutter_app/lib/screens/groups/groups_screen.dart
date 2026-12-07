@@ -170,11 +170,17 @@ class _GroupsScreenState extends State<GroupsScreen> {
                 ),
               ],
             ),
-      floatingActionButton: FloatingActionButton(
-        heroTag: 'fab-groups',
-        onPressed: _createGroup,
-        tooltip: 'New group',
-        child: const Icon(Icons.edit),
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(
+          bottom: (MediaQuery.paddingOf(context).bottom - MediaQuery.viewPaddingOf(context).bottom)
+              .clamp(0.0, 120.0),
+        ),
+        child: FloatingActionButton(
+          heroTag: 'fab-groups',
+          onPressed: _createGroup,
+          tooltip: 'New group',
+          child: const Icon(Icons.edit),
+        ),
       ),
     );
   }
@@ -214,7 +220,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
     return FadeSlideIn(
       child: ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 88),
+      padding: EdgeInsets.only(bottom: 92 + MediaQuery.paddingOf(context).bottom),
       itemCount: items.length,
       itemBuilder: (_, i) {
         final g = items[i];

@@ -169,11 +169,17 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
               controller: _tabs,
               children: [_buildList(mine: true), _buildList(mine: false)],
             ),
-      floatingActionButton: FloatingActionButton(
-        heroTag: 'fab-decks',
-        onPressed: _showNewDeckOptions,
-        tooltip: 'New deck',
-        child: const Icon(Icons.add),
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(
+          bottom: (MediaQuery.paddingOf(context).bottom - MediaQuery.viewPaddingOf(context).bottom)
+              .clamp(0.0, 120.0),
+        ),
+        child: FloatingActionButton(
+          heroTag: 'fab-decks',
+          onPressed: _showNewDeckOptions,
+          tooltip: 'New deck',
+          child: const Icon(Icons.add),
+        ),
       ),
     );
   }
@@ -216,7 +222,7 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
     } else {
       content = FadeSlideIn(child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: 88),
+        padding: EdgeInsets.only(bottom: 92 + MediaQuery.paddingOf(context).bottom),
         itemCount: items.length,
         itemBuilder: (_, i) {
           final d = items[i];

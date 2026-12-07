@@ -13,7 +13,7 @@ class TgNavItem {
   const TgNavItem({required this.icon, required this.activeIcon, required this.label, this.badge});
 }
 
-/// Compact Telegram-style glassy water bottom navigation bar.
+/// Telegram-style floating Liquid Glass bottom navigation with a smooth sliding droplet pill.
 class TgBottomNav extends StatelessWidget {
   final List<TgNavItem> items;
   final int currentIndex;
@@ -24,31 +24,73 @@ class TgBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.tg;
-    return Container(
-      color: c.bg,
-      child: SafeArea(
-        top: false,
-        child: TgGlass(
-          radius: 26,
-          blur: 16,
-          height: 58,
-          margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Row(
-            children: [
-              for (var i = 0; i < items.length; i++)
-                Expanded(
-                  child: _NavButton(
-                    item: items[i],
-                    selected: i == currentIndex,
-                    onTap: () {
-                      if (i != currentIndex) HapticFeedback.selectionClick();
-                      onTap(i);
-                    },
+    final count = items.length;
+    final alignX = count <= 1 ? 0.0 : -1.0 + (2.0 * currentIndex / (count - 1));
+
+    return SafeArea(
+      top: false,
+      child: TgGlass(
+        radius: 30,
+        blur: 22,
+        height: 60,
+        margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+        padding: const EdgeInsets.all(4),
+        gradientColors: c.isDark
+            ? [
+                const Color(0xFF1F2B38).withValues(alpha: 0.78),
+                const Color(0xFF141E28).withValues(alpha: 0.72),
+              ]
+            : [
+                Colors.white.withValues(alpha: 0.78),
+                const Color(0xFFF0F7FF).withValues(alpha: 0.68),
+              ],
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: AnimatedAlign(
+                alignment: Alignment(alignX, 0),
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+                child: FractionallySizedBox(
+                  widthFactor: 1 / count,
+                  heightFactor: 1,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(26),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: c.isDark
+                            ? [
+                                Colors.white.withValues(alpha: 0.14),
+                                Colors.white.withValues(alpha: 0.06),
+                              ]
+                            : [
+                                kPrimary.withValues(alpha: 0.15),
+                                const Color(0xFF5BB6F5).withValues(alpha: 0.08),
+                              ],
+                      ),
+                    ),
                   ),
                 ),
-            ],
-          ),
+              ),
+            ),
+            Row(
+              children: [
+                for (var i = 0; i < count; i++)
+                  Expanded(
+                    child: _NavButton(
+                      item: items[i],
+                      selected: i == currentIndex,
+                      onTap: () {
+                        if (i != currentIndex) HapticFeedback.selectionClick();
+                        onTap(i);
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -64,20 +106,16 @@ class _NavButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const duration = Duration(milliseconds: 240);
     final c = context.tg;
-    final color = selected ? kPrimary : c.sub;
+    final color = selected ? kPrimary : c.text.withValues(alpha: 0.64);
 
-    Widget icon = AnimatedSwitcher(
-      duration: const Duration(milliseconds: 180),
-      transitionBuilder: (child, anim) => ScaleTransition(
-        scale: Tween(begin: 0.78, end: 1.0).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutBack)),
-        child: FadeTransition(opacity: anim, child: child),
-      ),
+    Widget icon = AnimatedScale(
+      scale: selected ? 1.06 : 1.0,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOutBack,
       child: Icon(
         selected ? item.activeIcon : item.icon,
-        key: ValueKey(selected),
-        size: 21,
+        size: 22,
         color: color,
       ),
     );
@@ -88,7 +126,7 @@ class _NavButton extends StatelessWidget {
         builder: (_, count, child) => Badge(
           isLabelVisible: count > 0,
           backgroundColor: kDanger,
-          textStyle: tgStyle(10, w: FontWeight.w600, color: Colors.white),
+          textStyle: tgStyle(9.5, w: FontWeight.w600, color: Colors.white),
           offset: const Offset(7, -5),
           label: Text(count > 99 ? '99+' : '$count'),
           child: child,
@@ -103,50 +141,27 @@ class _NavButton extends StatelessWidget {
       label: item.label,
       child: InkResponse(
         onTap: onTap,
-        radius: 32,
+        radius: 30,
         highlightShape: BoxShape.circle,
         splashColor: kPrimary.withValues(alpha: 0.08),
         highlightColor: Colors.transparent,
-        child: AnimatedContainer(
-          duration: duration,
-          curve: Curves.easeOutCubic,
-          margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            gradient: selected
-                ? LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: c.isDark
-                        ? [
-                            kPrimary.withValues(alpha: 0.28),
-                            const Color(0xFF5BB6F5).withValues(alpha: 0.14),
-                          ]
-                        : [
-                            const Color(0xFF69BEFF).withValues(alpha: 0.22),
-                            kPrimary.withValues(alpha: 0.11),
-                          ],
-                  )
-                : null,
-            border: selected
-                ? Border.all(
-                    color: kPrimary.withValues(alpha: c.isDark ? 0.35 : 0.22),
-                    width: 0.8,
-                  )
-                : null,
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              icon,
-              const SizedBox(height: 2),
-              AnimatedDefaultTextStyle(
-                duration: duration,
-                style: tgStyle(10.5, w: selected ? FontWeight.w600 : FontWeight.w500, color: color),
-                child: Text(item.label, maxLines: 1, overflow: TextOverflow.fade, softWrap: false),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            icon,
+            const SizedBox(height: 2),
+            Text(
+              item.label,
+              maxLines: 1,
+              overflow: TextOverflow.fade,
+              softWrap: false,
+              style: tgStyle(
+                10.5,
+                w: selected ? FontWeight.w600 : FontWeight.w500,
+                color: color,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

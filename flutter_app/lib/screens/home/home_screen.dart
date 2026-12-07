@@ -72,6 +72,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBody: true,
       body: FadeIndexedStack(index: _index, children: _pages),
       bottomNavigationBar: TgBottomNav(
         currentIndex: _index,

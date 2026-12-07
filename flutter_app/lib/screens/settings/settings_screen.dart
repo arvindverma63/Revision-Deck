@@ -431,7 +431,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             if (ApiService.testMode) const TgFootnote('You are signed in with the shared test account.'),
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 20),
+              padding: EdgeInsets.fromLTRB(0, 20, 0, 20 + MediaQuery.paddingOf(context).bottom),
               child: Text('RevisionDeck for Android v$_kAppVersion',
                   textAlign: TextAlign.center, style: tgStyle(13, color: context.tg.sub)),
             ),
