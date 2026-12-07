@@ -41,6 +41,8 @@ match (true) {
     $uri === '/api/groups/list'                && $method === 'GET'  => require 'api/groups/list.php',
     $uri === '/api/groups/join'                && $method === 'POST' => require 'api/groups/join.php',
     $uri === '/api/groups/checkin'             && $method === 'POST' => require 'api/groups/checkin.php',
+    $uri === '/api/groups/messages'            && $method === 'GET'  => require 'api/groups/messages.php',
+    $uri === '/api/groups/send'                && $method === 'POST' => require 'api/groups/send.php',
     $uri === '/api/ai/generate-flashcards'     && $method === 'POST' => require 'api/ai/generate_flashcards.php',
     $uri === '/api/ai/solve-doubt'             && $method === 'POST' => require 'api/ai/solve_doubt.php',
     $uri === '/api/ai/generate-deck'           && $method === 'POST' => require 'api/ai/generate_deck.php',

@@ -4,22 +4,21 @@
 > "Changelog" sections at the end of every work session so the next session can resume
 > from the last step.
 
-_Last updated: 2026-12-05_
+_Last updated: 2026-12-07_
 
 ---
 
 ## 1. Current status (start here)
 
-**Last completed step (2026-12-05, night):** AI deck builder (topic, exam, your material, quantity, level; once, daily or weekly),
-scheduled decks with phone reminders, and a Notifications page with a bell badge. The backend is deployed and verified end to end.
+**Last completed step (2026-12-07):** Migrated group chat storage from Firestore to Hostinger MySQL (`group_messages` table, `GET /api/groups/messages`, `POST /api/groups/send`) and wired Firebase Cloud Messaging (`firebase_messaging` topic `group_<id>` + pure-PHP FCM HTTP v1 push in `backend/utils/fcm.php`) for realtime delivery. Added `google-services.json` locally, fixed `app/build.gradle.kts` (`kotlin-android`) and `pubspec.yaml` (`flutter_local_notifications >=22.3.3`), passed all 18 Flutter tests, and built `app-debug.apk`.
 
 **Next step:**
-1. On a phone (rebuild needed: new native plugin): create a daily schedule a few minutes ahead. Allow notifications,
-   check the reminder fires, tap it, and confirm Notifications opens and the deck is generated.
-2. Optional but recommended: add the Hostinger cron job (see 4.7) so decks are ready before the app is opened.
-3. Practise a deck, fill in the aspirant profile, and send a group chat message (Firestore rules still unverified, 6.4).
-2. Fix real OTP login (6.2) and restrict what the deploy exposes publicly (6.5).
-3. Optional: replace the invalid Gemini key (6.1). Flashcards already work via the Groq fallback.
+1. Push `main` to deploy the new MySQL chat endpoints + migration `007_group_messages.sql` to Hostinger.
+2. Optional (for instant FCM push instead of 4s fallback polling): add `FIREBASE_SERVICE_ACCOUNT_B64` (base64-encoded Firebase service account JSON) to GitHub Secrets and re-run deploy.
+3. Install the rebuilt debug APK on the phone and test sending/receiving group chat messages.
+4. On a phone: create a daily schedule a few minutes ahead, allow notifications, check the reminder fires, tap it, and confirm Notifications opens and the deck is generated.
+5. Optional but recommended: add the Hostinger cron job (see 4.7) so decks are ready before the app is opened.
+6. Restrict what the deploy exposes publicly (6.5) and optionally replace the invalid Gemini key (6.1).
 
 | Area | State |
 |---|---|
@@ -30,7 +29,7 @@ scheduled decks with phone reminders, and a Notifications page with a bell badge
 | Test login (no Firebase OTP) | ✅ Working, persists across restarts |
 | Google sign-in | ⏳ Code done; debug SHA-1 registered and new `google-services.json` installed (gitignored, keep a copy). Needs a test on a phone |
 | Real Phone OTP login | 🙈 Hidden (`kPhoneLoginEnabled = false` in onboarding_screen.dart); needs Firebase billing |
-| Group chat (Firestore) | 🔧 Hero-tag and empty-document-path crashes fixed; needs device re-test (rules unknown) |
+| Group chat (MySQL + FCM realtime) | ⏳ Written, tested (18 tests) & APK built; **awaiting push/deploy** to Hostinger (and optional `FIREBASE_SERVICE_ACCOUNT_B64` secret for instant FCM push) |
 | UI (compact Telegram style + animations) | ✅ analyze clean, 8 tests pass, APK builds |
 | CI/CD deploy | ✅ Works on push, but push currently blocked (6.0) |
 
@@ -264,10 +263,9 @@ Phone OTP is hidden; to bring it back set `kPhoneLoginEnabled = true` (needs the
 ### 6.3 ~~P1: Test mode isn't persisted~~ (done 2026-12-05)
 Now stored in `shared_preferences` (`ApiService.setTestMode`). The splash screen checks it.
 
-### 6.4 P1: Group chat on device / Firestore rules
-Chat now sends with `ApiService.currentUid` (test UID in test mode) and the profile name from `/users/me`.
-It's still untested on a phone, and Firestore security rules may reject writes from a test-mode user (no Firebase auth session).
-Verify on a device. If it's blocked, adjust the rules for dev, or sign test mode in with Firebase anonymous auth.
+### 6.4 ~~P1: Group chat on device / Firestore rules~~ (migrated to MySQL + FCM 2026-12-07)
+Group chat no longer uses Firestore (`firestore.googleapis.com` returned `403 Permission denied on the service`).
+Messages are stored in Hostinger MySQL (`group_messages`) via `GET /api/groups/messages` and `POST /api/groups/send`, with Firebase Cloud Messaging (`group_<id>` topics) for realtime delivery and automatic 4s fallback polling when `FIREBASE_SERVICE_ACCOUNT_B64` is not yet configured.
 
 ### 6.4b P2: Groups can only be created, not discovered
 `/groups/join` exists but there's no endpoint or UI for browsing other groups. Add `GET /groups/discover?exam=` and a "Find groups" entry.
@@ -283,6 +281,15 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ---
 
 ## 7. Changelog
+
+### 2026-12-07
+- **Group chat migrated to Hostinger MySQL + FCM realtime:**
+  - Diagnosed Firestore failure on device (`403 PERMISSION_DENIED: Permission denied on the service.` on `firestore.googleapis.com`).
+  - Removed `cloud_firestore` dependency; added `backend/migrations/007_group_messages.sql`, `backend/utils/groups.php`, `backend/utils/fcm.php` (pure-PHP FCM HTTP v1 topic push), `GET /api/groups/messages` (supports `after_id` incremental sync), and `POST /api/groups/send` (membership-checked, inserts UTC timestamp, triggers FCM `group_<id>` data push).
+  - Updated `deploy.yml` to pass optional `FIREBASE_SERVICE_ACCOUNT_B64` into `backend/.env`.
+  - Added `GroupMessage` model (`lib/models/group_message_model.dart`), updated `ChatService` and `GroupChatScreen` for MySQL load/send + optimistic bubbles + `FirebaseMessaging.onMessage` realtime updates + adaptive fallback polling (30s when FCM active, 4s otherwise) + retryable error state.
+  - Restored `google-services.json` locally (gitignored), added `kotlin-android` plugin in `app/build.gradle.kts`, and relaxed `flutter_local_notifications` constraint to `>=22.3.3 <24.0.0` for Dart 3.11.3 compatibility.
+  - Verified: PHP syntax lint clean across all new/edited PHP files, `flutter analyze` clean on modified Dart files, 18 unit tests passing, `flutter build apk --debug` succeeded.
 
 ### 2026-12-05 (night, 5)
 - Google sign-in added (Continue with Google + dev test account); phone-number login hidden behind `kPhoneLoginEnabled`.

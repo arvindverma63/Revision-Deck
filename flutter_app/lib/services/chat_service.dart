@@ -1,40 +1,60 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
+import '../models/group_message_model.dart';
+import 'api_service.dart';
 
 class ChatService {
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  static String topicForGroup(int groupId) => 'group_$groupId';
 
-  Future<void> sendMessage({
-    required String groupId,
-    required String userId,
+  Future<({List<GroupMessage> messages, bool fcmEnabled})> fetchMessages(
+    ApiService api,
+    int groupId, {
+    int afterId = 0,
+  }) async {
+    final res = await api.get('/groups/messages', params: {
+      'group_id': groupId,
+      if (afterId > 0) 'after_id': afterId,
+    });
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    final raw = (data['messages'] as List?) ?? const [];
+    final messages = raw
+        .map((j) => GroupMessage.fromJson(Map<String, dynamic>.from(j as Map)))
+        .toList();
+    return (
+      messages: messages,
+      fcmEnabled: data['fcm_enabled'] == true,
+    );
+  }
+
+  Future<GroupMessage> sendMessage(
+    ApiService api, {
+    required int groupId,
     required String userName,
     required String message,
   }) async {
-    await _db
-        .collection('groups')
-        .doc(groupId)
-        .collection('messages')
-        .add({
-      'userId': userId,
-      'userName': userName,
+    final res = await api.post('/groups/send', {
+      'group_id': groupId,
+      'user_name': userName,
       'message': message,
-      'timestamp': FieldValue.serverTimestamp(),
     });
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    return GroupMessage.fromJson(Map<String, dynamic>.from(data['message'] as Map));
   }
 
-  Stream<QuerySnapshot> getMessages(String groupId) {
-    return _db
-        .collection('groups')
-        .doc(groupId)
-        .collection('messages')
-        .orderBy('timestamp')
-        .snapshots();
+  Future<void> subscribeToGroup(int groupId) async {
+    if (kIsWeb) return;
+    try {
+      await FirebaseMessaging.instance.subscribeToTopic(topicForGroup(groupId));
+    } catch (_) {
+      // Realtime push is an optimization; MySQL sync still works if FCM topic subscription fails.
+    }
   }
 
-  Future<String> createGroupChat(String groupName) async {
-    final doc = await _db.collection('groups').add({
-      'name': groupName,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-    return doc.id;
+  Stream<GroupMessage> realtimeStream(int groupId) {
+    if (kIsWeb) return const Stream.empty();
+    return FirebaseMessaging.onMessage
+        .map((m) => GroupMessage.fromFcmData(m.data))
+        .where((m) => m != null && m.groupId == groupId)
+        .cast<GroupMessage>();
   }
 }

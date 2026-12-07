@@ -5,6 +5,7 @@ import 'package:revision_deck/widgets/chat_widgets.dart';
 import 'package:revision_deck/models/aspirant_profile.dart';
 import 'package:revision_deck/models/schedule_model.dart';
 import 'package:revision_deck/models/history_model.dart';
+import 'package:revision_deck/models/group_message_model.dart';
 
 void main() {
   group('practice history helpers', () {
@@ -134,5 +135,50 @@ void main() {
   test('richMessage strips markdown headings and bold markers', () {
     final span = richMessage('## Title\nA **key** idea', const TextStyle());
     expect(span.toPlainText(), 'Title\nA key idea');
+  });
+
+  group('GroupMessage', () {
+    test('parses API JSON and FCM payloads', () {
+      final apiMsg = GroupMessage.fromJson({
+        'id': 12,
+        'group_id': 3,
+        'user_id': 'u1',
+        'user_name': 'Aarav',
+        'message': 'Hello!',
+        'created_at': '2026-12-07T05:30:00Z',
+      });
+      expect(apiMsg.id, 12);
+      expect(apiMsg.groupId, 3);
+      expect(apiMsg.userName, 'Aarav');
+      expect(apiMsg.pending, isFalse);
+
+      final fcmMsg = GroupMessage.fromFcmData({
+        'type': 'group_chat',
+        'message_id': '13',
+        'group_id': '3',
+        'user_id': 'u2',
+        'user_name': '',
+        'message': 'Hi there',
+        'created_at': '2026-12-07T05:31:00Z',
+      });
+      expect(fcmMsg, isNotNull);
+      expect(fcmMsg!.id, 13);
+      expect(fcmMsg.userName, 'Student');
+      expect(GroupMessage.fromFcmData({'type': 'other'}), isNull);
+    });
+
+    test('mergeMessages deduplicates, sorts by id, and keeps pending messages last', () {
+      final t = DateTime(2026, 12, 7, 11, 0);
+      final pending = GroupMessage(
+        id: -1, groupId: 3, userId: 'u1', userName: 'Me', message: 'Sending', createdAt: t, pending: true,
+      );
+      final m2 = GroupMessage(id: 2, groupId: 3, userId: 'u2', userName: 'B', message: 'Two', createdAt: t);
+      final m1 = GroupMessage(id: 1, groupId: 3, userId: 'u1', userName: 'A', message: 'One', createdAt: t);
+      final m2Dup = GroupMessage(id: 2, groupId: 3, userId: 'u2', userName: 'B', message: 'Two', createdAt: t);
+
+      final merged = GroupMessage.mergeMessages([m2, pending], [m1, m2Dup]);
+      expect(merged.map((m) => m.id).toList(), [1, 2, -1]);
+      expect(merged.last.pending, isTrue);
+    });
   });
 }

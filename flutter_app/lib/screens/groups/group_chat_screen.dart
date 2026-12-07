@@ -1,10 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 import '../../services/chat_service.dart';
 import '../../services/api_service.dart';
 import '../../models/group_model.dart';
+import '../../models/group_message_model.dart';
 import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
@@ -21,16 +22,25 @@ class GroupChatScreen extends StatefulWidget {
 class _GroupChatScreenState extends State<GroupChatScreen> {
   final _input = TextEditingController();
   final _chat = ChatService();
-  late final String _firestoreId = (widget.group.firestoreId ?? '').trim().isNotEmpty
-      ? widget.group.firestoreId!.trim()
-      : widget.group.id.toString();
-  late final Stream<QuerySnapshot> _messages = _chat.getMessages(_firestoreId);
+
+  List<GroupMessage> _messages = [];
+  bool _loading = true;
+  bool _syncing = false;
+  bool _fcmEnabled = false;
+  String? _error;
   String _myName = 'Student';
+  int _tempId = -1;
+
+  StreamSubscription<GroupMessage>? _fcmSub;
+  Timer? _pollTimer;
+  AppLifecycleListener? _lifecycle;
 
   @override
   void initState() {
     super.initState();
     _loadName();
+    _initChat();
+    _lifecycle = AppLifecycleListener(onResume: _syncNew);
   }
 
   Future<void> _loadName() async {
@@ -44,17 +54,126 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     }
   }
 
+  int get _lastConfirmedId {
+    var maxId = 0;
+    for (final m in _messages) {
+      if (!m.pending && m.id > maxId) maxId = m.id;
+    }
+    return maxId;
+  }
+
+  Future<void> _initChat() async {
+    final api = context.read<ApiService>();
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    await _chat.subscribeToGroup(widget.group.id);
+    _fcmSub ??= _chat.realtimeStream(widget.group.id).listen(_onRealtimeMessage);
+
+    try {
+      final res = await _chat.fetchMessages(api, widget.group.id);
+      if (!mounted) return;
+      setState(() {
+        _messages = GroupMessage.mergeMessages(_messages, res.messages);
+        _fcmEnabled = res.fcmEnabled;
+        _loading = false;
+        _error = null;
+      });
+      _startPollTimer();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = apiErrorMessage(e);
+      });
+    }
+  }
+
+  void _startPollTimer() {
+    _pollTimer?.cancel();
+    // With FCM active, push handles realtime delivery and polling acts as a light 30s safety net.
+    final interval = Duration(seconds: _fcmEnabled ? 30 : 4);
+    _pollTimer = Timer.periodic(interval, (_) => _syncNew());
+  }
+
+  void _onRealtimeMessage(GroupMessage msg) {
+    if (!mounted) return;
+    final prevLast = _lastConfirmedId;
+    setState(() {
+      _messages = GroupMessage.mergeMessages(_messages, [msg]);
+    });
+    if (prevLast > 0 && msg.id > prevLast + 1) {
+      _syncNew();
+    }
+  }
+
+  Future<void> _syncNew() async {
+    if (_loading || _syncing || !mounted) return;
+    _syncing = true;
+    try {
+      final res = await _chat.fetchMessages(
+        context.read<ApiService>(),
+        widget.group.id,
+        afterId: _lastConfirmedId,
+      );
+      if (!mounted) return;
+      final fcmChanged = res.fcmEnabled != _fcmEnabled;
+      if (res.messages.isNotEmpty || fcmChanged) {
+        setState(() {
+          _messages = GroupMessage.mergeMessages(_messages, res.messages);
+          _fcmEnabled = res.fcmEnabled;
+        });
+        if (fcmChanged) _startPollTimer();
+      }
+    } catch (_) {
+      // Ignore background sync errors; next FCM push or poll will retry.
+    } finally {
+      _syncing = false;
+    }
+  }
+
   Future<void> _send() async {
     final text = _input.text.trim();
     final uid = ApiService.currentUid;
     if (text.isEmpty || uid == null) return;
+
+    final pendingId = _tempId--;
+    final pendingMsg = GroupMessage(
+      id: pendingId,
+      groupId: widget.group.id,
+      userId: uid,
+      userName: _myName,
+      message: text,
+      createdAt: DateTime.now(),
+      pending: true,
+    );
+
     _input.clear();
+    setState(() {
+      _messages = [..._messages, pendingMsg];
+    });
+
     try {
-      await _chat.sendMessage(groupId: _firestoreId, userId: uid, userName: _myName, message: text);
-    } catch (_) {
+      final saved = await _chat.sendMessage(
+        context.read<ApiService>(),
+        groupId: widget.group.id,
+        userName: _myName,
+        message: text,
+      );
       if (!mounted) return;
+      setState(() {
+        final withoutTemp = _messages.where((m) => m.id != pendingId).toList();
+        _messages = GroupMessage.mergeMessages(withoutTemp, [saved]);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _messages = _messages.where((m) => m.id != pendingId).toList();
+      });
       _input.text = text;
-      showTgSnack(context, "Message not sent. Check your connection and try again.");
+      showTgSnack(context, apiErrorMessage(e, 'Message not sent. Check your connection and try again.'));
     }
   }
 
@@ -111,30 +230,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       body: TgChatBackground(
         child: Column(
           children: [
-            Expanded(
-              child: StreamBuilder<QuerySnapshot>(
-                stream: _messages,
-                builder: (_, snap) {
-                  if (snap.hasError) {
-                    return const TgServicePill(
-                      title: "Couldn't load messages",
-                      message: 'Check your connection and reopen the chat.',
-                    );
-                  }
-                  if (snap.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator(color: Colors.white));
-                  }
-                  final docs = snap.data?.docs ?? [];
-                  if (docs.isEmpty) {
-                    return const TgServicePill(
-                      title: 'No messages here yet',
-                      message: 'Say hello to start the conversation.',
-                    );
-                  }
-                  return _MessageList(docs: docs, myUid: myUid);
-                },
-              ),
-            ),
+            Expanded(child: _buildBody(myUid)),
             TgChatInput(controller: _input, onSend: _send),
           ],
         ),
@@ -142,41 +238,51 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     );
   }
 
+  Widget _buildBody(String myUid) {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator(color: Colors.white));
+    }
+    if (_error != null && _messages.isEmpty) {
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          TgServicePill(title: "Couldn't load messages", message: _error),
+          TextButton.icon(
+            onPressed: _initChat,
+            icon: const Icon(Icons.refresh, color: Colors.white),
+            label: Text('Try again', style: tgStyle(15, w: FontWeight.w500, color: Colors.white)),
+          ),
+        ],
+      );
+    }
+    if (_messages.isEmpty) {
+      return const TgServicePill(
+        title: 'No messages here yet',
+        message: 'Say hello to start the conversation.',
+      );
+    }
+    return _MessageList(messages: _messages, myUid: myUid);
+  }
+
   @override
   void dispose() {
+    _pollTimer?.cancel();
+    _fcmSub?.cancel();
+    _lifecycle?.dispose();
     _input.dispose();
     super.dispose();
   }
 }
 
-class _Msg {
-  final String text;
-  final String userId;
-  final String userName;
-  final DateTime? time;
-  _Msg(this.text, this.userId, this.userName, this.time);
-}
-
 class _MessageList extends StatelessWidget {
-  final List<QueryDocumentSnapshot> docs;
+  final List<GroupMessage> messages;
   final String myUid;
-  const _MessageList({required this.docs, required this.myUid});
+  const _MessageList({required this.messages, required this.myUid});
 
   @override
   Widget build(BuildContext context) {
-    final msgs = docs.map((d) {
-      final m = d.data()! as Map<String, dynamic>;
-      final ts = m['timestamp'];
-      return _Msg(
-        (m['message'] ?? '') as String,
-        (m['userId'] ?? '') as String,
-        (m['userName'] ?? 'Student') as String,
-        ts is Timestamp ? ts.toDate() : null,
-      );
-    }).toList();
-
     // Newest first, because the list is reversed so it stays anchored to the bottom.
-    final reversed = msgs.reversed.toList();
+    final reversed = messages.reversed.toList();
     return ListView.builder(
       reverse: true,
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
@@ -186,21 +292,22 @@ class _MessageList extends StatelessWidget {
         final newer = i > 0 ? reversed[i - 1] : null;
         final older = i < reversed.length - 1 ? reversed[i + 1] : null;
         final isMe = m.userId == myUid;
-        final time = m.time ?? DateTime.now();
-        final firstOfRun = older == null || older.userId != m.userId ||
-            (older.time != null && !isSameDay(older.time!, time));
+        final time = m.createdAt;
+        final firstOfRun = older == null ||
+            older.userId != m.userId ||
+            !isSameDay(older.createdAt, time);
         final lastOfRun = newer == null || newer.userId != m.userId;
-        final showDate = older == null || (older.time != null && !isSameDay(older.time!, time));
+        final showDate = older == null || !isSameDay(older.createdAt, time);
 
         return Column(
           children: [
             if (showDate) TgDatePill(formatDay(time)),
             TgBubble(
-              text: m.text,
+              text: m.message,
               isMe: isMe,
               senderName: !isMe && firstOfRun ? m.userName : null,
               time: time,
-              pending: m.time == null,
+              pending: m.pending,
               tail: lastOfRun,
               showAvatarSpace: true,
               avatar: TgAvatar(name: m.userName, size: 34),
