@@ -147,12 +147,12 @@ extension TgThemeContext on BuildContext {
 /// Persists the user's light / dark / system theme preference.
 class ThemeController {
   static const _prefKey = 'theme_mode';
-  static final ValueNotifier<ThemeMode> mode = ValueNotifier<ThemeMode>(ThemeMode.system);
+  static final ValueNotifier<ThemeMode> mode = ValueNotifier<ThemeMode>(ThemeMode.light);
 
   static ThemeMode parse(String? raw) => switch (raw) {
-        'light' => ThemeMode.light,
         'dark' => ThemeMode.dark,
-        _ => ThemeMode.system,
+        'system' => ThemeMode.system,
+        _ => ThemeMode.light,
       };
 
   static String serialize(ThemeMode m) => switch (m) {

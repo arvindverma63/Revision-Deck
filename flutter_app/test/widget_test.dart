@@ -242,7 +242,7 @@ void main() {
       expect(ThemeController.parse('dark'), ThemeMode.dark);
       expect(ThemeController.parse('light'), ThemeMode.light);
       expect(ThemeController.parse('system'), ThemeMode.system);
-      expect(ThemeController.parse(null), ThemeMode.system);
+      expect(ThemeController.parse(null), ThemeMode.light);
       expect(ThemeController.serialize(ThemeMode.dark), 'dark');
       expect(ThemeController.labelFor(ThemeMode.system), 'System default');
     });

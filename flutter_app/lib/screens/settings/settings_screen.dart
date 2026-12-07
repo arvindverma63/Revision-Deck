@@ -284,7 +284,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       final picked = await showTgPicker<ThemeMode>(
                         context,
                         title: 'Theme',
-                        options: const [ThemeMode.system, ThemeMode.light, ThemeMode.dark],
+                        options: const [ThemeMode.light, ThemeMode.dark, ThemeMode.system],
                         selected: current,
                         labelOf: ThemeController.labelFor,
                       );
