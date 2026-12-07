@@ -283,6 +283,9 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ## 7. Changelog
 
 ### 2026-12-07
+- **Partner connection requests & 1-on-1 direct messaging:**
+  - Added migration `012_direct_messages.sql`, `backend/utils/dm.php`, `POST /api/match/respond` (`accept`/`decline`), mutual auto-accept in `POST /api/match/request`, `match_direction` in `GET /api/match/suggest`, and DM endpoints (`GET /api/dm/threads`, `GET /api/dm/messages`, `POST /api/dm/send`, `POST /api/dm/upload-image`).
+  - Added `DirectChatScreen` (`lib/screens/matching/direct_chat_screen.dart`), shared `AttachmentPreviewBar` / `ChatBubbleImage` in `chat_widgets.dart`, `Message` button in `UserProfileSheet` & `MatchScreen` (so any aspirant can message or connect regardless of exam field), and **Direct messages** + **Connection requests** (Accept/Decline) sections on `MatchScreen`.
 - **Study partners field-first ranking:**
   - Updated `GET /api/match/suggest` so all active non-rejected aspirants in the DB are listed (up to 30, returning `same_field` and `match_status`), sorting same-exam / same-branch partners first on top and showing other-field partners underneath instead of returning an empty list.
   - Updated `MatchScreen` (`lib/screens/matching/match_screen.dart`) with **Same field · Top matches** and **Other study partners** sections, exam search, and persistent `Sent` / `Connected` button states.

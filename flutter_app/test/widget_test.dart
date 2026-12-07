@@ -7,6 +7,7 @@ import 'package:revision_deck/models/schedule_model.dart';
 import 'package:revision_deck/models/history_model.dart';
 import 'package:revision_deck/models/group_message_model.dart';
 import 'package:revision_deck/models/social_models.dart';
+import 'package:revision_deck/services/chat_service.dart';
 import 'package:revision_deck/utils/image_presets.dart';
 import 'package:revision_deck/widgets/story_widgets.dart';
 
@@ -172,6 +173,29 @@ void main() {
       expect(fcmMsg.userName, 'Student');
       expect(fcmMsg.imageUrl, 'https://i.ibb.co/demo/photo.jpg');
       expect(GroupMessage.fromFcmData({'type': 'other'}), isNull);
+
+      final dmMsg = GroupMessage.fromJson({
+        'id': 42,
+        'sender_id': 'u_peer',
+        'user_name': 'Suraj',
+        'message': 'Let us revise DBMS today',
+        'created_at': '2026-12-07T08:00:00Z',
+      });
+      expect(dmMsg.userId, 'u_peer');
+      expect(dmMsg.groupId, 0);
+
+      final dmPush = GroupMessage.fromDmFcmData({
+        'type': 'direct_chat',
+        'message_id': '43',
+        'sender_id': 'u_peer',
+        'user_name': 'Suraj',
+        'message': 'Ping!',
+        'created_at': '2026-12-07T08:01:00Z',
+      });
+      expect(dmPush, isNotNull);
+      expect(dmPush!.id, 43);
+      expect(dmPush.userId, 'u_peer');
+      expect(ChatService.topicForDm('u_b', 'u_a'), ChatService.topicForDm('u_a', 'u_b'));
     });
 
     test('mergeMessages deduplicates, sorts by id, and keeps pending messages last', () {

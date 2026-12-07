@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:image_picker/image_picker.dart';
@@ -373,7 +371,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
           children: [
             Expanded(child: _buildBody(myUid)),
             if (_pendingImagePath != null)
-              _AttachmentPreviewBar(
+              AttachmentPreviewBar(
                 path: _pendingImagePath!,
                 onClear: () => setState(() => _pendingImagePath = null),
               ),
@@ -432,43 +430,6 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     _lifecycle?.dispose();
     _input.dispose();
     super.dispose();
-  }
-}
-
-class _AttachmentPreviewBar extends StatelessWidget {
-  final String path;
-  final VoidCallback onClear;
-  const _AttachmentPreviewBar({required this.path, required this.onClear});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.tg;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
-      decoration: BoxDecoration(
-        color: c.surface,
-        border: Border(top: BorderSide(color: c.divider, width: 0.7)),
-      ),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: kIsWeb
-                ? const SizedBox(width: 48, height: 48, child: Icon(Icons.image, color: kPrimary))
-                : Image.file(File(path), width: 48, height: 48, fit: BoxFit.cover),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text('Image ready to send', style: tgStyle(14, w: FontWeight.w500, color: kPrimary)),
-          ),
-          IconButton(
-            icon: Icon(Icons.close, color: c.sub, size: 20),
-            tooltip: 'Remove image',
-            onPressed: onClear,
-          ),
-        ],
-      ),
-    );
   }
 }
 
@@ -542,110 +503,12 @@ class _MessageList extends StatelessWidget {
                 ),
                 onLinkTap: (url) => openChatLink(context, url),
                 media: (m.imageUrl != null || m.localImagePath != null)
-                    ? _BubbleImage(imageUrl: m.imageUrl, localPath: m.localImagePath)
+                    ? ChatBubbleImage(imageUrl: m.imageUrl, localPath: m.localImagePath)
                     : null,
               ),
           ],
         );
       },
-    );
-  }
-}
-
-class _BubbleImage extends StatelessWidget {
-  final String? imageUrl;
-  final String? localPath;
-  const _BubbleImage({this.imageUrl, this.localPath});
-
-  @override
-  Widget build(BuildContext context) {
-    final maxWidth = MediaQuery.of(context).size.width * 0.65;
-    final Widget img;
-    if (localPath != null && !kIsWeb) {
-      img = Image.file(
-        File(localPath!),
-        width: maxWidth,
-        height: 200,
-        fit: BoxFit.cover,
-      );
-    } else if (imageUrl != null) {
-      final cacheW = (maxWidth * MediaQuery.devicePixelRatioOf(context)).round().clamp(300, 1200);
-      img = Image.network(
-        imageUrl!,
-        width: maxWidth,
-        height: 200,
-        cacheWidth: cacheW,
-        gaplessPlayback: true,
-        fit: BoxFit.cover,
-        loadingBuilder: (_, child, progress) {
-          if (progress == null) return child;
-          return SizedBox(
-            width: maxWidth,
-            height: 160,
-            child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-          );
-        },
-        errorBuilder: (_, __, ___) => SizedBox(
-          width: maxWidth,
-          height: 110,
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.broken_image_outlined, color: context.tg.sub, size: 28),
-                const SizedBox(height: 4),
-                Text('Image unavailable', style: tgStyle(12, color: context.tg.sub)),
-              ],
-            ),
-          ),
-        ),
-      );
-    } else {
-      return const SizedBox.shrink();
-    }
-
-    return GestureDetector(
-      onTap: imageUrl == null && (localPath == null || kIsWeb)
-          ? null
-          : () => showDialog<void>(
-                context: context,
-                builder: (_) => _FullImageDialog(imageUrl: imageUrl, localPath: localPath),
-              ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(10),
-        child: img,
-      ),
-    );
-  }
-}
-
-class _FullImageDialog extends StatelessWidget {
-  final String? imageUrl;
-  final String? localPath;
-  const _FullImageDialog({this.imageUrl, this.localPath});
-
-  @override
-  Widget build(BuildContext context) {
-    final child = localPath != null && !kIsWeb
-        ? Image.file(File(localPath!), fit: BoxFit.contain)
-        : Image.network(imageUrl!, fit: BoxFit.contain);
-    return Dialog.fullscreen(
-      backgroundColor: Colors.black,
-      child: Stack(
-        children: [
-          Center(child: InteractiveViewer(child: child)),
-          Positioned(
-            top: 12,
-            right: 12,
-            child: SafeArea(
-              child: IconButton(
-                icon: const Icon(Icons.close, color: Colors.white, size: 28),
-                onPressed: () => Navigator.pop(context),
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -165,7 +165,7 @@ class GroupMessage {
     return GroupMessage(
       id: rawId is num ? rawId.toInt() : int.tryParse(rawId.toString()) ?? 0,
       groupId: rawGroupId is num ? rawGroupId.toInt() : int.tryParse(rawGroupId.toString()) ?? 0,
-      userId: (json['user_id'] ?? '').toString(),
+      userId: (json['user_id'] ?? json['sender_id'] ?? '').toString(),
       userName: ((json['user_name'] ?? '').toString().trim().isEmpty)
           ? 'Student'
           : json['user_name'].toString(),
@@ -200,6 +200,30 @@ class GroupMessage {
       userName: name.isEmpty ? 'Student' : name,
       message: text,
       msgType: msgType,
+      imageUrl: imageUrl,
+      createdAt: (parsedDate ?? DateTime.now()).toLocal(),
+    );
+  }
+
+  /// Parses a realtime 1-on-1 DM FCM data payload into a GroupMessage, or returns null.
+  static GroupMessage? fromDmFcmData(Map<String, dynamic> data) {
+    if (data['type'] != 'direct_chat') return null;
+    final id = int.tryParse((data['message_id'] ?? '').toString()) ?? 0;
+    final text = (data['message'] ?? '').toString();
+    final rawImg = (data['image_url'] ?? '').toString().trim();
+    final imageUrl = rawImg.isEmpty ? null : rawImg;
+    final senderId = (data['sender_id'] ?? '').toString();
+    if (id <= 0 || senderId.isEmpty || (text.isEmpty && imageUrl == null)) return null;
+    final parsedDate = DateTime.tryParse((data['created_at'] ?? '').toString());
+    final name = (data['user_name'] ?? '').toString().trim();
+    final av = (data['user_avatar'] ?? '').toString().trim();
+    return GroupMessage(
+      id: id,
+      groupId: 0,
+      userId: senderId,
+      userName: name.isEmpty ? 'Student' : name,
+      userAvatar: av.isEmpty ? null : av,
+      message: text,
       imageUrl: imageUrl,
       createdAt: (parsedDate ?? DateTime.now()).toLocal(),
     );

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../app_theme.dart';
 import '../models/social_models.dart';
+import '../models/user_model.dart';
+import '../screens/matching/direct_chat_screen.dart';
 import '../services/api_service.dart';
 import '../services/chat_service.dart';
 import 'story_widgets.dart';
@@ -159,17 +161,58 @@ class _UserProfileSheetState extends State<UserProfileSheet> {
                       ].join(' · '),
                       style: tgStyle(14, color: c.sub),
                     ),
-                    if (stories.isNotEmpty) ...[
+                    if (stories.isNotEmpty || u.id != ApiService.currentUid) ...[
                       const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        onPressed: () => _openStories(u, stories),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 36),
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          shape: const StadiumBorder(),
-                        ),
-                        icon: const Icon(Icons.play_circle_outline, size: 18),
-                        label: Text('View ${stories.length} ${stories.length == 1 ? 'story' : 'stories'}'),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          if (stories.isNotEmpty)
+                            OutlinedButton.icon(
+                              onPressed: () => _openStories(u, stories),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 36),
+                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                shape: const StadiumBorder(),
+                              ),
+                              icon: const Icon(Icons.play_circle_outline, size: 18),
+                              label: Text('View ${stories.length} ${stories.length == 1 ? 'story' : 'stories'}'),
+                            ),
+                          if (u.id != ApiService.currentUid)
+                            FilledButton.icon(
+                              onPressed: () {
+                                Navigator.pop(context);
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => DirectChatScreen(
+                                      peer: UserModel(
+                                        id: u.id,
+                                        name: u.name,
+                                        avatarUrl: u.avatarUrl,
+                                        phone: '',
+                                        exam: u.exam,
+                                        targetYear: u.targetYear,
+                                        city: u.city,
+                                        level: u.level,
+                                        studyTime: u.studyTime,
+                                        studyStyle: u.studyStyle,
+                                        streak: u.streak,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 36),
+                                padding: const EdgeInsets.symmetric(horizontal: 18),
+                                shape: const StadiumBorder(),
+                              ),
+                              icon: const Icon(Icons.chat_bubble_outline, size: 17),
+                              label: const Text('Message'),
+                            ),
+                        ],
                       ),
                     ],
                     const SizedBox(height: 14),

@@ -1,0 +1,65 @@
+<?php
+require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../middleware/auth.php';
+require_once __DIR__ . '/../../utils/response.php';
+require_once __DIR__ . '/../../utils/groups.php';
+require_once __DIR__ . '/../../utils/dm.php';
+require_once __DIR__ . '/../../utils/fcm.php';
+
+$uid      = authenticate();
+$input    = json_decode(file_get_contents('php://input'), true);
+$peerId   = trim((string) ($input['peer_id'] ?? ''));
+$message  = trim((string) ($input['message'] ?? ''));
+$imageUrl = trim((string) ($input['image_url'] ?? ''));
+
+if ($peerId === '' || $peerId === $uid) {
+    sendError('Valid peer_id is required');
+}
+if ($message === '' && $imageUrl === '') {
+    sendError('Message or image is required');
+}
+if (mb_strlen($message, 'UTF-8') > 2000) {
+    sendError('Message is too long (max 2000 characters)');
+}
+if ($imageUrl !== '' && (!preg_match('#^https?://#i', $imageUrl) || mb_strlen($imageUrl, 'UTF-8') > 500)) {
+    sendError('Invalid image_url');
+}
+
+$db = getDB();
+$pStmt = $db->prepare('SELECT id FROM users WHERE id = ?');
+$pStmt->execute([$peerId]);
+if (!$pStmt->fetch()) {
+    sendError('User not found', 404);
+}
+
+$userName = resolveSenderName($db, $uid, (string) ($input['user_name'] ?? ''));
+
+$db->prepare(
+    'INSERT INTO direct_messages (sender_id, receiver_id, message, image_url, created_at)
+     VALUES (?, ?, ?, ?, UTC_TIMESTAMP())'
+)->execute([$uid, $peerId, $message, $imageUrl !== '' ? $imageUrl : null]);
+
+$msgId   = (int) $db->lastInsertId();
+$rowStmt = $db->prepare('SELECT id, sender_id, receiver_id, message, image_url, created_at FROM direct_messages WHERE id = ?');
+$rowStmt->execute([$msgId]);
+$avatars = loadUserAvatarsByIds($db, [$uid]);
+$msg     = formatDmMessageRow($rowStmt->fetch(), $userName, $avatars[$uid] ?? null);
+
+$topic     = dmFcmTopic($uid, $peerId);
+$fcmPushed = fcmSendTopic($topic, [
+    'type'        => 'direct_chat',
+    'dm_topic'    => $topic,
+    'message_id'  => (string) $msg['id'],
+    'sender_id'   => $msg['sender_id'],
+    'receiver_id' => $msg['receiver_id'],
+    'user_name'   => $msg['user_name'],
+    'user_avatar' => $msg['user_avatar'] ?? '',
+    'message'     => $msg['message'],
+    'image_url'   => $msg['image_url'] ?? '',
+    'created_at'  => $msg['created_at'],
+]);
+
+sendSuccess([
+    'message'    => $msg,
+    'fcm_pushed' => $fcmPushed,
+], 'Message sent');

@@ -30,7 +30,11 @@ $stmt = $db->prepare(
             (SELECT m.status FROM matches m
              WHERE (m.user_id = ? AND m.matched_user_id = u.id)
                 OR (m.matched_user_id = ? AND m.user_id = u.id)
-             ORDER BY m.id DESC LIMIT 1) AS match_status
+             ORDER BY m.id DESC LIMIT 1) AS match_status,
+            (SELECT m.user_id FROM matches m
+             WHERE (m.user_id = ? AND m.matched_user_id = u.id)
+                OR (m.matched_user_id = ? AND m.user_id = u.id)
+             ORDER BY m.id DESC LIMIT 1) AS match_initiator
      FROM users u
      LEFT JOIN aspirant_profiles ap ON ap.user_id = u.id
      WHERE u.id != ?
@@ -44,7 +48,7 @@ $stmt = $db->prepare(
      ORDER BY u.last_active DESC
      LIMIT 80"
 );
-$stmt->execute([$uid, $uid, $uid, $uid, $uid]);
+$stmt->execute([$uid, $uid, $uid, $uid, $uid, $uid, $uid]);
 $candidates = $stmt->fetchAll();
 
 function normField(?string $value): string {
@@ -97,19 +101,27 @@ function evaluatePartnerMatch(array $me, array $other): array {
     ];
 }
 
-$scored = array_map(function ($c) use ($me) {
-    $eval   = evaluatePartnerMatch($me, $c);
-    $status = $c['match_status'] ?? null;
-    unset($c['match_status'], $c['aspirant_branch']);
+$scored = array_map(function ($c) use ($me, $uid) {
+    $eval      = evaluatePartnerMatch($me, $c);
+    $status    = $c['match_status'] ?? null;
+    $initiator = $c['match_initiator'] ?? null;
+    $direction = $status ? ($initiator === $uid ? 'outgoing' : 'incoming') : null;
+    unset($c['match_status'], $c['match_initiator'], $c['aspirant_branch']);
     return [
-        'user'         => $c,
-        'score'        => $eval['score'],
-        'same_field'   => $eval['same_field'],
-        'match_status' => $status,
+        'user'            => $c,
+        'score'           => $eval['score'],
+        'same_field'      => $eval['same_field'],
+        'match_status'    => $status,
+        'match_direction' => $direction,
     ];
 }, $candidates);
 
 usort($scored, function ($a, $b) {
+    $inA = ($a['match_status'] === 'pending' && $a['match_direction'] === 'incoming') ? 1 : 0;
+    $inB = ($b['match_status'] === 'pending' && $b['match_direction'] === 'incoming') ? 1 : 0;
+    if ($inA !== $inB) {
+        return $inB <=> $inA;
+    }
     $fieldCmp = ((int) $b['same_field']) <=> ((int) $a['same_field']);
     if ($fieldCmp !== 0) {
         return $fieldCmp;

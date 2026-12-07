@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../models/group_message_model.dart';
 import '../models/group_model.dart';
 import '../models/social_models.dart';
+import '../models/user_model.dart';
 import 'api_service.dart';
 
 class ChatService {
@@ -227,5 +228,89 @@ class ChatService {
         .where((d) =>
             (d['type'] == 'group_chat' || d['type'] == 'group_poll_vote') &&
             d['group_id']?.toString() == '$groupId');
+  }
+
+  static String topicForDm(String uidA, String uidB) {
+    final cleanA = uidA.replaceAll(RegExp(r'[^A-Za-z0-9_.~-]'), '');
+    final cleanB = uidB.replaceAll(RegExp(r'[^A-Za-z0-9_.~-]'), '');
+    final pair = [cleanA, cleanB]..sort();
+    return 'dm_${pair[0]}_${pair[1]}';
+  }
+
+  Future<String> respondToMatch(ApiService api, {required String userId, required String action}) async {
+    final res = await api.post('/match/respond', {'user_id': userId, 'action': action});
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    return (data['status'] ?? action).toString();
+  }
+
+  Future<List<({UserModel user, String lastMessage, DateTime lastAt, bool lastFromMe})>> fetchDmThreads(
+      ApiService api) async {
+    final res = await api.get('/dm/threads');
+    final raw = (res.data['data'] as List?) ?? const [];
+    return raw.map((j) {
+      final m = Map<String, dynamic>.from(j as Map);
+      return (
+        user: UserModel.fromJson(Map<String, dynamic>.from(m['user'] as Map)),
+        lastMessage: (m['last_message'] ?? '').toString(),
+        lastAt: (DateTime.tryParse((m['last_at'] ?? '').toString()) ?? DateTime.now()).toLocal(),
+        lastFromMe: m['last_from_me'] == true,
+      );
+    }).toList();
+  }
+
+  Future<({List<GroupMessage> messages, bool fcmEnabled})> fetchDmMessages(
+    ApiService api,
+    String peerId, {
+    int afterId = 0,
+  }) async {
+    final res = await api.get('/dm/messages', params: {
+      'peer_id': peerId,
+      if (afterId > 0) 'after_id': afterId,
+    });
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    final raw = (data['messages'] as List?) ?? const [];
+    return (
+      messages: raw.map((j) => GroupMessage.fromJson(Map<String, dynamic>.from(j as Map))).toList(),
+      fcmEnabled: data['fcm_enabled'] == true,
+    );
+  }
+
+  Future<String> uploadDmImage(ApiService api, {required String filePath}) async {
+    final form = FormData.fromMap({'image': await MultipartFile.fromFile(filePath)});
+    final res = await api.postMultipart('/dm/upload-image', form);
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    return (data['url'] ?? '').toString();
+  }
+
+  Future<GroupMessage> sendDmMessage(
+    ApiService api, {
+    required String peerId,
+    required String userName,
+    String message = '',
+    String? imageUrl,
+  }) async {
+    final res = await api.post('/dm/send', {
+      'peer_id': peerId,
+      'user_name': userName,
+      'message': message,
+      if (imageUrl != null && imageUrl.isNotEmpty) 'image_url': imageUrl,
+    });
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    return GroupMessage.fromJson(Map<String, dynamic>.from(data['message'] as Map));
+  }
+
+  Future<void> subscribeToDm(String myUid, String peerUid) async {
+    if (kIsWeb) return;
+    try {
+      await FirebaseMessaging.instance.subscribeToTopic(topicForDm(myUid, peerUid));
+    } catch (_) {}
+  }
+
+  Stream<Map<String, dynamic>> dmRealtimeEvents(String myUid, String peerUid) {
+    if (kIsWeb) return const Stream.empty();
+    final topic = topicForDm(myUid, peerUid);
+    return FirebaseMessaging.onMessage
+        .map((m) => m.data)
+        .where((d) => d['type'] == 'direct_chat' && d['dm_topic']?.toString() == topic);
   }
 }
