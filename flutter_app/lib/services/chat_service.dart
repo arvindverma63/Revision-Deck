@@ -16,6 +16,7 @@ typedef PartnerContact = ({
   DateTime? lastAt,
   bool lastFromMe,
   bool hasDm,
+  bool isMuted,
 });
 
 typedef PartnerSearchResult = ({
@@ -286,6 +287,7 @@ class ChatService {
           lastAt: lastAtStr.isEmpty ? null : DateTime.tryParse(lastAtStr)?.toLocal(),
           lastFromMe: m['last_from_me'] == true,
           hasDm: m['has_dm'] == true,
+          isMuted: m['is_muted'] == true || m['is_muted'] == 1,
         );
       }).toList();
     }
@@ -325,7 +327,14 @@ class ChatService {
     }).toList();
   }
 
-  Future<({List<GroupMessage> messages, bool fcmEnabled})> fetchDmMessages(
+  Future<
+      ({
+        List<GroupMessage> messages,
+        List<GroupMessage> editedMessages,
+        List<int> activeIds,
+        bool isMuted,
+        bool fcmEnabled,
+      })> fetchDmMessages(
     ApiService api,
     String peerId, {
     int afterId = 0,
@@ -336,10 +345,59 @@ class ChatService {
     });
     final data = Map<String, dynamic>.from(res.data['data'] as Map);
     final raw = (data['messages'] as List?) ?? const [];
+    final rawEdited = (data['edited_messages'] as List?) ?? const [];
+    final rawIds = (data['active_ids'] as List?) ?? const [];
     return (
       messages: raw.map((j) => GroupMessage.fromJson(Map<String, dynamic>.from(j as Map))).toList(),
+      editedMessages:
+          rawEdited.map((j) => GroupMessage.fromJson(Map<String, dynamic>.from(j as Map))).toList(),
+      activeIds: rawIds
+          .map((e) => e is num ? e.toInt() : int.tryParse(e.toString()) ?? 0)
+          .where((id) => id > 0)
+          .toList(),
+      isMuted: data['is_muted'] == true || data['is_muted'] == 1,
       fcmEnabled: data['fcm_enabled'] == true,
     );
+  }
+
+  Future<GroupMessage> editDmMessage(
+    ApiService api, {
+    required int messageId,
+    required String message,
+  }) async {
+    final res = await api.post('/dm/edit', {
+      'message_id': messageId,
+      'message': message,
+    });
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    return GroupMessage.fromJson(Map<String, dynamic>.from(data['message'] as Map));
+  }
+
+  Future<void> deleteDmMessage(
+    ApiService api, {
+    required int messageId,
+    required bool forEveryone,
+  }) async {
+    await api.post('/dm/delete', {
+      'message_id': messageId,
+      'for_everyone': forEveryone,
+    });
+  }
+
+  Future<void> clearDmHistory(ApiService api, {required String peerId}) async {
+    await api.post('/dm/delete', {
+      'clear_all': true,
+      'peer_id': peerId,
+    });
+  }
+
+  Future<bool> setDmMuted(ApiService api, {required String peerId, required bool muted}) async {
+    final res = await api.post('/dm/mute', {
+      'peer_id': peerId,
+      'muted': muted,
+    });
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    return data['muted'] == true || data['muted'] == 1;
   }
 
   Future<String> uploadDmImage(ApiService api, {required String filePath}) async {
@@ -378,6 +436,10 @@ class ChatService {
     final topic = topicForDm(myUid, peerUid);
     return FirebaseMessaging.onMessage
         .map((m) => m.data)
-        .where((d) => d['type'] == 'direct_chat' && d['dm_topic']?.toString() == topic);
+        .where((d) {
+          final type = d['type']?.toString();
+          final isDmEvent = type == 'direct_chat' || type == 'direct_chat_edit' || type == 'direct_chat_delete';
+          return isDmEvent && d['dm_topic']?.toString() == topic;
+        });
   }
 }

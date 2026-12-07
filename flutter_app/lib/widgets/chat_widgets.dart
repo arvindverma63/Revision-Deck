@@ -209,6 +209,7 @@ class TgBubble extends StatelessWidget {
   final DateTime? time;
   final bool pending;
   final bool tail;
+  final bool edited;
   final Widget? avatar;
   final bool showAvatarSpace;
   final bool rich;
@@ -224,6 +225,7 @@ class TgBubble extends StatelessWidget {
     this.time,
     this.pending = false,
     this.tail = true,
+    this.edited = false,
     this.avatar,
     this.showAvatarSpace = false,
     this.rich = false,
@@ -239,10 +241,14 @@ class TgBubble extends StatelessWidget {
     final metaColor = isMe ? c.bubbleOutMeta : c.hint;
     final baseStyle = tgStyle(15.5, color: textColor ?? c.text, height: 1.3);
     final timeLabel = time != null ? formatTime(time!) : '';
-    final metaWidth = (timeLabel.length * 6.6) + (isMe ? 22 : 6);
+    final metaWidth = (timeLabel.length * 6.6) + (isMe ? 22 : 6) + (edited ? 36 : 0);
     final metaRow = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (edited) ...[
+          Text('edited', style: tgStyle(11, color: metaColor).copyWith(fontStyle: FontStyle.italic)),
+          const SizedBox(width: 4),
+        ],
         Text(timeLabel, style: tgStyle(12, color: metaColor)),
         if (isMe) ...[
           const SizedBox(width: 3),

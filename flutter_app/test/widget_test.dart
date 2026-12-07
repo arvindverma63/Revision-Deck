@@ -580,5 +580,30 @@ void main() {
       expect(fullDeck.remainingCardSlots, 0);
       expect(fullDeck.isAtCardLimit, isTrue);
     });
+
+    test('GroupMessage parses edited state from DM JSON and FCM edit payloads', () {
+      final editedJson = GroupMessage.fromJson({
+        'id': 91,
+        'sender_id': 'u1',
+        'user_name': 'Aarav',
+        'message': 'Updated answer',
+        'edited': true,
+        'created_at': '2026-12-07T10:00:00Z',
+      });
+      expect(editedJson.edited, isTrue);
+      expect(editedJson.message, 'Updated answer');
+
+      final fcmEdit = GroupMessage.fromDmFcmData({
+        'type': 'direct_chat_edit',
+        'message_id': '91',
+        'sender_id': 'u1',
+        'user_name': 'Aarav',
+        'message': 'Edited via push',
+        'edited': '1',
+      });
+      expect(fcmEdit, isNotNull);
+      expect(fcmEdit!.edited, isTrue);
+      expect(fcmEdit.message, 'Edited via push');
+    });
   });
 }

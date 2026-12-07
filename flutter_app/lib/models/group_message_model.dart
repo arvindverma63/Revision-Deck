@@ -124,6 +124,7 @@ class GroupMessage {
   final GroupPoll? poll;
   final DateTime createdAt;
   final bool pending;
+  final bool edited;
 
   const GroupMessage({
     required this.id,
@@ -138,21 +139,23 @@ class GroupMessage {
     this.poll,
     required this.createdAt,
     this.pending = false,
+    this.edited = false,
   });
 
-  GroupMessage copyWith({GroupPoll? poll}) => GroupMessage(
+  GroupMessage copyWith({String? message, GroupPoll? poll, bool? edited}) => GroupMessage(
         id: id,
         groupId: groupId,
         userId: userId,
         userName: userName,
         userAvatar: userAvatar,
-        message: message,
+        message: message ?? this.message,
         msgType: msgType,
         imageUrl: imageUrl,
         localImagePath: localImagePath,
         poll: poll ?? this.poll,
         createdAt: createdAt,
         pending: pending,
+        edited: edited ?? this.edited,
       );
 
   factory GroupMessage.fromJson(Map<String, dynamic> json) {
@@ -174,6 +177,7 @@ class GroupMessage {
       msgType: (json['msg_type'] ?? 'text').toString(),
       imageUrl: rawImg.isEmpty ? null : rawImg,
       poll: rawPoll is Map ? GroupPoll.fromJson(Map<String, dynamic>.from(rawPoll)) : null,
+      edited: json['edited'] == true || json['edited'] == 1,
       createdAt: (parsedDate ?? DateTime.now()).toLocal(),
     );
   }
@@ -207,7 +211,8 @@ class GroupMessage {
 
   /// Parses a realtime 1-on-1 DM FCM data payload into a GroupMessage, or returns null.
   static GroupMessage? fromDmFcmData(Map<String, dynamic> data) {
-    if (data['type'] != 'direct_chat') return null;
+    final type = data['type']?.toString();
+    if (type != 'direct_chat' && type != 'direct_chat_edit') return null;
     final id = int.tryParse((data['message_id'] ?? '').toString()) ?? 0;
     final text = (data['message'] ?? '').toString();
     final rawImg = (data['image_url'] ?? '').toString().trim();
@@ -225,6 +230,7 @@ class GroupMessage {
       userAvatar: av.isEmpty ? null : av,
       message: text,
       imageUrl: imageUrl,
+      edited: type == 'direct_chat_edit' || data['edited'] == '1' || data['edited'] == true,
       createdAt: (parsedDate ?? DateTime.now()).toLocal(),
     );
   }

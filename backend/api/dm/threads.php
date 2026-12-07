@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
+require_once __DIR__ . '/../../utils/dm.php';
 
 $uid = authenticate();
 $db  = getDB();
@@ -11,7 +12,8 @@ $stmt = $db->prepare(
         CASE WHEN dm.sender_id = ? THEN dm.receiver_id ELSE dm.sender_id END AS peer_id,
         MAX(dm.id) AS last_id
      FROM direct_messages dm
-     WHERE dm.sender_id = ? OR dm.receiver_id = ?
+     WHERE (dm.sender_id = ? AND dm.deleted_by_sender = 0)
+        OR (dm.receiver_id = ? AND dm.deleted_by_receiver = 0)
      GROUP BY peer_id
      ORDER BY last_id DESC
      LIMIT 30"
@@ -42,7 +44,8 @@ foreach ($uStmt->fetchAll() as $u) {
     $usersById[$u['id']] = $u;
 }
 
-$threads = [];
+$mutedMap = dmMutedPeersMap($db, $uid);
+$threads  = [];
 foreach ($pairs as $p) {
     $peer = $usersById[$p['peer_id']] ?? null;
     $last = $msgsById[(int) $p['last_id']] ?? null;
@@ -52,6 +55,7 @@ foreach ($pairs as $p) {
         'last_message' => $last['message'] ?: ($last['image_url'] ? 'Photo' : ''),
         'last_at'      => $last['created_at'],
         'last_from_me' => $last['sender_id'] === $uid,
+        'is_muted'     => !empty($mutedMap[$p['peer_id']]),
     ];
 }
 

@@ -21,27 +21,45 @@ if (!$uStmt->fetch()) {
     sendError('User not found', 404);
 }
 
-$cols = 'id, sender_id, receiver_id, message, image_url, created_at';
+$visWhere  = dmVisibleWhereSql();
+$visParams = [$uid, $peerId, $peerId, $uid];
+$cols      = 'id, sender_id, receiver_id, message, image_url, edited_at, created_at';
+
 if ($afterId > 0) {
     $stmt = $db->prepare(
         "SELECT $cols FROM direct_messages
-         WHERE ((sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?))
-           AND id > ?
+         WHERE $visWhere AND id > ?
          ORDER BY id ASC LIMIT 100"
     );
-    $stmt->execute([$uid, $peerId, $peerId, $uid, $afterId]);
+    $stmt->execute(array_merge($visParams, [$afterId]));
     $rows = $stmt->fetchAll();
+
+    // Also detect any edits on existing messages (id <= afterId)
+    $edStmt = $db->prepare(
+        "SELECT $cols FROM direct_messages
+         WHERE $visWhere AND id <= ? AND edited_at IS NOT NULL
+         ORDER BY id DESC LIMIT 100"
+    );
+    $edStmt->execute(array_merge($visParams, [$afterId]));
+    $editedRows = $edStmt->fetchAll();
 } else {
     $stmt = $db->prepare(
         "SELECT * FROM (
             SELECT $cols FROM direct_messages
-            WHERE (sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?)
+            WHERE $visWhere
             ORDER BY id DESC LIMIT 100
          ) sub ORDER BY id ASC"
     );
-    $stmt->execute([$uid, $peerId, $peerId, $uid]);
-    $rows = $stmt->fetchAll();
+    $stmt->execute($visParams);
+    $rows       = $stmt->fetchAll();
+    $editedRows = [];
 }
+
+$idStmt = $db->prepare(
+    "SELECT id FROM direct_messages WHERE $visWhere ORDER BY id DESC LIMIT 100"
+);
+$idStmt->execute($visParams);
+$activeIds = array_map('intval', $idStmt->fetchAll(PDO::FETCH_COLUMN));
 
 $namesById   = [];
 $avatarsById = loadUserAvatarsByIds($db, [$uid, $peerId]);
@@ -51,14 +69,17 @@ foreach ($nameStmt->fetchAll() as $u) {
     $namesById[$u['id']] = $u['name'] ?: 'Student';
 }
 
-$messages = array_map(fn($r) => formatDmMessageRow(
+$formatFn = fn($r) => formatDmMessageRow(
     $r,
     $namesById[$r['sender_id']] ?? 'Student',
     $avatarsById[$r['sender_id']] ?? null
-), $rows);
+);
 
 sendSuccess([
-    'messages'    => $messages,
-    'fcm_topic'   => dmFcmTopic($uid, $peerId),
-    'fcm_enabled' => fcmConfigured(),
+    'messages'        => array_map($formatFn, $rows),
+    'edited_messages' => array_map($formatFn, $editedRows),
+    'active_ids'      => $activeIds,
+    'is_muted'        => isDmMuted($db, $uid, $peerId),
+    'fcm_topic'       => dmFcmTopic($uid, $peerId),
+    'fcm_enabled'     => fcmConfigured(),
 ]);

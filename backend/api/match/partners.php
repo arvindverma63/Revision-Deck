@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
+require_once __DIR__ . '/../../utils/dm.php';
 
 $uid = authenticate();
 $db  = getDB();
@@ -27,12 +28,13 @@ foreach ($mStmt->fetchAll() as $m) {
     }
 }
 
-// 2) Latest direct message per peer
+// 2) Latest direct message per peer (ignoring messages deleted by this user)
 $dmStmt = $db->prepare(
     "SELECT CASE WHEN sender_id = ? THEN receiver_id ELSE sender_id END AS peer_id,
             MAX(id) AS last_id
      FROM direct_messages
-     WHERE sender_id = ? OR receiver_id = ?
+     WHERE (sender_id = ? AND deleted_by_sender = 0)
+        OR (receiver_id = ? AND deleted_by_receiver = 0)
      GROUP BY peer_id"
 );
 $dmStmt->execute([$uid, $uid, $uid]);
@@ -73,6 +75,7 @@ foreach ($uStmt->fetchAll() as $u) {
     $usersById[$u['id']] = $u;
 }
 
+$mutedMap = dmMutedPeersMap($db, $uid);
 $incoming = [];
 $contacts = [];
 
@@ -95,6 +98,7 @@ foreach ($allPeerIds as $peerId) {
         'last_at'         => $dm ? $dm['created_at'] : ($match['created_at'] ?? null),
         'last_from_me'    => $dm ? ($dm['sender_id'] === $uid) : false,
         'has_dm'          => $dm !== null,
+        'is_muted'        => !empty($mutedMap[$peerId]),
     ];
 
     if ($match && $match['status'] === 'pending' && $match['direction'] === 'incoming' && !$dm) {

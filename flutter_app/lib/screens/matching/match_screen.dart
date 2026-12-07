@@ -249,6 +249,7 @@ class _MatchScreenState extends State<MatchScreen> {
         onTap: () => UserProfileSheet.show(context, userId: u.id),
       ),
       title: u.name.isNotEmpty ? u.name : 'Student',
+      titleIcon: item.isMuted ? Icons.notifications_off : null,
       meta: meta,
       metaColor: metaColor,
       subtitle: subtitle,

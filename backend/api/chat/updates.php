@@ -12,9 +12,12 @@ $db = getDB();
 
 // Latest IDs visible to this user
 $latestDmStmt = $db->prepare(
-    'SELECT COALESCE(MAX(id), 0) FROM direct_messages WHERE receiver_id = ?'
+    'SELECT COALESCE(MAX(dm.id), 0)
+     FROM direct_messages dm
+     LEFT JOIN dm_chat_settings cs ON cs.user_id = ? AND cs.peer_id = dm.sender_id
+     WHERE dm.receiver_id = ? AND dm.deleted_by_receiver = 0 AND COALESCE(cs.muted, 0) = 0'
 );
-$latestDmStmt->execute([$uid]);
+$latestDmStmt->execute([$uid, $uid]);
 $latestDmId = (int) $latestDmStmt->fetchColumn();
 
 $latestGrpStmt = $db->prepare(
@@ -50,11 +53,12 @@ if ($latestDmId > $afterDmId) {
                 u.name AS sender_name, u.avatar_url AS sender_avatar, u.exam AS sender_exam, u.level AS sender_level
          FROM direct_messages dm
          JOIN users u ON u.id = dm.sender_id
-         WHERE dm.receiver_id = ? AND dm.id > ?
+         LEFT JOIN dm_chat_settings cs ON cs.user_id = ? AND cs.peer_id = dm.sender_id
+         WHERE dm.receiver_id = ? AND dm.deleted_by_receiver = 0 AND COALESCE(cs.muted, 0) = 0 AND dm.id > ?
          ORDER BY dm.id ASC
          LIMIT 20"
     );
-    $dStmt->execute([$uid, $afterDmId]);
+    $dStmt->execute([$uid, $uid, $afterDmId]);
     $dmRows = array_map(fn($r) => [
         'id'            => (int) $r['id'],
         'sender_id'     => $r['sender_id'],

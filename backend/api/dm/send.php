@@ -61,7 +61,7 @@ $fcmPayload = [
 ];
 $fcmPushed = fcmSendTopic($topic, $fcmPayload);
 $peerToken = trim((string) ($peerRow['fcm_token'] ?? ''));
-if ($peerToken !== '') {
+if ($peerToken !== '' && !isDmMuted($db, $peerId, $uid)) {
     $notifBody = $msg['message'] !== '' ? $msg['message'] : 'Sent a photo';
     if (fcmSendToken($peerToken, $fcmPayload, ['title' => $msg['user_name'], 'body' => $notifBody])) {
         $fcmPushed = true;

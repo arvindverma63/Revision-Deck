@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../app_theme.dart';
@@ -14,6 +15,7 @@ import '../../widgets/chat_widgets.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/user_profile_sheet.dart';
 import '../groups/group_info_screen.dart' show openChatLink;
+import 'partner_chat_info_screen.dart';
 
 /// 1-on-1 Telegram-style direct chat between any two study partners.
 class DirectChatScreen extends StatefulWidget {
@@ -27,6 +29,7 @@ class DirectChatScreen extends StatefulWidget {
 
 class _DirectChatScreenState extends State<DirectChatScreen> {
   final _input = TextEditingController();
+  final _searchCtrl = TextEditingController();
   final _picker = ImagePicker();
   final _chat = ChatService();
 
@@ -34,8 +37,12 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   bool _loading = true;
   bool _syncing = false;
   bool _fcmEnabled = false;
+  bool _isMuted = false;
+  bool _searching = false;
+  String _searchQuery = '';
   String? _error;
   String? _pendingImagePath;
+  GroupMessage? _editingMessage;
   String _myName = 'Student';
   int _tempId = -1;
 
@@ -91,6 +98,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       setState(() {
         _messages = GroupMessage.mergeMessages(_messages, res.messages);
         _fcmEnabled = res.fcmEnabled;
+        _isMuted = res.isMuted;
         _loading = false;
         _error = null;
       });
@@ -112,6 +120,15 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
 
   void _onRealtime(Map<String, dynamic> data) {
     if (!mounted) return;
+    final type = data['type']?.toString();
+    if (type == 'direct_chat_delete') {
+      final delId = int.tryParse((data['message_id'] ?? '').toString()) ?? 0;
+      if (delId > 0) {
+        setState(() => _messages = _messages.where((m) => m.id != delId).toList());
+      }
+      return;
+    }
+
     final msg = GroupMessage.fromDmFcmData(data);
     if (msg == null) {
       _syncNew();
@@ -121,7 +138,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     setState(() {
       _messages = GroupMessage.mergeMessages(_messages, [msg]);
     });
-    if (prevLast > 0 && msg.id > prevLast + 1) {
+    if (type == 'direct_chat' && prevLast > 0 && msg.id > prevLast + 1) {
       _syncNew();
     }
   }
@@ -137,10 +154,44 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       );
       if (!mounted) return;
       final fcmChanged = res.fcmEnabled != _fcmEnabled;
-      if (res.messages.isNotEmpty || fcmChanged) {
+      final mutedChanged = res.isMuted != _isMuted;
+
+      // Apply incoming new messages, edited messages, and remove any deleted-for-everyone IDs
+      final activeSet = res.activeIds.toSet();
+      var next = _messages;
+      var updated = false;
+
+      if (res.activeIds.isNotEmpty) {
+        final filtered = next.where((m) => m.pending || activeSet.contains(m.id)).toList();
+        if (filtered.length != next.length) {
+          next = filtered;
+          updated = true;
+        }
+      }
+      if (res.editedMessages.isNotEmpty) {
+        final editedById = {for (final m in res.editedMessages) m.id: m};
+        next = [
+          for (final m in next)
+            if (editedById.containsKey(m.id) &&
+                (editedById[m.id]!.message != m.message || editedById[m.id]!.edited != m.edited))
+              (() {
+                updated = true;
+                return editedById[m.id]!;
+              })()
+            else
+              m,
+        ];
+      }
+      if (res.messages.isNotEmpty) {
+        next = GroupMessage.mergeMessages(next, res.messages);
+        updated = true;
+      }
+
+      if (updated || fcmChanged || mutedChanged) {
         setState(() {
-          _messages = GroupMessage.mergeMessages(_messages, res.messages);
+          _messages = next;
           _fcmEnabled = res.fcmEnabled;
+          _isMuted = res.isMuted;
         });
         if (fcmChanged) _startPollTimer();
       }
@@ -151,6 +202,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   }
 
   Future<void> _choosePhoto() async {
+    if (_editingMessage != null) return;
     ImageSource? source;
     await showTgActions(
       context,
@@ -172,6 +224,12 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   }
 
   Future<void> _send() async {
+    final editing = _editingMessage;
+    if (editing != null) {
+      await _submitEdit(editing);
+      return;
+    }
+
     final text = _input.text.trim();
     final imagePath = _pendingImagePath;
     final uid = ApiService.currentUid;
@@ -224,6 +282,220 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     }
   }
 
+  Future<void> _submitEdit(GroupMessage target) async {
+    final newText = _input.text.trim();
+    if (newText.isEmpty) {
+      showTgSnack(context, 'Message cannot be empty');
+      return;
+    }
+    if (newText == target.message.trim()) {
+      _cancelEdit();
+      return;
+    }
+    final api = context.read<ApiService>();
+    _input.clear();
+    setState(() {
+      _editingMessage = null;
+      _messages = [
+        for (final m in _messages)
+          m.id == target.id ? m.copyWith(message: newText, edited: true) : m,
+      ];
+    });
+    try {
+      final saved = await _chat.editDmMessage(api, messageId: target.id, message: newText);
+      if (!mounted) return;
+      setState(() {
+        _messages = GroupMessage.mergeMessages(_messages, [saved]);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _messages = [
+          for (final m in _messages) m.id == target.id ? target : m,
+        ];
+      });
+      showTgSnack(context, apiErrorMessage(e, 'Could not edit message.'));
+    }
+  }
+
+  void _startEdit(GroupMessage m) {
+    setState(() {
+      _pendingImagePath = null;
+      _editingMessage = m;
+      _input.text = m.message;
+      _input.selection = TextSelection.fromPosition(TextPosition(offset: _input.text.length));
+    });
+  }
+
+  void _cancelEdit() {
+    _input.clear();
+    setState(() => _editingMessage = null);
+  }
+
+  Future<void> _deleteMessage(GroupMessage m, {required bool isMe}) async {
+    if (m.pending || m.id <= 0) return;
+
+    if (isMe) {
+      final choice = await showModalBottomSheet<String>(
+        context: context,
+        backgroundColor: context.tg.surface,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+        builder: (ctx) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const TgSheetHandle(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Delete message', style: tgStyle(18, w: FontWeight.w600)),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_forever_outlined, color: kDanger),
+                title: Text('Delete for everyone', style: tgStyle(15.5, color: kDanger)),
+                subtitle: Text('Remove for both you and ${widget.peer.name}',
+                    style: tgStyle(12.5, color: ctx.tg.sub)),
+                onTap: () => Navigator.pop(ctx, 'everyone'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_outline),
+                title: Text('Delete for me', style: tgStyle(15.5)),
+                subtitle: Text('Only hides from your chat history', style: tgStyle(12.5, color: ctx.tg.sub)),
+                onTap: () => Navigator.pop(ctx, 'me'),
+              ),
+              const SizedBox(height: 6),
+            ],
+          ),
+        ),
+      );
+      if (choice == null || !mounted) return;
+      await _performDelete(m, forEveryone: choice == 'everyone');
+    } else {
+      final ok = await confirmTg(
+        context,
+        title: 'Delete message',
+        message: 'Remove this message from your chat history?',
+        confirmLabel: 'Delete for me',
+        danger: true,
+      );
+      if (ok && mounted) {
+        await _performDelete(m, forEveryone: false);
+      }
+    }
+  }
+
+  Future<void> _performDelete(GroupMessage m, {required bool forEveryone}) async {
+    final prev = _messages;
+    if (_editingMessage?.id == m.id) _cancelEdit();
+    setState(() => _messages = _messages.where((item) => item.id != m.id).toList());
+    try {
+      await _chat.deleteDmMessage(context.read<ApiService>(), messageId: m.id, forEveryone: forEveryone);
+      if (mounted) showTgSnack(context, forEveryone ? 'Deleted for everyone' : 'Deleted for you');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _messages = prev);
+      showTgSnack(context, apiErrorMessage(e));
+    }
+  }
+
+  void _showMessageMenu(GroupMessage m, bool isMe) {
+    if (m.pending) return;
+    HapticFeedback.mediumImpact();
+    showTgActions(
+      context,
+      title: m.message.isNotEmpty ? m.message : 'Photo',
+      actions: [
+        if (m.message.isNotEmpty)
+          TgAction(Icons.copy_outlined, 'Copy text', () async {
+            await Clipboard.setData(ClipboardData(text: m.message));
+            if (mounted) showTgSnack(context, 'Message copied');
+          }),
+        if (isMe && m.message.isNotEmpty)
+          TgAction(Icons.edit_outlined, 'Edit message', () => _startEdit(m)),
+        TgAction(Icons.delete_outline, 'Delete message', () => _deleteMessage(m, isMe: isMe), danger: true),
+      ],
+    );
+  }
+
+  Future<void> _toggleMute() async {
+    final next = !_isMuted;
+    setState(() => _isMuted = next);
+    try {
+      final saved = await _chat.setDmMuted(context.read<ApiService>(), peerId: widget.peer.id, muted: next);
+      if (!mounted) return;
+      setState(() => _isMuted = saved);
+      showTgSnack(context, saved ? 'Notifications disabled for ${widget.peer.name}' : 'Notifications enabled');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isMuted = !next);
+      showTgSnack(context, apiErrorMessage(e));
+    }
+  }
+
+  Future<void> _clearChat() async {
+    final ok = await confirmTg(
+      context,
+      title: 'Clear chat history',
+      message: 'Clear all messages with ${widget.peer.name} for you?',
+      confirmLabel: 'Clear',
+      danger: true,
+    );
+    if (!ok || !mounted) return;
+    try {
+      await _chat.clearDmHistory(context.read<ApiService>(), peerId: widget.peer.id);
+      if (!mounted) return;
+      setState(() {
+        _messages = [];
+        _editingMessage = null;
+      });
+      showTgSnack(context, 'Chat cleared');
+    } catch (e) {
+      if (mounted) showTgSnack(context, apiErrorMessage(e));
+    }
+  }
+
+  Future<void> _openPartnerInfo() async {
+    final res = await Navigator.push<PartnerChatInfoResult>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PartnerChatInfoScreen(
+          peer: widget.peer,
+          messages: _messages,
+          initialMuted: _isMuted,
+        ),
+      ),
+    );
+    if (res != null && mounted) {
+      setState(() {
+        _isMuted = res.isMuted;
+        if (res.cleared) _messages = [];
+      });
+    }
+  }
+
+  void _showChatMenu() {
+    final p = widget.peer;
+    showTgActions(
+      context,
+      title: p.name.isNotEmpty ? p.name : 'Partner options',
+      actions: [
+        TgAction(Icons.person_outline, 'See profile', () => UserProfileSheet.show(context, userId: p.id)),
+        TgAction(Icons.perm_media_outlined, 'Media, links & listing', _openPartnerInfo),
+        TgAction(
+          _isMuted ? Icons.notifications_active_outlined : Icons.notifications_off_outlined,
+          _isMuted ? 'Enable notifications' : 'Disable notifications',
+          _toggleMute,
+        ),
+        TgAction(Icons.search, 'Search messages', () {
+          setState(() => _searching = true);
+        }),
+        TgAction(Icons.cleaning_services_outlined, 'Clear chat history', _clearChat, danger: true),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = widget.peer;
@@ -236,39 +508,90 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
-        title: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: () => UserProfileSheet.show(context, userId: p.id),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(
-              children: [
-                TgAvatar(name: p.name.isNotEmpty ? p.name : '?', size: 40, imageUrl: p.avatarUrl),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        title: _searching
+            ? TextField(
+                controller: _searchCtrl,
+                autofocus: true,
+                style: tgStyle(17, color: Colors.white),
+                cursorColor: Colors.white,
+                decoration: InputDecoration(
+                  hintText: 'Search messages...',
+                  hintStyle: tgStyle(16, color: Colors.white.withValues(alpha: 0.65)),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                ),
+                onChanged: (v) => setState(() => _searchQuery = v.trim()),
+              )
+            : InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: _openPartnerInfo,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
                     children: [
-                      Text(
-                        p.name.isNotEmpty ? p.name : 'Student',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: tgStyle(17, w: FontWeight.w500, color: Colors.white),
-                      ),
-                      if (sub.isNotEmpty)
-                        Text(
-                          sub,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tgStyle(13, color: Colors.white.withValues(alpha: 0.75)),
+                      TgAvatar(name: p.name.isNotEmpty ? p.name : '?', size: 40, imageUrl: p.avatarUrl),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    p.name.isNotEmpty ? p.name : 'Student',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: tgStyle(17, w: FontWeight.w500, color: Colors.white),
+                                  ),
+                                ),
+                                if (_isMuted) ...[
+                                  const SizedBox(width: 5),
+                                  Icon(Icons.notifications_off, size: 15, color: Colors.white.withValues(alpha: 0.75)),
+                                ],
+                              ],
+                            ),
+                            if (sub.isNotEmpty)
+                              Text(
+                                sub,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tgStyle(13, color: Colors.white.withValues(alpha: 0.75)),
+                              ),
+                          ],
                         ),
+                      ),
                     ],
                   ),
                 ),
+              ),
+        actions: _searching
+            ? [
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  tooltip: 'Close search',
+                  onPressed: () {
+                    _searchCtrl.clear();
+                    setState(() {
+                      _searching = false;
+                      _searchQuery = '';
+                    });
+                  },
+                ),
+              ]
+            : [
+                IconButton(
+                  icon: const Icon(Icons.search),
+                  tooltip: 'Search messages',
+                  onPressed: () => setState(() => _searching = true),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.more_vert),
+                  tooltip: 'Chat options',
+                  onPressed: _showChatMenu,
+                ),
               ],
-            ),
-          ),
-        ),
       ),
       body: TgChatBackground(
         child: Stack(
@@ -281,6 +604,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (_editingMessage != null) _buildEditBanner(),
                   if (_pendingImagePath != null)
                     AttachmentPreviewBar(
                       path: _pendingImagePath!,
@@ -290,18 +614,63 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                     controller: _input,
                     onSend: _send,
                     canSendEmpty: _pendingImagePath != null,
-                    hint: _pendingImagePath != null ? 'Add a caption...' : 'Message',
-                    leading: IconButton(
-                      icon: Icon(Icons.photo_outlined, color: context.tg.sub),
-                      tooltip: 'Send photo',
-                      onPressed: _choosePhoto,
-                    ),
+                    hint: _editingMessage != null
+                        ? 'Edit message...'
+                        : (_pendingImagePath != null ? 'Add a caption...' : 'Message'),
+                    leading: _editingMessage != null
+                        ? IconButton(
+                            icon: const Icon(Icons.edit_outlined, color: kPrimary),
+                            onPressed: _cancelEdit,
+                          )
+                        : IconButton(
+                            icon: Icon(Icons.photo_outlined, color: context.tg.sub),
+                            tooltip: 'Send photo',
+                            onPressed: _choosePhoto,
+                          ),
                   ),
                 ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildEditBanner() {
+    final c = context.tg;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 0, 10, 4),
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: c.divider),
+      ),
+      child: Row(
+        children: [
+          Container(width: 3, height: 32, decoration: BoxDecoration(color: kPrimary, borderRadius: BorderRadius.circular(2))),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Edit message', style: tgStyle(12.5, w: FontWeight.w600, color: kPrimary)),
+                Text(
+                  _editingMessage!.message,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tgStyle(13.5, color: c.sub),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            icon: Icon(Icons.close, size: 19, color: c.hint),
+            onPressed: _cancelEdit,
+            tooltip: 'Cancel edit',
+          ),
+        ],
       ),
     );
   }
@@ -330,8 +699,20 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       );
     }
 
-    final reversed = _messages.reversed.toList();
-    final bottomInset = (_pendingImagePath != null ? 132.0 : 74.0) + MediaQuery.paddingOf(context).bottom;
+    final visible = _searchQuery.isEmpty
+        ? _messages
+        : _messages.where((m) => m.message.toLowerCase().contains(_searchQuery.toLowerCase())).toList();
+
+    if (visible.isEmpty) {
+      return TgServicePill(
+        title: 'No matches for "$_searchQuery"',
+        message: 'Try another keyword or clear search.',
+      );
+    }
+
+    final reversed = visible.reversed.toList();
+    final extraBanner = (_pendingImagePath != null || _editingMessage != null) ? 58.0 : 0.0;
+    final bottomInset = 74.0 + extraBanner + MediaQuery.paddingOf(context).bottom;
     return ListView.builder(
       reverse: true,
       padding: EdgeInsets.fromLTRB(8, 8, 8, bottomInset),
@@ -347,16 +728,22 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
         return Column(
           children: [
             if (showDate) TgDatePill(formatDay(m.createdAt)),
-            TgBubble(
-              text: m.message,
-              isMe: isMe,
-              time: m.createdAt,
-              pending: m.pending,
-              tail: lastOfRun,
-              onLinkTap: (url) => openChatLink(context, url),
-              media: (m.imageUrl != null || m.localImagePath != null)
-                  ? ChatBubbleImage(imageUrl: m.imageUrl, localPath: m.localImagePath)
-                  : null,
+            GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () => _showMessageMenu(m, isMe),
+              onLongPress: () => _showMessageMenu(m, isMe),
+              child: TgBubble(
+                text: m.message,
+                isMe: isMe,
+                time: m.createdAt,
+                pending: m.pending,
+                edited: m.edited,
+                tail: lastOfRun,
+                onLinkTap: (url) => openChatLink(context, url),
+                media: (m.imageUrl != null || m.localImagePath != null)
+                    ? ChatBubbleImage(imageUrl: m.imageUrl, localPath: m.localImagePath)
+                    : null,
+              ),
             ),
           ],
         );
@@ -374,6 +761,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     _fcmSub?.cancel();
     _lifecycle?.dispose();
     _input.dispose();
+    _searchCtrl.dispose();
     super.dispose();
   }
 }

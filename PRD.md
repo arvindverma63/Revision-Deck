@@ -283,6 +283,10 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ## 7. Changelog
 
 ### 2026-12-07
+- **Telegram-style Partners DM controls (Edit, Delete, Mute, Profile & Shared Listing):**
+  - Added migration `019_dm_chat_features.sql` (`direct_messages.{edited_at,deleted_by_sender,deleted_by_receiver}`, `dm_chat_settings` for per-partner mute state), `POST /api/dm/edit`, `POST /api/dm/delete` (`Delete for everyone` / `Delete for me` / `clear_all`), and `POST /api/dm/mute`.
+  - Updated `GET /api/dm/messages`, `POST /api/dm/send`, `GET /api/dm/threads`, `GET /api/match/partners`, and `GET /api/chat/updates` so muted partner chats suppress FCM pushes & local unread notifications and reflect deleted/edited messages cleanly.
+  - Added `PartnerChatInfoScreen` (`lib/screens/matching/partner_chat_info_screen.dart`) with **See profile**, **Mute notifications** toggle, **Clear chat history**, and **Media / Links / Messages** listing tabs; updated `DirectChatScreen` (`TgBubble.edited` badge, tap/long-press message menu for Copy/Edit/Delete, inline Telegram **Edit message** composer banner, inline search, and header options menu) and `MatchScreen` (muted bell-off indicator).
 - **Subject Boxes (sharable folders for decks) & 100-card deck support:**
   - Added migration `018_deck_boxes.sql` (`deck_boxes` table with `subject`, `exam`, `description`, `is_public`, unique `share_code`, plus `decks.box_id`), `backend/utils/boxes.php` (`MAX_CARDS_PER_DECK = 100`, `assertDeckHasCardRoom`, `parseBoxShareCode`, `fetchBoxRow`, `attachDeckPracticeStats`), and `/api/boxes/{create,list,detail,update,delete,assign_deck,clone}` routes.
   - Updated `POST /api/cards/create` & `createDeckWithCards` to enforce the **100 cards max per deck** limit while allowing incremental card creation anytime, updated `GET /api/cards/list` so decks inside public or share-code-opened boxes load cleanly, and added optional `box_id` to `decks/{create,update,list}`.
