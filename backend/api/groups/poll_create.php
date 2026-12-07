@@ -79,7 +79,8 @@ $rowStmt = $db->prepare('SELECT ' . groupMessageSelectCols() . ' FROM group_mess
 $rowStmt->execute([$msgId]);
 $row = $rowStmt->fetch();
 $polls = loadPollsByIds($db, [$pollId], $uid);
-$msg = formatGroupMessageRow($row, $polls[$pollId] ?? null);
+$avatars = loadUserAvatarsByIds($db, [$uid]);
+$msg = formatGroupMessageRow($row, $polls[$pollId] ?? null, $avatars[$uid] ?? null);
 
 $fcmPushed = fcmSendTopic("group_$groupId", [
     'type'       => 'group_chat',

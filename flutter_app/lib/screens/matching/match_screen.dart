@@ -84,7 +84,7 @@ class _MatchScreenState extends State<MatchScreen> {
           children: [
             const TgSheetHandle(),
             const SizedBox(height: 8),
-            Center(child: TgAvatar(name: u.name.isNotEmpty ? u.name : '?', size: 80)),
+            Center(child: TgAvatar(name: u.name.isNotEmpty ? u.name : '?', size: 80, imageUrl: u.avatarUrl)),
             const SizedBox(height: 10),
             Text(u.name.isNotEmpty ? u.name : 'Student',
                 textAlign: TextAlign.center, style: tgStyle(20, w: FontWeight.w500)),
@@ -193,7 +193,7 @@ class _MatchScreenState extends State<MatchScreen> {
     final requested = _requested.contains(u.id);
     final sending = _sending.contains(u.id);
     return TgListRow(
-      leading: TgAvatar(name: u.name.isNotEmpty ? u.name : '?'),
+      leading: TgAvatar(name: u.name.isNotEmpty ? u.name : '?', imageUrl: u.avatarUrl),
       title: u.name.isNotEmpty ? u.name : 'Student',
       meta: '$score%',
       metaColor: _scoreColor(context, score),

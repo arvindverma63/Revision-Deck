@@ -1,6 +1,7 @@
 class UserModel {
   final String id;
   final String name;
+  final String? avatarUrl;
   final String phone;
   final String exam;
   final int? targetYear;
@@ -16,6 +17,7 @@ class UserModel {
   const UserModel({
     required this.id,
     required this.name,
+    this.avatarUrl,
     required this.phone,
     required this.exam,
     this.targetYear,
@@ -32,6 +34,9 @@ class UserModel {
   factory UserModel.fromJson(Map<String, dynamic> json) => UserModel(
         id: json['id'] as String,
         name: json['name'] ?? '',
+        avatarUrl: (json['avatar_url'] ?? '').toString().trim().isEmpty
+            ? null
+            : json['avatar_url'].toString().trim(),
         phone: json['phone'] ?? '',
         exam: json['exam'] ?? '',
         targetYear: json['target_year'] as int?,
@@ -48,6 +53,7 @@ class UserModel {
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
+        'avatar_url': avatarUrl,
         'phone': phone,
         'exam': exam,
         'target_year': targetYear,
@@ -63,6 +69,7 @@ class UserModel {
 
   UserModel copyWith({
     String? name,
+    String? avatarUrl,
     String? exam,
     int? targetYear,
     String? city,
@@ -77,6 +84,7 @@ class UserModel {
       UserModel(
         id: id,
         name: name ?? this.name,
+        avatarUrl: avatarUrl ?? this.avatarUrl,
         phone: phone,
         exam: exam ?? this.exam,
         targetYear: targetYear ?? this.targetYear,

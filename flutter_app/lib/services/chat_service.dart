@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import '../models/group_message_model.dart';
+import '../models/social_models.dart';
 import 'api_service.dart';
 
 class ChatService {
@@ -121,6 +122,48 @@ class ChatService {
     final data = Map<String, dynamic>.from(res.data['data'] as Map);
     final raw = (data['quizzes'] as List?) ?? const [];
     return raw.map((j) => GeneratedQuizDraft.fromJson(Map<String, dynamic>.from(j as Map))).toList();
+  }
+
+  Future<GroupInfoData> fetchGroupInfo(ApiService api, int groupId) async {
+    final res = await api.get('/groups/info', params: {'group_id': groupId});
+    return GroupInfoData.fromJson(Map<String, dynamic>.from(res.data['data'] as Map));
+  }
+
+  Future<UserProfileData> fetchUserProfile(ApiService api, String userId) async {
+    final res = await api.get('/users/profile', params: {'user_id': userId});
+    return UserProfileData.fromJson(Map<String, dynamic>.from(res.data['data'] as Map));
+  }
+
+  Future<String> uploadAvatar(ApiService api, String filePath) async {
+    final form = FormData.fromMap({'image': await MultipartFile.fromFile(filePath)});
+    final res = await api.postMultipart('/users/avatar', form);
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    return (data['avatar_url'] ?? '').toString();
+  }
+
+  Future<List<StoryGroup>> fetchStories(ApiService api) async {
+    final res = await api.get('/stories/list');
+    final raw = (res.data['data'] as List?) ?? const [];
+    return raw.map((j) => StoryGroup.fromJson(Map<String, dynamic>.from(j as Map))).toList();
+  }
+
+  Future<UserStory> createStory(ApiService api, {required String filePath, String? caption}) async {
+    final form = FormData.fromMap({
+      'image': await MultipartFile.fromFile(filePath),
+      if (caption != null && caption.trim().isNotEmpty) 'caption': caption.trim(),
+    });
+    final res = await api.postMultipart('/stories/create', form);
+    return UserStory.fromJson(Map<String, dynamic>.from(res.data['data'] as Map));
+  }
+
+  Future<void> markStoryViewed(ApiService api, int storyId) async {
+    try {
+      await api.post('/stories/view', {'story_id': storyId});
+    } catch (_) {}
+  }
+
+  Future<void> deleteStory(ApiService api, int storyId) async {
+    await api.post('/stories/delete', {'story_id': storyId});
   }
 
   Future<void> subscribeToGroup(int groupId) async {

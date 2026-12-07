@@ -6,6 +6,7 @@ import 'package:revision_deck/models/aspirant_profile.dart';
 import 'package:revision_deck/models/schedule_model.dart';
 import 'package:revision_deck/models/history_model.dart';
 import 'package:revision_deck/models/group_message_model.dart';
+import 'package:revision_deck/models/social_models.dart';
 
 void main() {
   group('practice history helpers', () {
@@ -256,6 +257,33 @@ void main() {
       expect(TgColors.dark.bubbleOut, isNot(equals(TgColors.light.bubbleOut)));
       expect(TgColors.light.lerp(TgColors.dark, 0.0).isDark, isFalse);
       expect(TgColors.light.lerp(TgColors.dark, 1.0).isDark, isTrue);
+    });
+  });
+
+  group('Social models & link extraction', () {
+    test('extractUrls finds and normalizes links from chat text', () {
+      final urls = extractUrls('Check https://gate.iitk.ac.in/notes and www.geeksforgeeks.org/os.');
+      expect(urls, ['https://gate.iitk.ac.in/notes', 'https://www.geeksforgeeks.org/os']);
+      expect(extractUrls('No links here'), isEmpty);
+    });
+
+    test('GroupInfoData parses members, media, links, and polls', () {
+      final info = GroupInfoData.fromJson({
+        'members': [
+          {'id': 'u1', 'name': 'Aarav', 'avatar_url': 'https://i.ibb.co/a/av.jpg', 'has_story': true, 'is_creator': true},
+        ],
+        'media': [
+          {'message_id': 10, 'user_name': 'Aarav', 'caption': 'Notes', 'image_url': 'https://i.ibb.co/a/1.jpg', 'created_at': '2026-12-07T06:00:00Z'},
+        ],
+        'links': [
+          {'message_id': 11, 'user_name': 'Aarav', 'message': 'See https://example.com', 'urls': ['https://example.com'], 'created_at': '2026-12-07T06:01:00Z'},
+        ],
+        'polls': [],
+      });
+      expect(info.members.single.hasStory, isTrue);
+      expect(info.members.single.avatarUrl, 'https://i.ibb.co/a/av.jpg');
+      expect(info.media.single.imageUrl, 'https://i.ibb.co/a/1.jpg');
+      expect(info.links.single.urls, ['https://example.com']);
     });
   });
 }

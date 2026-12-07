@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../services/api_service.dart';
+import '../../services/chat_service.dart';
 import '../../models/group_model.dart';
+import '../../models/social_models.dart';
 import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
 import '../../widgets/animations.dart';
+import '../../widgets/story_widgets.dart';
 import 'group_chat_screen.dart';
 
 class GroupsScreen extends StatefulWidget {
@@ -16,7 +19,11 @@ class GroupsScreen extends StatefulWidget {
 }
 
 class _GroupsScreenState extends State<GroupsScreen> {
+  final _chat = ChatService();
   List<GroupModel> _groups = [];
+  List<StoryGroup> _stories = [];
+  String _myName = 'Me';
+  String? _myAvatarUrl;
   bool _loading = true;
   String? _error;
   String _query = '';
@@ -28,14 +35,16 @@ class _GroupsScreenState extends State<GroupsScreen> {
   }
 
   Future<void> _load() async {
+    final api = context.read<ApiService>();
     try {
-      final res = await context.read<ApiService>().get('/groups/list');
+      final res = await api.get('/groups/list');
       if (!mounted) return;
       setState(() {
         _groups = (res.data['data'] as List).map((j) => GroupModel.fromJson(j)).toList();
         _error = null;
         _loading = false;
       });
+      _loadStories(api);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -43,6 +52,46 @@ class _GroupsScreenState extends State<GroupsScreen> {
         _loading = false;
       });
     }
+  }
+
+  Future<void> _loadStories(ApiService api) async {
+    try {
+      final results = await Future.wait([
+        _chat.fetchStories(api),
+        api.me().catchError((_) => <String, dynamic>{}),
+      ]);
+      if (!mounted) return;
+      final stories = results[0] as List<StoryGroup>;
+      final me = results[1] as Map<String, dynamic>;
+      setState(() {
+        _stories = stories;
+        final name = (me['name'] ?? '').toString().trim();
+        if (name.isNotEmpty) _myName = name;
+        final av = (me['avatar_url'] ?? '').toString().trim();
+        _myAvatarUrl = av.isEmpty ? null : av;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _addStory() async {
+    final api = context.read<ApiService>();
+    final ok = await postStoryFlow(context);
+    if (ok && mounted) _loadStories(api);
+  }
+
+  Future<void> _openStory(int groupIndex) async {
+    final api = context.read<ApiService>();
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StoryViewerScreen(
+          groups: _stories,
+          initialGroupIndex: groupIndex,
+          onChanged: () => _loadStories(api),
+        ),
+      ),
+    );
+    if (mounted) _loadStories(api);
   }
 
   Future<void> _createGroup() async {
@@ -75,10 +124,24 @@ class _GroupsScreenState extends State<GroupsScreen> {
       ),
       body: _loading
           ? const TgSkeletonList()
-          : RefreshIndicator(
-              color: kPrimary,
-              onRefresh: _load,
-              child: _buildBody(),
+          : Column(
+              children: [
+                if (_error == null && _query.isEmpty)
+                  StoriesStrip(
+                    groups: _stories,
+                    myName: _myName,
+                    myAvatarUrl: _myAvatarUrl,
+                    onAddStory: _addStory,
+                    onOpenStory: _openStory,
+                  ),
+                Expanded(
+                  child: RefreshIndicator(
+                    color: kPrimary,
+                    onRefresh: _load,
+                    child: _buildBody(),
+                  ),
+                ),
+              ],
             ),
       floatingActionButton: FloatingActionButton(
         heroTag: 'fab-groups',

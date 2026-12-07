@@ -36,7 +36,8 @@ $db->prepare(
 $msgId = (int) $db->lastInsertId();
 $rowStmt = $db->prepare('SELECT ' . groupMessageSelectCols() . ' FROM group_messages WHERE id = ?');
 $rowStmt->execute([$msgId]);
-$msg = formatGroupMessageRow($rowStmt->fetch());
+$avatars = loadUserAvatarsByIds($db, [$uid]);
+$msg = formatGroupMessageRow($rowStmt->fetch(), null, $avatars[$uid] ?? null);
 
 $fcmPushed = fcmSendTopic("group_$groupId", [
     'type'       => 'group_chat',

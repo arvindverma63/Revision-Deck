@@ -10,7 +10,7 @@ _Last updated: 2026-12-07_
 
 ## 1. Current status (start here)
 
-**Last completed step (2026-12-07):** Migrated group chat storage from Firestore to Hostinger MySQL (`group_messages` table, `GET /api/groups/messages`, `POST /api/groups/send`, `POST /api/groups/upload-image` via ImgBB), added Telegram-style voting polls and AI-powered quiz generator (`group_polls`, `/groups/poll-create`, `/groups/poll-vote`, `/groups/poll-generate`, `/groups/poll`), and wired FCM (`group_<id>`) for realtime sync. Added `google-services.json` locally, passed all 19 Flutter tests, and built `app-debug.apk`.
+**Last completed step (2026-12-07):** Migrated group chat to Hostinger MySQL + FCM realtime + ImgBB image sharing, added Telegram-style voting polls & AI quiz generator, added Telegram Night dark mode (light default), and added profile photos, 24h stories, clickable chat links, and Group Info (members with profiles + Media/Links/Polls tabs). Passed `flutter analyze` and all 23 unit tests; built and installed `app-debug.apk`.
 
 **Next step:**
 1. Push `main` to deploy the new MySQL chat endpoints + migration `007_group_messages.sql` to Hostinger.
@@ -283,6 +283,10 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ## 7. Changelog
 
 ### 2026-12-07
+- **Profile photos, 24h stories, Group Info & clickable links:**
+  - Added migration `010_avatars_and_stories.sql` (`users.avatar_url`, `user_stories`, `story_views`) and shared `backend/utils/imgbb.php`.
+  - Added endpoints `POST /api/users/avatar`, `GET /api/users/profile`, `GET /api/stories/list`, `POST /api/stories/create`, `POST /api/stories/view`, `POST /api/stories/delete`, and `GET /api/groups/info` (members + shared media + extracted links + polls).
+  - Updated `TgAvatar` (`imageUrl`, unseen/seen story rings), added `StoriesStrip` + full-screen `StoryViewerScreen` (`lib/widgets/story_widgets.dart`), `UserProfileSheet` (`lib/widgets/user_profile_sheet.dart`), `GroupInfoScreen` (`lib/screens/groups/group_info_screen.dart`), Settings photo/story actions, and clickable links in `TgBubble` (`url_launcher`).
 - **Telegram Night dark mode:**
   - Added `TgColors` `ThemeExtension`, `buildDarkTheme()`, and `ThemeController` (persists `System default` / `Light` / `Dark` via `shared_preferences`) in `app_theme.dart` and `main.dart`.
   - Updated all shared widgets and screens to adapt via `context.tg`, and added **Settings → Appearance → Theme** picker.

@@ -1,5 +1,7 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../app_theme.dart';
+import '../models/social_models.dart' show kUrlRegex;
 import 'tg_widgets.dart';
 
 const _kMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -207,6 +209,7 @@ class TgBubble extends StatelessWidget {
   final bool rich;
   final Color? textColor;
   final Widget? media;
+  final ValueChanged<String>? onLinkTap;
 
   const TgBubble({
     super.key,
@@ -221,6 +224,7 @@ class TgBubble extends StatelessWidget {
     this.rich = false,
     this.textColor,
     this.media,
+    this.onLinkTap,
   });
 
   @override
@@ -279,7 +283,7 @@ class TgBubble extends StatelessWidget {
               children: [
                 Text.rich(TextSpan(
                   children: [
-                    rich ? richMessage(text, baseStyle) : TextSpan(text: text, style: baseStyle),
+                    rich ? richMessage(text, baseStyle) : _linkifiedSpan(text, baseStyle, onLinkTap),
                     WidgetSpan(child: SizedBox(width: metaWidth, height: 14)),
                   ],
                 )),
@@ -314,6 +318,31 @@ class TgBubble extends StatelessWidget {
       ),
     );
   }
+}
+
+TextSpan _linkifiedSpan(String text, TextStyle style, ValueChanged<String>? onLinkTap) {
+  if (onLinkTap == null) return TextSpan(text: text, style: style);
+  final matches = kUrlRegex.allMatches(text).toList();
+  if (matches.isEmpty) return TextSpan(text: text, style: style);
+
+  final children = <InlineSpan>[];
+  var cursor = 0;
+  for (final m in matches) {
+    if (m.start > cursor) {
+      children.add(TextSpan(text: text.substring(cursor, m.start)));
+    }
+    final urlText = m.group(0)!;
+    children.add(TextSpan(
+      text: urlText,
+      style: style.copyWith(color: kPrimary, decoration: TextDecoration.underline),
+      recognizer: TapGestureRecognizer()..onTap = () => onLinkTap(urlText),
+    ));
+    cursor = m.end;
+  }
+  if (cursor < text.length) {
+    children.add(TextSpan(text: text.substring(cursor)));
+  }
+  return TextSpan(style: style, children: children);
 }
 
 class TgTypingBubble extends StatefulWidget {

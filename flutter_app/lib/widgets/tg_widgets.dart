@@ -11,6 +11,10 @@ class TgAvatar extends StatelessWidget {
   final String? label;
   final IconData? icon;
   final bool square;
+  final String? imageUrl;
+  final bool hasStory;
+  final bool storySeen;
+  final VoidCallback? onTap;
 
   const TgAvatar({
     super.key,
@@ -20,19 +24,26 @@ class TgAvatar extends StatelessWidget {
     this.label,
     this.icon,
     this.square = false,
+    this.imageUrl,
+    this.hasStory = false,
+    this.storySeen = false,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final text = label ?? initials(name);
     final fontSize = size * (text.length > 2 ? 0.28 : 0.38);
-    return Container(
+    final hasImg = imageUrl != null && imageUrl!.trim().isNotEmpty;
+    final radius = square ? BorderRadius.circular(size * 0.28) : null;
+
+    final fallback = Container(
       width: size,
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: square ? BoxShape.rectangle : BoxShape.circle,
-        borderRadius: square ? BorderRadius.circular(size * 0.28) : null,
+        borderRadius: radius,
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
@@ -43,6 +54,51 @@ class TgAvatar extends StatelessWidget {
           ? Icon(icon, color: Colors.white, size: size * 0.5)
           : Text(text, style: tgStyle(fontSize, w: FontWeight.w500, color: Colors.white)),
     );
+
+    Widget avatar = hasImg
+        ? SizedBox(
+            width: size,
+            height: size,
+            child: ClipRRect(
+              borderRadius: square ? BorderRadius.circular(size * 0.28) : BorderRadius.circular(size),
+              child: Image.network(
+                imageUrl!,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => fallback,
+              ),
+            ),
+          )
+        : fallback;
+
+    if (hasStory && !square) {
+      final c = context.tg;
+      final ringWidth = size >= 56 ? 2.6 : 2.2;
+      final gap = size >= 56 ? 2.5 : 2.0;
+      avatar = Container(
+        padding: EdgeInsets.all(ringWidth),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: storySeen
+              ? null
+              : const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF4CA5FF), Color(0xFF34C759)],
+                ),
+          color: storySeen ? c.divider : null,
+        ),
+        child: Container(
+          padding: EdgeInsets.all(gap),
+          decoration: BoxDecoration(shape: BoxShape.circle, color: c.surface),
+          child: avatar,
+        ),
+      );
+    }
+
+    if (onTap == null) return avatar;
+    return GestureDetector(onTap: onTap, child: avatar);
   }
 }
 

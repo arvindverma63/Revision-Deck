@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
+import '../../services/chat_service.dart';
 import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
+import '../../widgets/story_widgets.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../onboarding/vibe_check_screen.dart';
 import '../profile/aspirant_profile_screen.dart';
@@ -26,11 +29,45 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   Map<String, dynamic>? _me;
   String? _error;
+  bool _uploadingAvatar = false;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  Future<void> _changePhoto() async {
+    if (_uploadingAvatar) return;
+    final picker = ImagePicker();
+    ImageSource? source;
+    await showTgActions(
+      context,
+      title: 'Profile photo',
+      actions: [
+        TgAction(Icons.photo_library_outlined, 'Choose from gallery', () => source = ImageSource.gallery),
+        TgAction(Icons.photo_camera_outlined, 'Take a photo', () => source = ImageSource.camera),
+      ],
+    );
+    if (source == null || !mounted) return;
+    XFile? file;
+    try {
+      file = await picker.pickImage(source: source!, maxWidth: 1024, maxHeight: 1024, imageQuality: 85);
+    } catch (_) {
+      if (mounted) showTgSnack(context, 'Could not open image picker.');
+      return;
+    }
+    if (file == null || !mounted) return;
+    setState(() => _uploadingAvatar = true);
+    try {
+      await ChatService().uploadAvatar(context.read<ApiService>(), file.path);
+      await _load(refresh: true);
+      if (mounted) showTgSnack(context, 'Profile photo updated');
+    } catch (e) {
+      if (mounted) showTgSnack(context, apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _uploadingAvatar = false);
+    }
   }
 
   Future<void> _load({bool refresh = false}) async {
@@ -112,6 +149,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final me = _me;
     final name = (me?['name'] as String?)?.trim() ?? '';
+    final avatarUrl = (me?['avatar_url'] as String?)?.trim() ?? '';
     final phone = (me?['phone'] as String?) ?? '';
     final email = (me?['email'] as String?) ?? '';
     final exam = (me?['exam'] as String?) ?? '';
@@ -133,7 +171,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
               child: Row(
                 children: [
-                  TgAvatar(name: name.isEmpty ? '?' : name, size: 64),
+                  GestureDetector(
+                    onTap: _changePhoto,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        TgAvatar(
+                          name: name.isEmpty ? '?' : name,
+                          size: 64,
+                          imageUrl: avatarUrl.isEmpty ? null : avatarUrl,
+                        ),
+                        Positioned(
+                          right: -2,
+                          bottom: -2,
+                          child: Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              color: kPrimary,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: context.tg.header, width: 2),
+                            ),
+                            child: _uploadingAvatar
+                                ? const Padding(
+                                    padding: EdgeInsets.all(4),
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  )
+                                : const Icon(Icons.camera_alt, size: 12, color: Colors.white),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(
@@ -182,8 +251,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   TgSettingsRow(
                     title: city.isEmpty ? 'Not set' : city,
                     subtitle: 'City',
-                    showDivider: false,
                     onTap: () => _editText('city', 'City'),
+                  ),
+                  TgSettingsRow(
+                    icon: Icons.add_a_photo_outlined,
+                    title: 'Change profile photo',
+                    onTap: _changePhoto,
+                  ),
+                  TgSettingsRow(
+                    icon: Icons.auto_stories_outlined,
+                    title: 'Add a 24h story',
+                    subtitle: 'Share a study update with your groups',
+                    showDivider: false,
+                    onTap: () => postStoryFlow(context),
                   ),
                 ],
               ),

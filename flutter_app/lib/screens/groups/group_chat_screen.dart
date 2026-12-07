@@ -13,6 +13,8 @@ import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
 import '../../widgets/group_poll_widgets.dart';
+import '../../widgets/user_profile_sheet.dart';
+import 'group_info_screen.dart';
 
 class GroupChatScreen extends StatefulWidget {
   final GroupModel group;
@@ -320,26 +322,36 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
-        title: Row(
-          children: [
-            TgAvatar(name: g.name, size: 40),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(g.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tgStyle(17, w: FontWeight.w500, color: Colors.white)),
-                  Text(subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tgStyle(13, color: Colors.white.withValues(alpha: 0.75))),
-                ],
-              ),
+        title: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => GroupInfoScreen(group: g)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                TgAvatar(name: g.name, size: 40),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(g.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tgStyle(17, w: FontWeight.w500, color: Colors.white)),
+                      Text(subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tgStyle(13, color: Colors.white.withValues(alpha: 0.75))),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
         actions: [
           IconButton(
@@ -502,7 +514,12 @@ class _MessageList extends StatelessWidget {
                 time: time,
                 tail: lastOfRun,
                 showAvatarSpace: true,
-                avatar: TgAvatar(name: m.userName, size: 34),
+                avatar: TgAvatar(
+                  name: m.userName,
+                  size: 34,
+                  imageUrl: m.userAvatar,
+                  onTap: isMe ? null : () => UserProfileSheet.show(context, userId: m.userId),
+                ),
                 voting: votingPollIds.contains(m.poll!.id),
                 onVote: (idx) => onVotePoll(m.poll!, idx),
               )
@@ -515,7 +532,13 @@ class _MessageList extends StatelessWidget {
                 pending: m.pending,
                 tail: lastOfRun,
                 showAvatarSpace: true,
-                avatar: TgAvatar(name: m.userName, size: 34),
+                avatar: TgAvatar(
+                  name: m.userName,
+                  size: 34,
+                  imageUrl: m.userAvatar,
+                  onTap: isMe ? null : () => UserProfileSheet.show(context, userId: m.userId),
+                ),
+                onLinkTap: (url) => openChatLink(context, url),
                 media: (m.imageUrl != null || m.localImagePath != null)
                     ? _BubbleImage(imageUrl: m.imageUrl, localPath: m.localImagePath)
                     : null,

@@ -102,18 +102,34 @@ function loadPollsByIds(PDO $db, array $pollIds, string $uid): array {
     return $out;
 }
 
-function formatGroupMessageRow(array $row, ?array $poll = null): array {
+function loadUserAvatarsByIds(PDO $db, array $userIds): array {
+    $ids = array_values(array_unique(array_filter(array_map('strval', $userIds), fn($v) => $v !== '')));
+    if (empty($ids)) return [];
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = $db->prepare("SELECT id, avatar_url FROM users WHERE id IN ($placeholders)");
+    $stmt->execute($ids);
+    $out = [];
+    foreach ($stmt->fetchAll() as $r) {
+        $url = trim((string) ($r['avatar_url'] ?? ''));
+        if ($url !== '') $out[$r['id']] = $url;
+    }
+    return $out;
+}
+
+function formatGroupMessageRow(array $row, ?array $poll = null, ?string $avatarUrl = null): array {
     $img = trim((string) ($row['image_url'] ?? ''));
+    $av = trim((string) ($avatarUrl ?? ($row['user_avatar'] ?? '')));
     return [
-        'id'         => (int) $row['id'],
-        'group_id'   => (int) $row['group_id'],
-        'user_id'    => $row['user_id'],
-        'user_name'  => $row['user_name'] ?: 'Student',
-        'message'    => $row['message'],
-        'msg_type'   => $row['msg_type'] ?? 'text',
-        'image_url'  => $img !== '' ? $img : null,
-        'poll'       => $poll,
-        'created_at' => $row['created_at'],
+        'id'          => (int) $row['id'],
+        'group_id'    => (int) $row['group_id'],
+        'user_id'     => $row['user_id'],
+        'user_name'   => $row['user_name'] ?: 'Student',
+        'user_avatar' => $av !== '' ? $av : null,
+        'message'     => $row['message'],
+        'msg_type'    => $row['msg_type'] ?? 'text',
+        'image_url'   => $img !== '' ? $img : null,
+        'poll'        => $poll,
+        'created_at'  => $row['created_at'],
     ];
 }
 

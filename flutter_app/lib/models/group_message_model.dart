@@ -116,6 +116,7 @@ class GroupMessage {
   final int groupId;
   final String userId;
   final String userName;
+  final String? userAvatar;
   final String message;
   final String msgType; // 'text' | 'poll' | 'quiz'
   final String? imageUrl;
@@ -129,6 +130,7 @@ class GroupMessage {
     required this.groupId,
     required this.userId,
     required this.userName,
+    this.userAvatar,
     required this.message,
     this.msgType = 'text',
     this.imageUrl,
@@ -143,6 +145,7 @@ class GroupMessage {
         groupId: groupId,
         userId: userId,
         userName: userName,
+        userAvatar: userAvatar,
         message: message,
         msgType: msgType,
         imageUrl: imageUrl,
@@ -157,6 +160,7 @@ class GroupMessage {
     final rawGroupId = json['group_id'];
     final parsedDate = DateTime.tryParse((json['created_at'] ?? '').toString());
     final rawImg = (json['image_url'] ?? '').toString().trim();
+    final rawAv = (json['user_avatar'] ?? '').toString().trim();
     final rawPoll = json['poll'];
     return GroupMessage(
       id: rawId is num ? rawId.toInt() : int.tryParse(rawId.toString()) ?? 0,
@@ -165,6 +169,7 @@ class GroupMessage {
       userName: ((json['user_name'] ?? '').toString().trim().isEmpty)
           ? 'Student'
           : json['user_name'].toString(),
+      userAvatar: rawAv.isEmpty ? null : rawAv,
       message: (json['message'] ?? '').toString(),
       msgType: (json['msg_type'] ?? 'text').toString(),
       imageUrl: rawImg.isEmpty ? null : rawImg,

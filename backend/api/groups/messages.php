@@ -35,10 +35,15 @@ $extraPollIds = $extraPollIdsRaw !== ''
     ? array_filter(array_map('intval', explode(',', $extraPollIdsRaw)), fn($v) => $v > 0)
     : [];
 $pollsById = loadPollsByIds($db, array_merge($msgPollIds, $extraPollIds), $uid);
+$avatarsById = loadUserAvatarsByIds($db, array_map(fn($r) => $r['user_id'] ?? '', $rows));
 
-$messages = array_map(function ($r) use ($pollsById) {
+$messages = array_map(function ($r) use ($pollsById, $avatarsById) {
     $pid = (int) ($r['poll_id'] ?? 0);
-    return formatGroupMessageRow($r, $pid > 0 ? ($pollsById[$pid] ?? null) : null);
+    return formatGroupMessageRow(
+        $r,
+        $pid > 0 ? ($pollsById[$pid] ?? null) : null,
+        $avatarsById[$r['user_id']] ?? null
+    );
 }, $rows);
 
 $updatedPolls = [];
