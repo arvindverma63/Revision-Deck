@@ -1,11 +1,126 @@
+class GroupPollOption {
+  final int index;
+  final String text;
+  final int votes;
+
+  const GroupPollOption({
+    required this.index,
+    required this.text,
+    this.votes = 0,
+  });
+
+  factory GroupPollOption.fromJson(Map<String, dynamic> json) {
+    final rawIdx = json['index'];
+    final rawVotes = json['votes'];
+    return GroupPollOption(
+      index: rawIdx is num ? rawIdx.toInt() : int.tryParse(rawIdx.toString()) ?? 0,
+      text: (json['text'] ?? '').toString(),
+      votes: rawVotes is num ? rawVotes.toInt() : int.tryParse(rawVotes.toString()) ?? 0,
+    );
+  }
+}
+
+class GroupPoll {
+  final int id;
+  final int groupId;
+  final String createdBy;
+  final String question;
+  final String pollType; // 'poll' | 'quiz'
+  final bool allowsMultiple;
+  final int totalVoters;
+  final List<int> myVotes;
+  final int? correctOption;
+  final String? explanation;
+  final List<GroupPollOption> options;
+
+  const GroupPoll({
+    required this.id,
+    required this.groupId,
+    required this.createdBy,
+    required this.question,
+    required this.pollType,
+    this.allowsMultiple = false,
+    this.totalVoters = 0,
+    this.myVotes = const [],
+    this.correctOption,
+    this.explanation,
+    required this.options,
+  });
+
+  bool get isQuiz => pollType == 'quiz';
+  bool get hasVoted => myVotes.isNotEmpty;
+
+  double optionFraction(int votes) {
+    if (totalVoters <= 0) return 0;
+    return (votes / totalVoters).clamp(0.0, 1.0);
+  }
+
+  int optionPercent(int votes) => (optionFraction(votes) * 100).round();
+
+  factory GroupPoll.fromJson(Map<String, dynamic> json) {
+    final rawId = json['id'];
+    final rawGroupId = json['group_id'];
+    final rawVoters = json['total_voters'];
+    final rawCorrect = json['correct_option'];
+    final rawExp = (json['explanation'] ?? '').toString().trim();
+    final rawMy = (json['my_votes'] as List?) ?? const [];
+    final rawOpts = (json['options'] as List?) ?? const [];
+
+    return GroupPoll(
+      id: rawId is num ? rawId.toInt() : int.tryParse(rawId.toString()) ?? 0,
+      groupId: rawGroupId is num ? rawGroupId.toInt() : int.tryParse(rawGroupId.toString()) ?? 0,
+      createdBy: (json['created_by'] ?? '').toString(),
+      question: (json['question'] ?? '').toString(),
+      pollType: (json['poll_type'] ?? 'poll').toString() == 'quiz' ? 'quiz' : 'poll',
+      allowsMultiple: json['allows_multiple'] == true || json['allows_multiple'] == 1,
+      totalVoters: rawVoters is num ? rawVoters.toInt() : int.tryParse(rawVoters.toString()) ?? 0,
+      myVotes: rawMy.map((e) => e is num ? e.toInt() : int.tryParse(e.toString()) ?? -1).where((e) => e >= 0).toList(),
+      correctOption: rawCorrect == null
+          ? null
+          : (rawCorrect is num ? rawCorrect.toInt() : int.tryParse(rawCorrect.toString())),
+      explanation: rawExp.isEmpty ? null : rawExp,
+      options: rawOpts
+          .map((o) => GroupPollOption.fromJson(Map<String, dynamic>.from(o as Map)))
+          .toList(),
+    );
+  }
+}
+
+class GeneratedQuizDraft {
+  final String question;
+  final List<String> options;
+  final int correctOption;
+  final String explanation;
+
+  const GeneratedQuizDraft({
+    required this.question,
+    required this.options,
+    required this.correctOption,
+    required this.explanation,
+  });
+
+  factory GeneratedQuizDraft.fromJson(Map<String, dynamic> json) {
+    final rawOpts = (json['options'] as List?) ?? const [];
+    final rawCorrect = json['correct_option'];
+    return GeneratedQuizDraft(
+      question: (json['question'] ?? '').toString(),
+      options: rawOpts.map((e) => e.toString()).toList(),
+      correctOption: rawCorrect is num ? rawCorrect.toInt() : int.tryParse(rawCorrect.toString()) ?? 0,
+      explanation: (json['explanation'] ?? '').toString(),
+    );
+  }
+}
+
 class GroupMessage {
   final int id;
   final int groupId;
   final String userId;
   final String userName;
   final String message;
+  final String msgType; // 'text' | 'poll' | 'quiz'
   final String? imageUrl;
   final String? localImagePath;
+  final GroupPoll? poll;
   final DateTime createdAt;
   final bool pending;
 
@@ -15,17 +130,34 @@ class GroupMessage {
     required this.userId,
     required this.userName,
     required this.message,
+    this.msgType = 'text',
     this.imageUrl,
     this.localImagePath,
+    this.poll,
     required this.createdAt,
     this.pending = false,
   });
+
+  GroupMessage copyWith({GroupPoll? poll}) => GroupMessage(
+        id: id,
+        groupId: groupId,
+        userId: userId,
+        userName: userName,
+        message: message,
+        msgType: msgType,
+        imageUrl: imageUrl,
+        localImagePath: localImagePath,
+        poll: poll ?? this.poll,
+        createdAt: createdAt,
+        pending: pending,
+      );
 
   factory GroupMessage.fromJson(Map<String, dynamic> json) {
     final rawId = json['id'];
     final rawGroupId = json['group_id'];
     final parsedDate = DateTime.tryParse((json['created_at'] ?? '').toString());
     final rawImg = (json['image_url'] ?? '').toString().trim();
+    final rawPoll = json['poll'];
     return GroupMessage(
       id: rawId is num ? rawId.toInt() : int.tryParse(rawId.toString()) ?? 0,
       groupId: rawGroupId is num ? rawGroupId.toInt() : int.tryParse(rawGroupId.toString()) ?? 0,
@@ -34,7 +166,9 @@ class GroupMessage {
           ? 'Student'
           : json['user_name'].toString(),
       message: (json['message'] ?? '').toString(),
+      msgType: (json['msg_type'] ?? 'text').toString(),
       imageUrl: rawImg.isEmpty ? null : rawImg,
+      poll: rawPoll is Map ? GroupPoll.fromJson(Map<String, dynamic>.from(rawPoll)) : null,
       createdAt: (parsedDate ?? DateTime.now()).toLocal(),
     );
   }
@@ -42,6 +176,10 @@ class GroupMessage {
   /// Parses a realtime FCM data payload into a GroupMessage, or returns null if invalid.
   static GroupMessage? fromFcmData(Map<String, dynamic> data) {
     if (data['type'] != 'group_chat') return null;
+    final msgType = (data['msg_type'] ?? 'text').toString();
+    // Poll/quiz creations carry structured options/metadata in MySQL, so the caller syncs via after_id.
+    if (msgType == 'poll' || msgType == 'quiz') return null;
+
     final id = int.tryParse((data['message_id'] ?? '').toString()) ?? 0;
     final groupId = int.tryParse((data['group_id'] ?? '').toString()) ?? 0;
     final text = (data['message'] ?? '').toString();
@@ -56,6 +194,7 @@ class GroupMessage {
       userId: (data['user_id'] ?? '').toString(),
       userName: name.isEmpty ? 'Student' : name,
       message: text,
+      msgType: msgType,
       imageUrl: imageUrl,
       createdAt: (parsedDate ?? DateTime.now()).toLocal(),
     );
@@ -81,5 +220,20 @@ class GroupMessage {
 
     final confirmed = byId.values.toList()..sort((a, b) => a.id.compareTo(b.id));
     return [...confirmed, ...pendingList];
+  }
+
+  static List<GroupMessage> applyUpdatedPolls(List<GroupMessage> messages, List<GroupPoll> updated) {
+    if (updated.isEmpty) return messages;
+    final byPollId = {for (final p in updated) p.id: p};
+    var changed = false;
+    final next = messages.map((m) {
+      final pid = m.poll?.id;
+      if (pid != null && byPollId.containsKey(pid)) {
+        changed = true;
+        return m.copyWith(poll: byPollId[pid]);
+      }
+      return m;
+    }).toList();
+    return changed ? next : messages;
   }
 }

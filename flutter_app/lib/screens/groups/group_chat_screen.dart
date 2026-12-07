@@ -12,6 +12,7 @@ import '../../models/group_message_model.dart';
 import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
+import '../../widgets/group_poll_widgets.dart';
 
 class GroupChatScreen extends StatefulWidget {
   final GroupModel group;
@@ -28,6 +29,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   final _chat = ChatService();
 
   List<GroupMessage> _messages = [];
+  final Set<int> _votingPollIds = {};
   bool _loading = true;
   bool _syncing = false;
   bool _fcmEnabled = false;
@@ -36,7 +38,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   String _myName = 'Student';
   int _tempId = -1;
 
-  StreamSubscription<GroupMessage>? _fcmSub;
+  StreamSubscription<Map<String, dynamic>>? _fcmSub;
   Timer? _pollTimer;
   AppLifecycleListener? _lifecycle;
 
@@ -67,6 +69,18 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     return maxId;
   }
 
+  List<int> get _recentPollIds {
+    final ids = <int>[];
+    for (final m in _messages.reversed) {
+      final pid = m.poll?.id;
+      if (pid != null && pid > 0) {
+        ids.add(pid);
+        if (ids.length >= 15) break;
+      }
+    }
+    return ids;
+  }
+
   Future<void> _initChat() async {
     final api = context.read<ApiService>();
     setState(() {
@@ -75,7 +89,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     });
 
     await _chat.subscribeToGroup(widget.group.id);
-    _fcmSub ??= _chat.realtimeStream(widget.group.id).listen(_onRealtimeMessage);
+    _fcmSub ??= _chat.realtimeEvents(widget.group.id).listen(_onRealtimeEvent);
 
     try {
       final res = await _chat.fetchMessages(api, widget.group.id);
@@ -103,8 +117,20 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     _pollTimer = Timer.periodic(interval, (_) => _syncNew());
   }
 
-  void _onRealtimeMessage(GroupMessage msg) {
+  void _onRealtimeEvent(Map<String, dynamic> data) {
     if (!mounted) return;
+    final type = data['type']?.toString();
+    if (type == 'group_poll_vote') {
+      final pollId = int.tryParse((data['poll_id'] ?? '').toString()) ?? 0;
+      if (pollId > 0) _refreshSinglePoll(pollId);
+      return;
+    }
+    final msg = GroupMessage.fromFcmData(data);
+    if (msg == null) {
+      // Poll/quiz creation payload: fetch full structured poll from MySQL immediately.
+      _syncNew();
+      return;
+    }
     final prevLast = _lastConfirmedId;
     setState(() {
       _messages = GroupMessage.mergeMessages(_messages, [msg]);
@@ -112,6 +138,16 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     if (prevLast > 0 && msg.id > prevLast + 1) {
       _syncNew();
     }
+  }
+
+  Future<void> _refreshSinglePoll(int pollId) async {
+    try {
+      final updated = await _chat.fetchPoll(context.read<ApiService>(), pollId);
+      if (!mounted) return;
+      setState(() {
+        _messages = GroupMessage.applyUpdatedPolls(_messages, [updated]);
+      });
+    } catch (_) {}
   }
 
   Future<void> _syncNew() async {
@@ -122,12 +158,15 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         context.read<ApiService>(),
         widget.group.id,
         afterId: _lastConfirmedId,
+        pollIds: _recentPollIds,
       );
       if (!mounted) return;
       final fcmChanged = res.fcmEnabled != _fcmEnabled;
-      if (res.messages.isNotEmpty || fcmChanged) {
+      if (res.messages.isNotEmpty || res.polls.isNotEmpty || fcmChanged) {
         setState(() {
-          _messages = GroupMessage.mergeMessages(_messages, res.messages);
+          var next = GroupMessage.mergeMessages(_messages, res.messages);
+          next = GroupMessage.applyUpdatedPolls(next, res.polls);
+          _messages = next;
           _fcmEnabled = res.fcmEnabled;
         });
         if (fcmChanged) _startPollTimer();
@@ -139,15 +178,56 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     }
   }
 
-  void _pickImage() {
+  void _openAttachMenu() {
     showTgActions(
       context,
-      title: 'Share image',
+      title: 'Share in group',
       actions: [
-        TgAction(Icons.photo_library_outlined, 'Choose from gallery', () => _chooseImage(ImageSource.gallery)),
-        TgAction(Icons.photo_camera_outlined, 'Take a photo', () => _chooseImage(ImageSource.camera)),
+        TgAction(Icons.poll_outlined, 'Voting poll', () => _openPollSheet(initialQuiz: false)),
+        TgAction(Icons.lightbulb_outline, 'Quiz / AI Quiz Generator', () => _openPollSheet(initialQuiz: true)),
+        TgAction(Icons.photo_library_outlined, 'Photo from gallery', () => _chooseImage(ImageSource.gallery)),
+        TgAction(Icons.photo_camera_outlined, 'Take photo', () => _chooseImage(ImageSource.camera)),
       ],
     );
+  }
+
+  Future<void> _openPollSheet({required bool initialQuiz}) async {
+    final created = await showModalBottomSheet<List<GroupMessage>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => CreatePollSheet(
+        groupId: widget.group.id,
+        groupExam: widget.group.exam,
+        userName: _myName,
+        initialQuiz: initialQuiz,
+      ),
+    );
+    if (created != null && created.isNotEmpty && mounted) {
+      setState(() {
+        _messages = GroupMessage.mergeMessages(_messages, created);
+      });
+    }
+  }
+
+  Future<void> _votePoll(GroupPoll poll, int optIndex) async {
+    if (_votingPollIds.contains(poll.id)) return;
+    if (poll.isQuiz && poll.hasVoted) return;
+    setState(() => _votingPollIds.add(poll.id));
+    try {
+      final updated = await _chat.votePoll(
+        context.read<ApiService>(),
+        pollId: poll.id,
+        optIndex: optIndex,
+      );
+      if (!mounted) return;
+      setState(() {
+        _messages = GroupMessage.applyUpdatedPolls(_messages, [updated]);
+      });
+    } catch (e) {
+      if (mounted) showTgSnack(context, apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _votingPollIds.remove(poll.id));
+    }
   }
 
   Future<void> _chooseImage(ImageSource source) async {
@@ -263,6 +343,11 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         ),
         actions: [
           IconButton(
+            icon: const Icon(Icons.poll_outlined),
+            tooltip: 'New quiz or poll',
+            onPressed: () => _openPollSheet(initialQuiz: true),
+          ),
+          IconButton(
             icon: const Icon(Icons.local_fire_department_outlined),
             tooltip: 'Daily check-in',
             onPressed: _checkIn,
@@ -284,9 +369,9 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
               canSendEmpty: _pendingImagePath != null,
               hint: _pendingImagePath != null ? 'Add a caption...' : 'Message',
               leading: IconButton(
-                icon: const Icon(Icons.photo_outlined, color: kSub),
-                tooltip: 'Share image',
-                onPressed: _pickImage,
+                icon: const Icon(Icons.add_circle_outline, color: kSub),
+                tooltip: 'Share poll, quiz or photo',
+                onPressed: _openAttachMenu,
               ),
             ),
           ],
@@ -315,10 +400,15 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     if (_messages.isEmpty) {
       return const TgServicePill(
         title: 'No messages here yet',
-        message: 'Say hello to start the conversation.',
+        message: 'Say hello, or tap + to share a photo, poll or AI quiz.',
       );
     }
-    return _MessageList(messages: _messages, myUid: myUid);
+    return _MessageList(
+      messages: _messages,
+      myUid: myUid,
+      votingPollIds: _votingPollIds,
+      onVotePoll: _votePoll,
+    );
   }
 
   @override
@@ -370,7 +460,15 @@ class _AttachmentPreviewBar extends StatelessWidget {
 class _MessageList extends StatelessWidget {
   final List<GroupMessage> messages;
   final String myUid;
-  const _MessageList({required this.messages, required this.myUid});
+  final Set<int> votingPollIds;
+  final void Function(GroupPoll poll, int optIndex) onVotePoll;
+
+  const _MessageList({
+    required this.messages,
+    required this.myUid,
+    required this.votingPollIds,
+    required this.onVotePoll,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -395,19 +493,32 @@ class _MessageList extends StatelessWidget {
         return Column(
           children: [
             if (showDate) TgDatePill(formatDay(time)),
-            TgBubble(
-              text: m.message,
-              isMe: isMe,
-              senderName: !isMe && firstOfRun ? m.userName : null,
-              time: time,
-              pending: m.pending,
-              tail: lastOfRun,
-              showAvatarSpace: true,
-              avatar: TgAvatar(name: m.userName, size: 34),
-              media: (m.imageUrl != null || m.localImagePath != null)
-                  ? _BubbleImage(imageUrl: m.imageUrl, localPath: m.localImagePath)
-                  : null,
-            ),
+            if (m.poll != null)
+              GroupPollBubble(
+                poll: m.poll!,
+                isMe: isMe,
+                senderName: !isMe && firstOfRun ? m.userName : null,
+                time: time,
+                tail: lastOfRun,
+                showAvatarSpace: true,
+                avatar: TgAvatar(name: m.userName, size: 34),
+                voting: votingPollIds.contains(m.poll!.id),
+                onVote: (idx) => onVotePoll(m.poll!, idx),
+              )
+            else
+              TgBubble(
+                text: m.message,
+                isMe: isMe,
+                senderName: !isMe && firstOfRun ? m.userName : null,
+                time: time,
+                pending: m.pending,
+                tail: lastOfRun,
+                showAvatarSpace: true,
+                avatar: TgAvatar(name: m.userName, size: 34),
+                media: (m.imageUrl != null || m.localImagePath != null)
+                    ? _BubbleImage(imageUrl: m.imageUrl, localPath: m.localImagePath)
+                    : null,
+              ),
           ],
         );
       },

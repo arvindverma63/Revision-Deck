@@ -184,5 +184,56 @@ void main() {
       expect(merged.map((m) => m.id).toList(), [1, 2, -1]);
       expect(merged.last.pending, isTrue);
     });
+
+    test('parses GroupPoll quiz JSON, computes percentages, and updates polls in place', () {
+      final msg = GroupMessage.fromJson({
+        'id': 20,
+        'group_id': 3,
+        'user_id': 'u1',
+        'user_name': 'Aarav',
+        'message': 'Time complexity of binary search?',
+        'msg_type': 'quiz',
+        'created_at': '2026-12-07T06:00:00Z',
+        'poll': {
+          'id': 5,
+          'group_id': 3,
+          'created_by': 'u1',
+          'question': 'Time complexity of binary search?',
+          'poll_type': 'quiz',
+          'allows_multiple': false,
+          'total_voters': 4,
+          'my_votes': [1],
+          'correct_option': 1,
+          'explanation': 'Halving the search space each step takes O(log n).',
+          'options': [
+            {'index': 0, 'text': 'O(n)', 'votes': 1},
+            {'index': 1, 'text': 'O(log n)', 'votes': 3},
+          ],
+        },
+      });
+      expect(msg.poll, isNotNull);
+      expect(msg.poll!.isQuiz, isTrue);
+      expect(msg.poll!.hasVoted, isTrue);
+      expect(msg.poll!.optionPercent(3), 75);
+      expect(msg.poll!.correctOption, 1);
+
+      final updatedPoll = GroupPoll.fromJson({
+        'id': 5,
+        'group_id': 3,
+        'created_by': 'u1',
+        'question': 'Time complexity of binary search?',
+        'poll_type': 'quiz',
+        'total_voters': 5,
+        'my_votes': [1],
+        'correct_option': 1,
+        'options': [
+          {'index': 0, 'text': 'O(n)', 'votes': 1},
+          {'index': 1, 'text': 'O(log n)', 'votes': 4},
+        ],
+      });
+      final refreshed = GroupMessage.applyUpdatedPolls([msg], [updatedPoll]);
+      expect(refreshed.first.poll!.totalVoters, 5);
+      expect(refreshed.first.poll!.optionPercent(4), 80);
+    });
   });
 }

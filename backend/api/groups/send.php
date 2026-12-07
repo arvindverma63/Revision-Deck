@@ -20,33 +20,21 @@ if ($message === '' && $imageUrl === '') {
 if (mb_strlen($message, 'UTF-8') > 2000) {
     sendError('Message is too long (max 2000 characters)');
 }
-if ($imageUrl !== '') {
-    if (!preg_match('#^https?://#i', $imageUrl) || mb_strlen($imageUrl, 'UTF-8') > 500) {
-        sendError('Invalid image_url');
-    }
+if ($imageUrl !== '' && (!preg_match('#^https?://#i', $imageUrl) || mb_strlen($imageUrl, 'UTF-8') > 500)) {
+    sendError('Invalid image_url');
 }
 
 $db = getDB();
 assertGroupMember($db, $groupId, $uid);
-
-$userStmt = $db->prepare('SELECT name FROM users WHERE id = ?');
-$userStmt->execute([$uid]);
-$userName = trim((string) ($userStmt->fetchColumn() ?: ''));
-if ($userName === '') {
-    $userName = trim((string) ($input['user_name'] ?? '')) ?: 'Student';
-}
+$userName = resolveSenderName($db, $uid, (string) ($input['user_name'] ?? ''));
 
 $db->prepare(
-    'INSERT INTO group_messages (group_id, user_id, user_name, message, image_url, created_at)
-     VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP())'
+    "INSERT INTO group_messages (group_id, user_id, user_name, message, msg_type, image_url, created_at)
+     VALUES (?, ?, ?, ?, 'text', ?, UTC_TIMESTAMP())"
 )->execute([$groupId, $uid, $userName, $message, $imageUrl !== '' ? $imageUrl : null]);
 
 $msgId = (int) $db->lastInsertId();
-$rowStmt = $db->prepare(
-    "SELECT id, group_id, user_id, user_name, message, image_url,
-            DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at
-     FROM group_messages WHERE id = ?"
-);
+$rowStmt = $db->prepare('SELECT ' . groupMessageSelectCols() . ' FROM group_messages WHERE id = ?');
 $rowStmt->execute([$msgId]);
 $msg = formatGroupMessageRow($rowStmt->fetch());
 
@@ -54,6 +42,7 @@ $fcmPushed = fcmSendTopic("group_$groupId", [
     'type'       => 'group_chat',
     'group_id'   => (string) $groupId,
     'message_id' => (string) $msg['id'],
+    'msg_type'   => 'text',
     'user_id'    => $msg['user_id'],
     'user_name'  => $msg['user_name'],
     'message'    => $msg['message'],

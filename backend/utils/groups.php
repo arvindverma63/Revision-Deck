@@ -18,7 +18,91 @@ function assertGroupMember(PDO $db, int $groupId, string $uid): void {
     }
 }
 
-function formatGroupMessageRow(array $row): array {
+/**
+ * Batch-loads polls, options, vote counts, and current user's votes keyed by poll_id.
+ */
+function loadPollsByIds(PDO $db, array $pollIds, string $uid): array {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $pollIds), fn($v) => $v > 0)));
+    if (empty($ids)) return [];
+
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+
+    $pollStmt = $db->prepare("SELECT * FROM group_polls WHERE id IN ($placeholders)");
+    $pollStmt->execute($ids);
+    $polls = [];
+    foreach ($pollStmt->fetchAll() as $p) {
+        $pid = (int) $p['id'];
+        $polls[$pid] = $p;
+    }
+    if (empty($polls)) return [];
+
+    $optStmt = $db->prepare("SELECT poll_id, opt_index, opt_text FROM group_poll_options WHERE poll_id IN ($placeholders) ORDER BY poll_id ASC, opt_index ASC");
+    $optStmt->execute($ids);
+    $optionsByPoll = [];
+    foreach ($optStmt->fetchAll() as $o) {
+        $optionsByPoll[(int) $o['poll_id']][] = [
+            'index' => (int) $o['opt_index'],
+            'text'  => $o['opt_text'],
+        ];
+    }
+
+    $cntStmt = $db->prepare("SELECT poll_id, opt_index, COUNT(*) AS cnt FROM group_poll_votes WHERE poll_id IN ($placeholders) GROUP BY poll_id, opt_index");
+    $cntStmt->execute($ids);
+    $countsByPoll = [];
+    foreach ($cntStmt->fetchAll() as $c) {
+        $countsByPoll[(int) $c['poll_id']][(int) $c['opt_index']] = (int) $c['cnt'];
+    }
+
+    $voterStmt = $db->prepare("SELECT poll_id, COUNT(DISTINCT user_id) AS voters FROM group_poll_votes WHERE poll_id IN ($placeholders) GROUP BY poll_id");
+    $voterStmt->execute($ids);
+    $votersByPoll = [];
+    foreach ($voterStmt->fetchAll() as $v) {
+        $votersByPoll[(int) $v['poll_id']] = (int) $v['voters'];
+    }
+
+    $myStmt = $db->prepare("SELECT poll_id, opt_index FROM group_poll_votes WHERE user_id = ? AND poll_id IN ($placeholders) ORDER BY opt_index ASC");
+    $myStmt->execute(array_merge([$uid], $ids));
+    $myByPoll = [];
+    foreach ($myStmt->fetchAll() as $m) {
+        $myByPoll[(int) $m['poll_id']][] = (int) $m['opt_index'];
+    }
+
+    $out = [];
+    foreach ($polls as $pid => $p) {
+        $myVotes = $myByPoll[$pid] ?? [];
+        $isQuiz = ($p['poll_type'] ?? 'poll') === 'quiz';
+        $revealAnswer = $isQuiz && count($myVotes) > 0;
+
+        $opts = [];
+        foreach ($optionsByPoll[$pid] ?? [] as $o) {
+            $idx = $o['index'];
+            $opts[] = [
+                'index' => $idx,
+                'text'  => $o['text'],
+                'votes' => $countsByPoll[$pid][$idx] ?? 0,
+            ];
+        }
+
+        $explanation = trim((string) ($p['explanation'] ?? ''));
+        $out[$pid] = [
+            'id'              => $pid,
+            'group_id'        => (int) $p['group_id'],
+            'created_by'      => $p['created_by'],
+            'question'        => $p['question'],
+            'poll_type'       => $p['poll_type'],
+            'allows_multiple' => (bool) $p['allows_multiple'],
+            'total_voters'    => $votersByPoll[$pid] ?? 0,
+            'my_votes'        => $myVotes,
+            'correct_option'  => $revealAnswer && $p['correct_option'] !== null ? (int) $p['correct_option'] : null,
+            'explanation'     => $revealAnswer && $explanation !== '' ? $explanation : null,
+            'options'         => $opts,
+        ];
+    }
+
+    return $out;
+}
+
+function formatGroupMessageRow(array $row, ?array $poll = null): array {
     $img = trim((string) ($row['image_url'] ?? ''));
     return [
         'id'         => (int) $row['id'],
@@ -26,7 +110,23 @@ function formatGroupMessageRow(array $row): array {
         'user_id'    => $row['user_id'],
         'user_name'  => $row['user_name'] ?: 'Student',
         'message'    => $row['message'],
+        'msg_type'   => $row['msg_type'] ?? 'text',
         'image_url'  => $img !== '' ? $img : null,
+        'poll'       => $poll,
         'created_at' => $row['created_at'],
     ];
+}
+
+function groupMessageSelectCols(): string {
+    return "id, group_id, user_id, user_name, message, msg_type, image_url, poll_id, "
+         . "DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at";
+}
+
+function resolveSenderName(PDO $db, string $uid, string $fallback = ''): string {
+    $stmt = $db->prepare('SELECT name FROM users WHERE id = ?');
+    $stmt->execute([$uid]);
+    $name = trim((string) ($stmt->fetchColumn() ?: ''));
+    if ($name !== '') return $name;
+    $fb = trim($fallback);
+    return $fb !== '' ? $fb : 'Student';
 }

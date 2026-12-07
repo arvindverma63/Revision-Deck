@@ -7,22 +7,23 @@ import 'api_service.dart';
 class ChatService {
   static String topicForGroup(int groupId) => 'group_$groupId';
 
-  Future<({List<GroupMessage> messages, bool fcmEnabled})> fetchMessages(
+  Future<({List<GroupMessage> messages, List<GroupPoll> polls, bool fcmEnabled})> fetchMessages(
     ApiService api,
     int groupId, {
     int afterId = 0,
+    List<int> pollIds = const [],
   }) async {
     final res = await api.get('/groups/messages', params: {
       'group_id': groupId,
       if (afterId > 0) 'after_id': afterId,
+      if (pollIds.isNotEmpty) 'poll_ids': pollIds.join(','),
     });
     final data = Map<String, dynamic>.from(res.data['data'] as Map);
     final raw = (data['messages'] as List?) ?? const [];
-    final messages = raw
-        .map((j) => GroupMessage.fromJson(Map<String, dynamic>.from(j as Map)))
-        .toList();
+    final rawPolls = (data['polls'] as List?) ?? const [];
     return (
-      messages: messages,
+      messages: raw.map((j) => GroupMessage.fromJson(Map<String, dynamic>.from(j as Map))).toList(),
+      polls: rawPolls.map((j) => GroupPoll.fromJson(Map<String, dynamic>.from(j as Map))).toList(),
       fcmEnabled: data['fcm_enabled'] == true,
     );
   }
@@ -58,6 +59,70 @@ class ChatService {
     return GroupMessage.fromJson(Map<String, dynamic>.from(data['message'] as Map));
   }
 
+  Future<GroupMessage> createPoll(
+    ApiService api, {
+    required int groupId,
+    required String userName,
+    required String question,
+    required String pollType, // 'poll' | 'quiz'
+    required List<String> options,
+    bool allowsMultiple = false,
+    int? correctOption,
+    String? explanation,
+  }) async {
+    final res = await api.post('/groups/poll-create', {
+      'group_id': groupId,
+      'user_name': userName,
+      'question': question,
+      'poll_type': pollType,
+      'options': options,
+      'allows_multiple': allowsMultiple,
+      if (correctOption != null) 'correct_option': correctOption,
+      if (explanation != null && explanation.trim().isNotEmpty) 'explanation': explanation.trim(),
+    });
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    return GroupMessage.fromJson(Map<String, dynamic>.from(data['message'] as Map));
+  }
+
+  Future<GroupPoll> votePoll(
+    ApiService api, {
+    required int pollId,
+    required int optIndex,
+  }) async {
+    final res = await api.post('/groups/poll-vote', {
+      'poll_id': pollId,
+      'opt_index': optIndex,
+    });
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    return GroupPoll.fromJson(Map<String, dynamic>.from(data['poll'] as Map));
+  }
+
+  Future<GroupPoll> fetchPoll(ApiService api, int pollId) async {
+    final res = await api.get('/groups/poll', params: {'poll_id': pollId});
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    return GroupPoll.fromJson(Map<String, dynamic>.from(data['poll'] as Map));
+  }
+
+  Future<List<GeneratedQuizDraft>> generateQuizzes(
+    ApiService api, {
+    required int groupId,
+    required String topic,
+    String? exam,
+    String? notes,
+    int count = 1,
+  }) async {
+    final res = await api.post('/groups/poll-generate', {
+      'group_id': groupId,
+      'topic': topic,
+      if (exam != null && exam.isNotEmpty) 'exam': exam,
+      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      'count': count,
+    });
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    final raw = (data['quizzes'] as List?) ?? const [];
+    return raw.map((j) => GeneratedQuizDraft.fromJson(Map<String, dynamic>.from(j as Map))).toList();
+  }
+
   Future<void> subscribeToGroup(int groupId) async {
     if (kIsWeb) return;
     try {
@@ -67,11 +132,13 @@ class ChatService {
     }
   }
 
-  Stream<GroupMessage> realtimeStream(int groupId) {
+  /// Emits FCM data payloads for this group (chat message, poll creation notice, or poll vote).
+  Stream<Map<String, dynamic>> realtimeEvents(int groupId) {
     if (kIsWeb) return const Stream.empty();
     return FirebaseMessaging.onMessage
-        .map((m) => GroupMessage.fromFcmData(m.data))
-        .where((m) => m != null && m.groupId == groupId)
-        .cast<GroupMessage>();
+        .map((m) => m.data)
+        .where((d) =>
+            (d['type'] == 'group_chat' || d['type'] == 'group_poll_vote') &&
+            d['group_id']?.toString() == '$groupId');
   }
 }

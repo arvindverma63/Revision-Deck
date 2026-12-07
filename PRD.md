@@ -10,7 +10,7 @@ _Last updated: 2026-12-07_
 
 ## 1. Current status (start here)
 
-**Last completed step (2026-12-07):** Migrated group chat storage from Firestore to Hostinger MySQL (`group_messages` table, `GET /api/groups/messages`, `POST /api/groups/send`, `POST /api/groups/upload-image` via ImgBB) and wired Firebase Cloud Messaging (`firebase_messaging` topic `group_<id>` + pure-PHP FCM HTTP v1 push in `backend/utils/fcm.php`) for realtime delivery. Added `google-services.json` locally, fixed `app/build.gradle.kts` (`kotlin-android`) and `pubspec.yaml` (`flutter_local_notifications >=22.3.3`), passed all 18 Flutter tests, and built `app-debug.apk`.
+**Last completed step (2026-12-07):** Migrated group chat storage from Firestore to Hostinger MySQL (`group_messages` table, `GET /api/groups/messages`, `POST /api/groups/send`, `POST /api/groups/upload-image` via ImgBB), added Telegram-style voting polls and AI-powered quiz generator (`group_polls`, `/groups/poll-create`, `/groups/poll-vote`, `/groups/poll-generate`, `/groups/poll`), and wired FCM (`group_<id>`) for realtime sync. Added `google-services.json` locally, passed all 19 Flutter tests, and built `app-debug.apk`.
 
 **Next step:**
 1. Push `main` to deploy the new MySQL chat endpoints + migration `007_group_messages.sql` to Hostinger.
@@ -283,6 +283,10 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ## 7. Changelog
 
 ### 2026-12-07
+- **Group chat polls & AI quiz generator:**
+  - Added migration `009_group_polls.sql` (`group_polls`, `group_poll_options`, `group_poll_votes`, plus `msg_type`/`poll_id` on `group_messages`).
+  - Added `POST /api/groups/poll-create` (single/multi-choice voting polls & quiz polls), `POST /api/groups/poll-vote` (quiz answer lock + reveal, poll vote toggle/switch, FCM `group_poll_vote` push), `GET /api/groups/poll`, and `POST /api/groups/poll-generate` (AI MCQ generator for 1–5 questions via Groq/Gemini).
+  - Added `GroupPollBubble` and `CreatePollSheet` (`lib/widgets/group_poll_widgets.dart`) with animated percentage bars, quiz correct/wrong + explanation reveal, and 1-to-5 AI quiz batch posting from the `+` menu and app-bar poll button.
 - **Group chat migrated to Hostinger MySQL + FCM realtime + ImgBB image sharing:**
   - Diagnosed Firestore failure on device (`403 PERMISSION_DENIED: Permission denied on the service.` on `firestore.googleapis.com`).
   - Removed `cloud_firestore` dependency; added `backend/migrations/007_group_messages.sql`, `008_group_message_images.sql`, `backend/utils/groups.php`, `backend/utils/fcm.php` (pure-PHP FCM HTTP v1 topic push), `GET /api/groups/messages` (supports `after_id` incremental sync), `POST /api/groups/send` (membership-checked, optional `image_url`, triggers FCM `group_<id>` data push), and `POST /api/groups/upload-image` (server-side ImgBB upload using `IMGBB_API_KEY` secret).

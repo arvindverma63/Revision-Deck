@@ -8,6 +8,7 @@ require_once __DIR__ . '/../../utils/fcm.php';
 $uid     = authenticate();
 $groupId = (int) ($_GET['group_id'] ?? 0);
 $afterId = max(0, (int) ($_GET['after_id'] ?? 0));
+$extraPollIdsRaw = trim((string) ($_GET['poll_ids'] ?? ''));
 
 if ($groupId <= 0) {
     sendError('group_id is required');
@@ -16,7 +17,7 @@ if ($groupId <= 0) {
 $db = getDB();
 assertGroupMember($db, $groupId, $uid);
 
-$cols = "id, group_id, user_id, user_name, message, image_url, DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at";
+$cols = groupMessageSelectCols();
 if ($afterId > 0) {
     $stmt = $db->prepare("SELECT $cols FROM group_messages WHERE group_id = ? AND id > ? ORDER BY id ASC LIMIT 100");
     $stmt->execute([$groupId, $afterId]);
@@ -29,8 +30,27 @@ if ($afterId > 0) {
     $rows = $stmt->fetchAll();
 }
 
+$msgPollIds = array_filter(array_map(fn($r) => (int) ($r['poll_id'] ?? 0), $rows));
+$extraPollIds = $extraPollIdsRaw !== ''
+    ? array_filter(array_map('intval', explode(',', $extraPollIdsRaw)), fn($v) => $v > 0)
+    : [];
+$pollsById = loadPollsByIds($db, array_merge($msgPollIds, $extraPollIds), $uid);
+
+$messages = array_map(function ($r) use ($pollsById) {
+    $pid = (int) ($r['poll_id'] ?? 0);
+    return formatGroupMessageRow($r, $pid > 0 ? ($pollsById[$pid] ?? null) : null);
+}, $rows);
+
+$updatedPolls = [];
+foreach ($extraPollIds as $pid) {
+    if (isset($pollsById[$pid]) && $pollsById[$pid]['group_id'] === $groupId) {
+        $updatedPolls[] = $pollsById[$pid];
+    }
+}
+
 sendSuccess([
-    'messages'    => array_map('formatGroupMessageRow', $rows),
+    'messages'    => $messages,
+    'polls'       => $updatedPolls,
     'fcm_topic'   => "group_$groupId",
     'fcm_enabled' => fcmConfigured(),
 ]);
