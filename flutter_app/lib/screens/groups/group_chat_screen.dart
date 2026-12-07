@@ -339,7 +339,6 @@ class _AttachmentPreviewBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: kSurface,
       padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
       decoration: const BoxDecoration(
         color: kSurface,
