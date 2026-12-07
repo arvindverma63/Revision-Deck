@@ -59,14 +59,28 @@ $mediaStmt = $db->prepare(
      ORDER BY id DESC LIMIT 100"
 );
 $mediaStmt->execute([$groupId]);
-$media = array_map(fn($r) => [
-    'message_id' => (int) $r['id'],
-    'user_id'    => $r['user_id'],
-    'user_name'  => $r['user_name'] ?: 'Student',
-    'caption'    => $r['message'],
-    'image_url'  => $r['image_url'],
-    'created_at' => $r['created_at'],
-], $mediaStmt->fetchAll());
+$media = array_map(function ($r) {
+    $imgUrl   = $r['image_url'];
+    $thumbUrl = $imgUrl;
+    $pos = strpos($imgUrl, '/backend/uploads/');
+    if ($pos !== false) {
+        $rel      = substr($imgUrl, $pos + strlen('/backend/uploads/'));
+        $dot      = strrpos($rel, '.');
+        $thumbRel = $dot !== false ? substr($rel, 0, $dot) . '_thumb' . substr($rel, $dot) : '';
+        if ($thumbRel !== '' && is_file(__DIR__ . '/../../uploads/' . $thumbRel)) {
+            $thumbUrl = substr($imgUrl, 0, $pos) . '/backend/uploads/' . $thumbRel;
+        }
+    }
+    return [
+        'message_id' => (int) $r['id'],
+        'user_id'    => $r['user_id'],
+        'user_name'  => $r['user_name'] ?: 'Student',
+        'caption'    => $r['message'],
+        'image_url'  => $imgUrl,
+        'thumb_url'  => $thumbUrl,
+        'created_at' => $r['created_at'],
+    ];
+}, $mediaStmt->fetchAll());
 
 // Shared links extracted from text messages
 $linkStmt = $db->prepare(

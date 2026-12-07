@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../services/chat_service.dart';
 import '../../services/api_service.dart';
+import '../../utils/image_presets.dart';
 import '../../models/group_model.dart';
 import '../../models/group_message_model.dart';
 import '../../app_theme.dart';
@@ -235,12 +236,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 
   Future<void> _chooseImage(ImageSource source) async {
     try {
-      final file = await _picker.pickImage(
-        source: source,
-        maxWidth: 1600,
-        maxHeight: 1600,
-        imageQuality: 82,
-      );
+      final file = await pickOptimizedImage(_picker, source, ImageUploadUse.chat);
       if (file != null && mounted) {
         setState(() => _pendingImagePath = file.path);
       }
@@ -573,10 +569,13 @@ class _BubbleImage extends StatelessWidget {
         fit: BoxFit.cover,
       );
     } else if (imageUrl != null) {
+      final cacheW = (maxWidth * MediaQuery.devicePixelRatioOf(context)).round().clamp(300, 1200);
       img = Image.network(
         imageUrl!,
         width: maxWidth,
         height: 200,
+        cacheWidth: cacheW,
+        gaplessPlayback: true,
         fit: BoxFit.cover,
         loadingBuilder: (_, child, progress) {
           if (progress == null) return child;

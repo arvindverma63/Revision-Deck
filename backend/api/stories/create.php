@@ -15,7 +15,7 @@ if (mb_strlen($caption, 'UTF-8') > 300) {
     $caption = mb_substr($caption, 0, 300);
 }
 
-$uploaded = uploadFileToImgbb($_FILES['image']);
+$uploaded = uploadFileToImgbb($_FILES['image'], 'story');
 
 $db = getDB();
 $db->prepare(

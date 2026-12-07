@@ -55,6 +55,7 @@ class TgAvatar extends StatelessWidget {
           : Text(text, style: tgStyle(fontSize, w: FontWeight.w500, color: Colors.white)),
     );
 
+    final cachePx = (size * MediaQuery.devicePixelRatioOf(context)).round().clamp(64, 512);
     Widget avatar = hasImg
         ? SizedBox(
             width: size,
@@ -65,6 +66,9 @@ class TgAvatar extends StatelessWidget {
                 imageUrl!,
                 width: size,
                 height: size,
+                cacheWidth: cachePx,
+                cacheHeight: cachePx,
+                gaplessPlayback: true,
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => fallback,
               ),

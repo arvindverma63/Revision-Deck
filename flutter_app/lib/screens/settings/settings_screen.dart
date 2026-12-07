@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/chat_service.dart';
+import '../../utils/image_presets.dart';
 import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
@@ -52,7 +53,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (source == null || !mounted) return;
     XFile? file;
     try {
-      file = await picker.pickImage(source: source!, maxWidth: 1024, maxHeight: 1024, imageQuality: 85);
+      file = await pickOptimizedImage(picker, source!, ImageUploadUse.avatar);
     } catch (_) {
       if (mounted) showTgSnack(context, 'Could not open image picker.');
       return;

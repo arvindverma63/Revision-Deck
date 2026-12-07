@@ -133,6 +133,7 @@ class GroupMediaItem {
   final String userName;
   final String caption;
   final String imageUrl;
+  final String thumbUrl;
   final DateTime createdAt;
 
   const GroupMediaItem({
@@ -140,16 +141,22 @@ class GroupMediaItem {
     required this.userName,
     required this.caption,
     required this.imageUrl,
+    String? thumbUrl,
     required this.createdAt,
-  });
+  }) : thumbUrl = thumbUrl ?? imageUrl;
 
-  factory GroupMediaItem.fromJson(Map<String, dynamic> json) => GroupMediaItem(
-        messageId: (json['message_id'] as num).toInt(),
-        userName: (json['user_name'] ?? 'Student').toString(),
-        caption: (json['caption'] ?? '').toString(),
-        imageUrl: (json['image_url'] ?? '').toString(),
-        createdAt: (DateTime.tryParse((json['created_at'] ?? '').toString()) ?? DateTime.now()).toLocal(),
-      );
+  factory GroupMediaItem.fromJson(Map<String, dynamic> json) {
+    final img = (json['image_url'] ?? '').toString();
+    final thumb = (json['thumb_url'] ?? '').toString().trim();
+    return GroupMediaItem(
+      messageId: (json['message_id'] as num).toInt(),
+      userName: (json['user_name'] ?? 'Student').toString(),
+      caption: (json['caption'] ?? '').toString(),
+      imageUrl: img,
+      thumbUrl: thumb.isEmpty ? img : thumb,
+      createdAt: (DateTime.tryParse((json['created_at'] ?? '').toString()) ?? DateTime.now()).toLocal(),
+    );
+  }
 }
 
 class GroupLinkItem {

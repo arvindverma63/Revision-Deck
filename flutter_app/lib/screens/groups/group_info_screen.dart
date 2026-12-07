@@ -10,6 +10,7 @@ import '../../models/schedule_model.dart' show timeAgo;
 import '../../models/social_models.dart';
 import '../../services/api_service.dart';
 import '../../services/chat_service.dart';
+import '../../utils/image_presets.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/chat_widgets.dart';
 import '../../widgets/tg_widgets.dart';
@@ -113,7 +114,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> with SingleTickerProv
     if (source == null || !mounted) return;
     XFile? file;
     try {
-      file = await picker.pickImage(source: source!, maxWidth: 1024, maxHeight: 1024, imageQuality: 85);
+      file = await pickOptimizedImage(picker, source!, ImageUploadUse.avatar);
     } catch (_) {
       if (mounted) showTgSnack(context, 'Could not open image picker.');
       return;
@@ -128,9 +129,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> with SingleTickerProv
         filePath: file.path,
       );
       if (!mounted) return;
-      setState(() {
-        _group = _group.copyWith(avatarUrl: url);
-      });
+      if (url.isNotEmpty) {
+        setState(() {
+          _group = _group.copyWith(avatarUrl: url);
+        });
+      }
       showTgSnack(context, 'Group photo updated');
     } catch (e) {
       if (mounted) showTgSnack(context, apiErrorMessage(e));
@@ -736,6 +739,9 @@ class _MediaTab extends StatelessWidget {
         message: 'Photos shared in this group will appear here.',
       );
     }
+    final thumbCachePx = ((MediaQuery.sizeOf(context).width / 3) * MediaQuery.devicePixelRatioOf(context))
+        .round()
+        .clamp(120, 480);
     return GridView.builder(
       padding: const EdgeInsets.all(2),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -746,12 +752,14 @@ class _MediaTab extends StatelessWidget {
       itemCount: items.length,
       itemBuilder: (_, i) => GestureDetector(
         onTap: () => onTap(items[i]),
-        child: Image.network(
-          items[i].imageUrl,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => Container(
-            color: context.tg.bg,
-            child: Icon(Icons.broken_image_outlined, color: context.tg.hint),
+        child: Container(
+          color: context.tg.bg,
+          child: Image.network(
+            items[i].thumbUrl,
+            fit: BoxFit.cover,
+            cacheWidth: thumbCachePx,
+            gaplessPlayback: true,
+            errorBuilder: (_, __, ___) => Icon(Icons.broken_image_outlined, color: context.tg.hint),
           ),
         ),
       ),

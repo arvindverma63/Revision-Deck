@@ -7,6 +7,7 @@ import 'package:revision_deck/models/schedule_model.dart';
 import 'package:revision_deck/models/history_model.dart';
 import 'package:revision_deck/models/group_message_model.dart';
 import 'package:revision_deck/models/social_models.dart';
+import 'package:revision_deck/utils/image_presets.dart';
 import 'package:revision_deck/widgets/story_widgets.dart';
 
 void main() {
@@ -285,7 +286,7 @@ void main() {
           {'id': 'u1', 'name': 'Aarav', 'avatar_url': 'https://i.ibb.co/a/av.jpg', 'has_story': true, 'is_creator': true},
         ],
         'media': [
-          {'message_id': 10, 'user_name': 'Aarav', 'caption': 'Notes', 'image_url': 'https://i.ibb.co/a/1.jpg', 'created_at': '2026-12-07T06:00:00Z'},
+          {'message_id': 10, 'user_name': 'Aarav', 'caption': 'Notes', 'image_url': 'https://i.ibb.co/a/1.jpg', 'thumb_url': 'https://i.ibb.co/a/1_t.jpg', 'created_at': '2026-12-07T06:00:00Z'},
         ],
         'links': [
           {'message_id': 11, 'user_name': 'Aarav', 'message': 'See https://example.com', 'urls': ['https://example.com'], 'created_at': '2026-12-07T06:01:00Z'},
@@ -299,7 +300,20 @@ void main() {
       expect(info.members.single.hasStory, isTrue);
       expect(info.members.single.avatarUrl, 'https://i.ibb.co/a/av.jpg');
       expect(info.media.single.imageUrl, 'https://i.ibb.co/a/1.jpg');
+      expect(info.media.single.thumbUrl, 'https://i.ibb.co/a/1_t.jpg');
       expect(info.links.single.urls, ['https://example.com']);
+    });
+
+    test('ImageUploadUse sorts dimensions compactly by use-case', () {
+      expect(ImageUploadUse.avatar.maxWidth, lessThan(ImageUploadUse.chat.maxWidth));
+      expect(ImageUploadUse.avatar.maxHeight, lessThan(ImageUploadUse.story.maxHeight));
+      expect(ImageUploadUse.avatar.imageQuality, inInclusiveRange(70, 85));
+      final fallbackThumb = GroupMediaItem.fromJson({
+        'message_id': 12,
+        'image_url': 'https://revision.fakepicker.com/backend/uploads/chat/a.jpg',
+        'created_at': '2026-12-07T06:00:00Z',
+      });
+      expect(fallbackThumb.thumbUrl, fallbackThumb.imageUrl);
     });
 
     testWidgets('StoriesStrip renders without RenderFlex overflow', (tester) async {

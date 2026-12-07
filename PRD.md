@@ -283,6 +283,9 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ## 7. Changelog
 
 ### 2026-12-07
+- **Use-case image sizing, thumbnails & reliable storage fallback:**
+  - Added `ImageUploadUse` presets (`lib/utils/image_presets.dart`): avatars/group icons (`400x400`, q78), chat media (`1080x1080`, q76), and stories (`900x1600`, q78); updated `TgAvatar`, chat bubbles, and `GroupInfoScreen` Media grid with `thumb_url` + `cacheWidth`/`gaplessPlayback`.
+  - Updated `backend/utils/imgbb.php` and upload endpoints (`groups/avatar`, `users/avatar`, `groups/upload-image`, `stories/create`, `groups/info`) with server-side GD resize, EXIF orientation correction, thumbnail generation (`_thumb`), and automatic fallback to `backend/uploads/` over Hostinger HTTPS whenever ImgBB fails (e.g., ImgBB key `code 103` forbidden).
 - **Group creator photo, add members, and shareable invite links:**
   - Added migration `011_group_avatar_and_invite.sql` (`study_groups.avatar_url`, unique `invite_code`), `POST /api/groups/avatar` (creator-only ImgBB upload), `GET /api/groups/search-users`, `POST /api/groups/add-member`, `POST /api/groups/invite-reset`, and invite-code support in `POST /api/groups/join` (group cap 50, user cap 20).
   - Updated `GroupInfoScreen` with creator group photo editing, **Add member** search sheet, Copy/Share invite link (native Android share sheet via `MainActivity.kt` `MethodChannel`), and **Join with invite link** on `GroupsScreen`.

@@ -19,7 +19,7 @@ if (empty($_FILES['image']) || !is_array($_FILES['image'])) {
     sendError('Image file is required');
 }
 
-$uploaded = uploadFileToImgbb($_FILES['image']);
+$uploaded = uploadFileToImgbb($_FILES['image'], 'avatar');
 
 $db->prepare('UPDATE study_groups SET avatar_url = ? WHERE id = ?')
    ->execute([$uploaded['url'], $groupId]);

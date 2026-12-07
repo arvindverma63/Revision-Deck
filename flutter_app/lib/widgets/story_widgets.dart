@@ -9,6 +9,7 @@ import '../models/schedule_model.dart' show timeAgo;
 import '../models/social_models.dart';
 import '../services/api_service.dart';
 import '../services/chat_service.dart';
+import '../utils/image_presets.dart';
 import 'tg_widgets.dart';
 
 /// Shared helper to pick a photo, preview with optional caption, and upload a 24h story.
@@ -27,7 +28,7 @@ Future<bool> postStoryFlow(BuildContext context) async {
 
   XFile? file;
   try {
-    file = await picker.pickImage(source: source!, maxWidth: 1440, maxHeight: 1920, imageQuality: 85);
+    file = await pickOptimizedImage(picker, source!, ImageUploadUse.story);
   } catch (_) {
     if (context.mounted) showTgSnack(context, 'Could not open image picker.');
     return false;
