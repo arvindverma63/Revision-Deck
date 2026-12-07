@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:razorpay_flutter/razorpay_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../app_theme.dart';
 import '../models/ai_quota.dart';
@@ -906,6 +907,53 @@ class _UpgradeProButton extends StatefulWidget {
 
 class _UpgradeProButtonState extends State<_UpgradeProButton> {
   bool _busy = false;
+  Razorpay? _razorpay;
+  String _pendingOrderId = '';
+
+  @override
+  void initState() {
+    super.initState();
+    if (!kIsWeb) {
+      _razorpay = Razorpay();
+      _razorpay!.on(Razorpay.EVENT_PAYMENT_SUCCESS, _onPaymentSuccess);
+      _razorpay!.on(Razorpay.EVENT_PAYMENT_ERROR, _onPaymentError);
+      _razorpay!.on(Razorpay.EVENT_EXTERNAL_WALLET, _onExternalWallet);
+    }
+  }
+
+  Future<void> _onPaymentSuccess(PaymentSuccessResponse response) async {
+    if (!mounted) return;
+    final api = Provider.of<ApiService>(context, listen: false);
+    try {
+      final res = await api.post('/payments/verify', {
+        'order_id': response.orderId ?? _pendingOrderId,
+        'payment_id': response.paymentId ?? '',
+        'signature': response.signature ?? '',
+      });
+      final data = Map<String, dynamic>.from(res.data['data'] as Map);
+      if (data['is_pro'] == true) {
+        await api.me(refresh: true);
+        if (mounted) widget.onUpgraded();
+        return;
+      }
+      if (mounted) showTgSnack(context, 'Payment verification pending. Please try Verify again.');
+    } catch (e) {
+      if (mounted) showTgSnack(context, apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _onPaymentError(PaymentFailureResponse response) {
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final msg = (response.message ?? '').trim();
+    showTgSnack(context, msg.isNotEmpty ? msg : 'Payment was cancelled.');
+  }
+
+  void _onExternalWallet(ExternalWalletResponse response) {
+    if (mounted) setState(() => _busy = false);
+  }
 
   Future<void> _startCheckout() async {
     if (_busy) return;
@@ -919,11 +967,39 @@ class _UpgradeProButtonState extends State<_UpgradeProButton> {
         if (mounted) widget.onUpgraded();
         return;
       }
-      final url = (data['checkout_url'] ?? '').toString();
+
+      final keyId = (data['key_id'] ?? '').toString();
       final orderId = (data['order_id'] ?? '').toString();
-      if (url.isEmpty || orderId.isEmpty) {
-        throw Exception('Invalid checkout URL');
+      final amount = (data['amount'] as num?)?.toInt() ?? 19900;
+      final currency = (data['currency'] ?? 'INR').toString();
+      _pendingOrderId = orderId;
+
+      if (_razorpay != null && keyId.isNotEmpty && orderId.isNotEmpty) {
+        Map<String, dynamic>? me;
+        try {
+          me = await api.me();
+        } catch (_) {}
+        final prefill = <String, String>{};
+        final email = (me?['email'] ?? '').toString().trim();
+        final phone = (me?['phone'] ?? '').toString().trim();
+        if (email.isNotEmpty) prefill['email'] = email;
+        if (phone.isNotEmpty) prefill['contact'] = phone;
+
+        _razorpay!.open({
+          'key': keyId,
+          'amount': amount,
+          'currency': currency,
+          'order_id': orderId,
+          'name': 'RevisionDeck Pro',
+          'description': 'Unlimited AI Tutor, Decks & Group Quizzes',
+          if (prefill.isNotEmpty) 'prefill': prefill,
+          'theme': {'color': '#3390EC'},
+        });
+        return;
       }
+
+      // Fallback on platforms without native Razorpay SDK (e.g. web).
+      final url = (data['checkout_url'] ?? '').toString();
       final uri = Uri.tryParse(url);
       if (uri == null || !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
         if (mounted) showTgSnack(context, 'Could not open payment page.');
@@ -939,10 +1015,19 @@ class _UpgradeProButtonState extends State<_UpgradeProButton> {
         widget.onUpgraded();
       }
     } catch (e) {
-      if (mounted) showTgSnack(context, apiErrorMessage(e));
+      if (mounted) {
+        setState(() => _busy = false);
+        showTgSnack(context, apiErrorMessage(e));
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && _razorpay == null) setState(() => _busy = false);
     }
+  }
+
+  @override
+  void dispose() {
+    _razorpay?.clear();
+    super.dispose();
   }
 
   @override
