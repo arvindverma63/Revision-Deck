@@ -20,7 +20,7 @@ class DeckEditScreen extends StatefulWidget {
 class _DeckEditScreenState extends State<DeckEditScreen> {
   late final _title = TextEditingController(text: widget.deck.title);
   late final _subject = TextEditingController(text: widget.deck.subject);
-  late String _exam = kExams.contains(widget.deck.exam) ? widget.deck.exam : 'Other';
+  late String _exam = widget.deck.exam.trim().isNotEmpty ? widget.deck.exam.trim() : 'Other';
   late bool _isPublic = widget.deck.isPublic;
   List<CardModel> _cards = [];
   bool _loading = true;

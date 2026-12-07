@@ -450,5 +450,39 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('pickExam lets user choose Other and enter a custom field', (tester) async {
+      String? chosen;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(extensions: const [TgColors.light]),
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => Center(
+                child: ElevatedButton(
+                  onPressed: () async => chosen = await pickExam(ctx, 'GATE'),
+                  child: const Text('Pick'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Pick'));
+      await tester.pumpAndSettle();
+      final otherFinder = find.text('Other (type own or AI suggest)');
+      await tester.scrollUntilVisible(otherFinder, 80, scrollable: find.byType(Scrollable).last);
+      await tester.tap(otherFinder);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Custom exam or field'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'B.Tech CSE');
+      await tester.tap(find.text('Use field'));
+      await tester.pumpAndSettle();
+
+      expect(chosen, 'B.Tech CSE');
+      expect(tester.takeException(), isNull);
+    });
   });
 }

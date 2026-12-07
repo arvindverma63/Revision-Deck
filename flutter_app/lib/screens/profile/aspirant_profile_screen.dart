@@ -39,8 +39,8 @@ class _AspirantProfileScreenState extends State<AspirantProfileScreen> {
       final profile = results[1] as AspirantProfile?;
       if (!mounted) return;
       setState(() {
-        final exam = (me['exam'] as String?) ?? '';
-        _exam = kExams.contains(exam) ? exam : 'GATE';
+        final exam = (me['exam'] as String?)?.trim() ?? '';
+        _exam = exam.isNotEmpty ? exam : 'GATE';
         _origExam = exam;
         _origYear = me['target_year'] as int?;
         if (_origYear != null) _year = _origYear!;

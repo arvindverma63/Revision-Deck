@@ -2,8 +2,10 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../app_theme.dart';
 import '../models/social_models.dart' show kUrlRegex;
+import '../services/api_service.dart';
 import 'tg_widgets.dart';
 
 const _kMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -530,7 +532,15 @@ class TgAppBarChip extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(label, style: tgStyle(14, w: FontWeight.w500, color: Colors.white)),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 104),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tgStyle(14, w: FontWeight.w500, color: Colors.white),
+                  ),
+                ),
                 const Icon(Icons.arrow_drop_down, color: Colors.white, size: 20),
               ],
             ),
@@ -539,8 +549,213 @@ class TgAppBarChip extends StatelessWidget {
       );
 }
 
-Future<String?> pickExam(BuildContext context, String current) =>
-    showTgPicker<String>(context, title: 'Target exam', options: kExams, selected: current);
+const _kDefaultOtherFields = ['CAT', 'CLAT', 'CUET', 'UGC NET', 'Bank PO', 'IELTS'];
+
+Future<String?> pickExam(BuildContext context, String current) async {
+  final trimmed = current.trim();
+  final options = <String>[
+    if (trimmed.isNotEmpty && !kExams.contains(trimmed)) trimmed,
+    ...kExams,
+  ];
+  final picked = await showTgPicker<String>(
+    context,
+    title: 'Target exam / field',
+    options: options,
+    selected: trimmed,
+    labelOf: (v) => v == 'Other' ? 'Other (type own or AI suggest)' : v,
+  );
+  if (picked == null || !context.mounted) return null;
+  if (picked != 'Other') return picked;
+
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _CustomFieldSheet(
+      initial: (trimmed.isNotEmpty && !kExams.contains(trimmed)) ? trimmed : '',
+    ),
+  );
+}
+
+class _CustomFieldSheet extends StatefulWidget {
+  final String initial;
+  const _CustomFieldSheet({required this.initial});
+
+  @override
+  State<_CustomFieldSheet> createState() => _CustomFieldSheetState();
+}
+
+class _CustomFieldSheetState extends State<_CustomFieldSheet> {
+  late final TextEditingController _ctrl = TextEditingController(text: widget.initial);
+  List<String> _suggestions = List<String>.from(_kDefaultOtherFields);
+  bool _loadingAi = false;
+  bool _fromAi = false;
+  String? _error;
+
+  Future<void> _suggestWithAi() async {
+    setState(() {
+      _loadingAi = true;
+      _error = null;
+    });
+    try {
+      final api = Provider.of<ApiService>(context, listen: false);
+      final res = await api.post('/ai/suggest-fields', {'query': _ctrl.text.trim()});
+      final data = res.data['data'];
+      final raw = data is Map ? (data['fields'] as List?) : null;
+      final fields = (raw ?? const [])
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        if (fields.isNotEmpty) _suggestions = fields;
+        _fromAi = true;
+        _loadingAi = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingAi = false;
+        _error = 'Could not reach AI right now — pick a chip or type your own.';
+      });
+    }
+  }
+
+  void _submit([String? value]) {
+    final text = (value ?? _ctrl.text).trim();
+    if (text.isEmpty) {
+      setState(() => _error = 'Enter your field name or tap a suggestion below.');
+      return;
+    }
+    Navigator.pop(context, text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    return Container(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Center(child: TgSheetHandle()),
+                const SizedBox(height: 4),
+                Text('Custom exam or field', style: tgStyle(18, w: FontWeight.w600)),
+                const SizedBox(height: 4),
+                Text(
+                  'Enter your own exam/course, or type a hint and ask AI to suggest.',
+                  style: tgStyle(13.5, color: c.sub),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _ctrl,
+                  autofocus: true,
+                  maxLength: 45,
+                  textCapitalization: TextCapitalization.words,
+                  style: tgStyle(15.5, color: c.text),
+                  decoration: InputDecoration(
+                    hintText: 'e.g. CAT, CLAT, B.Tech CSE, Coding...',
+                    counterText: '',
+                    errorText: _error,
+                    filled: true,
+                    fillColor: c.bg,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
+                    suffixIcon: _loadingAi
+                        ? const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                          )
+                        : IconButton(
+                            icon: const Icon(Icons.auto_awesome, color: kPrimary),
+                            tooltip: 'Suggest with AI',
+                            onPressed: _suggestWithAi,
+                          ),
+                  ),
+                  onSubmitted: (_) => _submit(),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Text(
+                      _fromAi ? 'AI suggestions' : 'Popular fields',
+                      style: tgStyle(13, w: FontWeight.w500, color: c.sub),
+                    ),
+                    const Spacer(),
+                    TextButton.icon(
+                      onPressed: _loadingAi ? null : _suggestWithAi,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: const Icon(Icons.auto_awesome, size: 15, color: kPrimary),
+                      label: Text(_fromAi ? 'Refresh AI' : 'Suggest with AI', style: tgStyle(13, w: FontWeight.w500, color: kPrimary)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: _suggestions
+                      .map((s) => InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: () => _submit(s),
+                            child: TgGlass(
+                              radius: 18,
+                              blur: 8,
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                              child: Text(s, style: tgStyle(13.5, w: FontWeight.w500, color: kPrimary)),
+                            ),
+                          ))
+                      .toList(),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Cancel'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => _submit(),
+                        child: const Text('Use field'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+}
 
 /// Compact floating glassy pending-image preview bar shown above the compose pill.
 class AttachmentPreviewBar extends StatelessWidget {

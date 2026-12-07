@@ -49,7 +49,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
     if (s != null) {
       _topic.text = s.topic;
       _notes.text = s.notes;
-      if (kExams.contains(s.exam)) _exam = s.exam;
+      if (s.exam.trim().isNotEmpty) _exam = s.exam.trim();
       _quantity = s.quantity.clamp(5, 30);
       _level = s.level;
       _language = s.language;
@@ -67,8 +67,8 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
     if (!_editing) {
       try {
         final me = await api.me();
-        final exam = (me['exam'] as String?) ?? '';
-        if (kExams.contains(exam) && mounted) setState(() => _exam = exam);
+        final exam = ((me['exam'] as String?) ?? '').trim();
+        if (exam.isNotEmpty && mounted) setState(() => _exam = exam);
       } catch (_) {}
     }
     try {

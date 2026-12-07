@@ -71,6 +71,7 @@ match (true) {
     $uri === '/api/ai/generate-flashcards'     && $method === 'POST' => require 'api/ai/generate_flashcards.php',
     $uri === '/api/ai/solve-doubt'             && $method === 'POST' => require 'api/ai/solve_doubt.php',
     $uri === '/api/ai/generate-deck'           && $method === 'POST' => require 'api/ai/generate_deck.php',
+    $uri === '/api/ai/suggest-fields'          && $method === 'POST' => require 'api/ai/suggest_fields.php',
     $uri === '/api/practice/log'               && $method === 'POST' => require 'api/practice/log.php',
     $uri === '/api/practice/history'           && $method === 'GET'  => require 'api/practice/history.php',
     $uri === '/api/chats/list'                 && $method === 'GET'  => require 'api/chats/list.php',

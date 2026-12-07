@@ -39,10 +39,10 @@ class _AiGeneratorScreenState extends State<AiGeneratorScreen> with SingleTicker
     final api = context.read<ApiService>();
     try {
       final me = await api.me(refresh: refresh);
-      final exam = (me['exam'] as String?) ?? '';
+      final exam = ((me['exam'] as String?) ?? '').trim();
       if (mounted) {
         setState(() {
-          if (kExams.contains(exam)) _exam = exam;
+          if (exam.isNotEmpty) _exam = exam;
           _name = (me['name'] as String?) ?? '';
           _targetYear = me['target_year'] as int?;
         });

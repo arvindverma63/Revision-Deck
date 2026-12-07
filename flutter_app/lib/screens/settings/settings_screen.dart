@@ -288,7 +288,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     title: 'Target exam',
                     value: exam.isEmpty ? 'Set' : exam,
                     onTap: () async {
-                      final v = await pickExam(context, kExams.contains(exam) ? exam : 'GATE');
+                      final v = await pickExam(context, exam.isNotEmpty ? exam : 'Other');
                       if (v != null && v != exam) _update({'exam': v});
                     },
                   ),
