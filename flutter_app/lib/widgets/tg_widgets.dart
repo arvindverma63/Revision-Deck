@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
 import '../app_theme.dart';
@@ -832,6 +833,98 @@ class TgInlineError extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(child: Text(message, style: tgStyle(14, color: context.tg.text, height: 1.35))),
         ],
+      ),
+    );
+  }
+}
+
+// ─── Liquid / Glassy water surface ───────────────────────────────────────────
+class TgGlass extends StatelessWidget {
+  final Widget child;
+  final double radius;
+  final double blur;
+  final EdgeInsetsGeometry? padding;
+  final EdgeInsetsGeometry? margin;
+  final double? height;
+  final double? width;
+  final bool darkOverlay;
+  final List<Color>? gradientColors;
+  final Color? borderColor;
+
+  const TgGlass({
+    super.key,
+    required this.child,
+    this.radius = 22,
+    this.blur = 14,
+    this.padding,
+    this.margin,
+    this.height,
+    this.width,
+    this.darkOverlay = false,
+    this.gradientColors,
+    this.borderColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    final colors = gradientColors ??
+        (darkOverlay
+            ? [
+                Colors.black.withValues(alpha: 0.34),
+                const Color(0xFF0E1D2B).withValues(alpha: 0.24),
+              ]
+            : c.isDark
+                ? [
+                    const Color(0xFF223140).withValues(alpha: 0.78),
+                    const Color(0xFF17232F).withValues(alpha: 0.66),
+                  ]
+                : [
+                    Colors.white.withValues(alpha: 0.84),
+                    const Color(0xFFE7F4FF).withValues(alpha: 0.70),
+                  ]);
+
+    final rim = borderColor ??
+        (darkOverlay
+            ? Colors.white.withValues(alpha: 0.24)
+            : c.isDark
+                ? Colors.white.withValues(alpha: 0.14)
+                : Colors.white.withValues(alpha: 0.90));
+
+    return Container(
+      margin: margin,
+      height: height,
+      width: width,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: [
+          BoxShadow(
+            color: (darkOverlay || c.isDark)
+                ? Colors.black.withValues(alpha: 0.24)
+                : const Color(0xFF1E5D94).withValues(alpha: 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+          child: Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: colors,
+              ),
+              borderRadius: BorderRadius.circular(radius),
+              border: Border.all(color: rim, width: 0.85),
+            ),
+            child: child,
+          ),
+        ),
       ),
     );
   }

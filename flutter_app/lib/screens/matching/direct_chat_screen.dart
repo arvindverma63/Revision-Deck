@@ -268,23 +268,33 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
         ),
       ),
       body: TgChatBackground(
-        child: Column(
+        child: Stack(
           children: [
-            Expanded(child: _buildBody(myUid)),
-            if (_pendingImagePath != null)
-              AttachmentPreviewBar(
-                path: _pendingImagePath!,
-                onClear: () => setState(() => _pendingImagePath = null),
-              ),
-            TgChatInput(
-              controller: _input,
-              onSend: _send,
-              canSendEmpty: _pendingImagePath != null,
-              hint: _pendingImagePath != null ? 'Add a caption...' : 'Message',
-              leading: IconButton(
-                icon: Icon(Icons.photo_outlined, color: context.tg.sub),
-                tooltip: 'Send photo',
-                onPressed: _choosePhoto,
+            Positioned.fill(child: _buildBody(myUid)),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_pendingImagePath != null)
+                    AttachmentPreviewBar(
+                      path: _pendingImagePath!,
+                      onClear: () => setState(() => _pendingImagePath = null),
+                    ),
+                  TgChatInput(
+                    controller: _input,
+                    onSend: _send,
+                    canSendEmpty: _pendingImagePath != null,
+                    hint: _pendingImagePath != null ? 'Add a caption...' : 'Message',
+                    leading: IconButton(
+                      icon: Icon(Icons.photo_outlined, color: context.tg.sub),
+                      tooltip: 'Send photo',
+                      onPressed: _choosePhoto,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -318,9 +328,10 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     }
 
     final reversed = _messages.reversed.toList();
+    final bottomInset = (_pendingImagePath != null ? 132.0 : 74.0) + MediaQuery.paddingOf(context).bottom;
     return ListView.builder(
       reverse: true,
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+      padding: EdgeInsets.fromLTRB(8, 8, 8, bottomInset),
       itemCount: reversed.length,
       itemBuilder: (_, i) {
         final m = reversed[i];

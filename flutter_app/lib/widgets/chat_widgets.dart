@@ -157,14 +157,13 @@ class TgDatePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Container(
+        child: TgGlass(
+          radius: 14,
+          blur: 10,
+          darkOverlay: true,
           margin: const EdgeInsets.symmetric(vertical: 8),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.2),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Text(label, style: tgStyle(13, w: FontWeight.w500, color: Colors.white)),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+          child: Text(label, style: tgStyle(12.5, w: FontWeight.w500, color: Colors.white)),
         ),
       );
 }
@@ -176,13 +175,12 @@ class TgServicePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Container(
+        child: TgGlass(
+          radius: 18,
+          blur: 14,
+          darkOverlay: true,
           margin: const EdgeInsets.all(32),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.2),
-            borderRadius: BorderRadius.circular(16),
-          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -191,7 +189,7 @@ class TgServicePill extends StatelessWidget {
               if (message != null) ...[
                 const SizedBox(height: 4),
                 Text(message!, textAlign: TextAlign.center,
-                    style: tgStyle(14, color: Colors.white.withValues(alpha: 0.9))),
+                    style: tgStyle(13.5, color: Colors.white.withValues(alpha: 0.92))),
               ],
             ],
           ),
@@ -437,47 +435,74 @@ class TgChatInput extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.tg;
-    return Material(
-      color: c.surface,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              if (leading != null) leading! else const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                  controller: controller,
-                  enabled: enabled,
-                  minLines: 1,
-                  maxLines: 5,
-                  textCapitalization: TextCapitalization.sentences,
-                  style: tgStyle(16, color: c.text),
-                  decoration: InputDecoration(
-                    hintText: hint,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    disabledBorder: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 13),
-                  ),
+    return SafeArea(
+      top: false,
+      child: TgGlass(
+        radius: 25,
+        blur: 16,
+        margin: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+        padding: const EdgeInsets.fromLTRB(4, 2, 5, 2),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (leading != null) leading! else const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: controller,
+                enabled: enabled,
+                minLines: 1,
+                maxLines: 5,
+                textCapitalization: TextCapitalization.sentences,
+                style: tgStyle(15.5, color: c.text),
+                decoration: InputDecoration(
+                  hintText: hint,
+                  hintStyle: tgStyle(15.5, color: c.hint),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  filled: false,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 11),
                 ),
               ),
-              ValueListenableBuilder<TextEditingValue>(
-                valueListenable: controller,
-                builder: (_, v, __) {
-                  final canSend = enabled && (canSendEmpty || v.text.trim().isNotEmpty);
-                  return IconButton(
-                    tooltip: 'Send',
-                    onPressed: canSend ? onSend : null,
-                    icon: Icon(Icons.send, color: canSend ? kPrimary : c.hint),
-                  );
-                },
-              ),
-            ],
-          ),
+            ),
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: controller,
+              builder: (_, v, __) {
+                final canSend = enabled && (canSendEmpty || v.text.trim().isNotEmpty);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: canSend
+                          ? const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [Color(0xFF5BB6F5), kPrimary],
+                            )
+                          : null,
+                      color: canSend ? null : Colors.transparent,
+                    ),
+                    child: IconButton(
+                      tooltip: 'Send',
+                      padding: EdgeInsets.zero,
+                      onPressed: canSend ? onSend : null,
+                      icon: Icon(
+                        Icons.send_rounded,
+                        size: 19,
+                        color: canSend ? Colors.white : c.hint,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
         ),
       ),
     );
@@ -517,7 +542,7 @@ class TgAppBarChip extends StatelessWidget {
 Future<String?> pickExam(BuildContext context, String current) =>
     showTgPicker<String>(context, title: 'Target exam', options: kExams, selected: current);
 
-/// Compact pending image preview bar shown above a chat input bar.
+/// Compact floating glassy pending-image preview bar shown above the compose pill.
 class AttachmentPreviewBar extends StatelessWidget {
   final String path;
   final VoidCallback onClear;
@@ -526,27 +551,28 @@ class AttachmentPreviewBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.tg;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
-      decoration: BoxDecoration(
-        color: c.surface,
-        border: Border(top: BorderSide(color: c.divider, width: 0.7)),
-      ),
+    return TgGlass(
+      radius: 18,
+      blur: 14,
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 2),
+      padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
       child: Row(
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(10),
             child: kIsWeb
-                ? const SizedBox(width: 48, height: 48, child: Icon(Icons.image, color: kPrimary))
-                : Image.file(File(path), width: 48, height: 48, fit: BoxFit.cover),
+                ? const SizedBox(width: 44, height: 44, child: Icon(Icons.image, color: kPrimary))
+                : Image.file(File(path), width: 44, height: 44, fit: BoxFit.cover),
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text('Image ready to send', style: tgStyle(14, w: FontWeight.w500, color: kPrimary)),
+            child: Text('Image ready to send', style: tgStyle(13.5, w: FontWeight.w500, color: kPrimary)),
           ),
           IconButton(
-            icon: Icon(Icons.close, color: c.sub, size: 20),
+            icon: Icon(Icons.close, color: c.sub, size: 19),
             tooltip: 'Remove image',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
             onPressed: onClear,
           ),
         ],

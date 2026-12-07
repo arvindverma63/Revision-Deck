@@ -11,6 +11,8 @@ import 'package:revision_deck/models/user_model.dart';
 import 'package:revision_deck/services/chat_service.dart';
 import 'package:revision_deck/utils/image_presets.dart';
 import 'package:revision_deck/widgets/story_widgets.dart';
+import 'package:revision_deck/widgets/tg_bottom_nav.dart';
+import 'package:revision_deck/widgets/tg_widgets.dart';
 
 void main() {
   group('practice history helpers', () {
@@ -399,6 +401,54 @@ void main() {
       final priv = UserModel.fromJson({'id': 'u2', 'name': 'B', 'exam': 'GATE', 'is_public': 0});
       expect(priv.isPublic, isFalse);
       expect(priv.copyWith(isPublic: true).isPublic, isTrue);
+    });
+
+    testWidgets('Glassy water UI components render cleanly without overflow', (tester) async {
+      final ctrl = TextEditingController();
+      addTearDown(ctrl.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(extensions: const [TgColors.light]),
+          home: Scaffold(
+            body: TgChatBackground(
+              child: Stack(
+                children: [
+                  const Positioned(
+                    top: 16,
+                    left: 0,
+                    right: 0,
+                    child: Column(
+                      children: [
+                        TgDatePill('Today'),
+                        TgServicePill(title: 'Study chat', message: 'Glassy pill'),
+                        TgGlass(padding: EdgeInsets.all(8), child: Text('Water')),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: TgChatInput(controller: ctrl, onSend: () {}),
+                  ),
+                ],
+              ),
+            ),
+            bottomNavigationBar: TgBottomNav(
+              currentIndex: 0,
+              onTap: (_) {},
+              items: const [
+                TgNavItem(icon: Icons.style_outlined, activeIcon: Icons.style, label: 'Decks'),
+                TgNavItem(icon: Icons.forum_outlined, activeIcon: Icons.forum, label: 'Groups'),
+                TgNavItem(icon: Icons.people_alt_outlined, activeIcon: Icons.people_alt, label: 'Partners'),
+                TgNavItem(icon: Icons.auto_awesome_outlined, activeIcon: Icons.auto_awesome, label: 'AI Tutor'),
+                TgNavItem(icon: Icons.settings_outlined, activeIcon: Icons.settings, label: 'Settings'),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
     });
   });
 }

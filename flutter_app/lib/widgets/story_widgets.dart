@@ -142,19 +142,16 @@ class StoriesStrip extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(left: 14, top: 8, bottom: 20),
               child: InkWell(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(18),
                 onTap: onAddStory,
-                child: Container(
+                child: TgGlass(
+                  radius: 18,
+                  blur: 10,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: c.bg,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: c.divider, width: 0.7),
-                  ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.auto_stories_outlined, size: 18, color: kPrimary),
+                      const Icon(Icons.auto_stories_outlined, size: 17, color: kPrimary),
                       const SizedBox(width: 8),
                       Text(
                         'Share a 24h study story',
@@ -506,23 +503,19 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> with SingleTicker
                 ),
               ),
             ),
-            // Bottom caption + views
+            // Bottom caption + views (compact glassy water overlay)
             if (s.caption != null || (g.isMe && s.viewsCount != null))
               Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(20, 32, 20, 20),
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.bottomCenter,
-                      end: Alignment.topCenter,
-                      colors: [Colors.black87, Colors.transparent],
-                    ),
-                  ),
-                  child: SafeArea(
-                    top: false,
+                left: 16,
+                right: 16,
+                bottom: 16,
+                child: SafeArea(
+                  top: false,
+                  child: TgGlass(
+                    radius: 18,
+                    blur: 14,
+                    darkOverlay: true,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -530,10 +523,10 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> with SingleTicker
                           Text(
                             s.caption!,
                             textAlign: TextAlign.center,
-                            style: tgStyle(15.5, color: Colors.white, height: 1.35),
+                            style: tgStyle(15, color: Colors.white, height: 1.35),
                           ),
                         if (g.isMe && s.viewsCount != null) ...[
-                          const SizedBox(height: 10),
+                          if (s.caption != null) const SizedBox(height: 8),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [

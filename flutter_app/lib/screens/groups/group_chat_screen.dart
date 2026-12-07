@@ -367,23 +367,33 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         ],
       ),
       body: TgChatBackground(
-        child: Column(
+        child: Stack(
           children: [
-            Expanded(child: _buildBody(myUid)),
-            if (_pendingImagePath != null)
-              AttachmentPreviewBar(
-                path: _pendingImagePath!,
-                onClear: () => setState(() => _pendingImagePath = null),
-              ),
-            TgChatInput(
-              controller: _input,
-              onSend: _send,
-              canSendEmpty: _pendingImagePath != null,
-              hint: _pendingImagePath != null ? 'Add a caption...' : 'Message',
-              leading: IconButton(
-                icon: Icon(Icons.add_circle_outline, color: context.tg.sub),
-                tooltip: 'Share poll, quiz or photo',
-                onPressed: _openAttachMenu,
+            Positioned.fill(child: _buildBody(myUid)),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_pendingImagePath != null)
+                    AttachmentPreviewBar(
+                      path: _pendingImagePath!,
+                      onClear: () => setState(() => _pendingImagePath = null),
+                    ),
+                  TgChatInput(
+                    controller: _input,
+                    onSend: _send,
+                    canSendEmpty: _pendingImagePath != null,
+                    hint: _pendingImagePath != null ? 'Add a caption...' : 'Message',
+                    leading: IconButton(
+                      icon: Icon(Icons.add_circle_outline, color: context.tg.sub),
+                      tooltip: 'Share poll, quiz or photo',
+                      onPressed: _openAttachMenu,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -420,6 +430,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       myUid: myUid,
       votingPollIds: _votingPollIds,
       onVotePoll: _votePoll,
+      bottomInset: (_pendingImagePath != null ? 132 : 74) + MediaQuery.paddingOf(context).bottom,
     );
   }
 
@@ -438,12 +449,14 @@ class _MessageList extends StatelessWidget {
   final String myUid;
   final Set<int> votingPollIds;
   final void Function(GroupPoll poll, int optIndex) onVotePoll;
+  final double bottomInset;
 
   const _MessageList({
     required this.messages,
     required this.myUid,
     required this.votingPollIds,
     required this.onVotePoll,
+    this.bottomInset = 74,
   });
 
   @override
@@ -452,7 +465,7 @@ class _MessageList extends StatelessWidget {
     final reversed = messages.reversed.toList();
     return ListView.builder(
       reverse: true,
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+      padding: EdgeInsets.fromLTRB(8, 8, 8, bottomInset),
       itemCount: reversed.length,
       itemBuilder: (_, i) {
         final m = reversed[i];

@@ -427,13 +427,17 @@ class _FilterPill extends StatelessWidget {
     return InkWell(
       borderRadius: BorderRadius.circular(20),
       onTap: onTap,
-      child: Container(
+      child: TgGlass(
+        radius: 20,
+        blur: 10,
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected ? kPrimary.withValues(alpha: 0.14) : c.bg,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: selected ? kPrimary : c.divider, width: 0.8),
-        ),
+        gradientColors: selected
+            ? [
+                const Color(0xFF5BB6F5).withValues(alpha: c.isDark ? 0.30 : 0.22),
+                kPrimary.withValues(alpha: c.isDark ? 0.18 : 0.12),
+              ]
+            : null,
+        borderColor: selected ? kPrimary.withValues(alpha: 0.45) : c.divider,
         child: Text(
           label,
           style: tgStyle(

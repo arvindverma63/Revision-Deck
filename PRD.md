@@ -283,6 +283,9 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ## 7. Changelog
 
 ### 2026-12-07
+- **Compact Liquid Glass / frosted water UI components:**
+  - Added reusable `TgGlass` frosted water container (`BackdropFilter` blur, subtle translucent gradient, crisp specular rim) in `tg_widgets.dart`.
+  - Upgraded `TgBottomNav` into a compact (`58px`) floating glassy water capsule with liquid-tinted active tab droplet, and upgraded `TgDatePill`, `TgServicePill`, `AttachmentPreviewBar`, `TgChatInput`, `StoriesStrip` CTA, `StoryViewerScreen` captions, and `PartnerSearchScreen` filter pills (with floating compose bar overlays in `GroupChatScreen` and `DirectChatScreen`).
 - **Telegram-style Partners & Chats, Public Search Page, and Profile Privacy:**
   - Added migration `013_profile_privacy.sql` (`users.is_public`), exposed `is_public` in `/api/users/me`, `/api/users/update`, and `/api/users/profile`, extracted `backend/utils/matching.php`, and added `GET /api/match/partners` (deduplicated chats, connected partners, and incoming requests) + `GET /api/match/search` (searches only public profiles, sorted same-field first).
   - Updated `SettingsScreen` with **Privacy → Public profile** toggle, cleaned up `MatchScreen` to show only active partner chats/connections and incoming requests (zero duplicate rows), and added `PartnerSearchScreen` (`lib/screens/matching/partner_search_screen.dart`) with public aspirant search + **All public / Same field first** filters.
