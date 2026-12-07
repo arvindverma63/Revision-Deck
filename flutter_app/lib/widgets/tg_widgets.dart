@@ -722,22 +722,31 @@ Future<void> showTgActions(BuildContext context, {String? title, required List<T
               child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: tgStyle(15, w: FontWeight.w500, color: ctx.tg.sub)),
             ),
-          ...actions.map((a) => InkWell(
-                onTap: () {
-                  Navigator.pop(ctx);
-                  a.onTap();
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                  child: Row(
-                    children: [
-                      Icon(a.icon, color: a.danger ? kDanger : ctx.tg.sub, size: 24),
-                      const SizedBox(width: 28),
-                      Text(a.label, style: tgStyle(16, color: a.danger ? kDanger : ctx.tg.text)),
-                    ],
-                  ),
-                ),
-              )),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: actions.map((a) => InkWell(
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        a.onTap();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                        child: Row(
+                          children: [
+                            Icon(a.icon, color: a.danger ? kDanger : ctx.tg.sub, size: 24),
+                            const SizedBox(width: 28),
+                            Expanded(
+                              child: Text(a.label, style: tgStyle(16, color: a.danger ? kDanger : ctx.tg.text)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )).toList(),
+              ),
+            ),
+          ),
           const SizedBox(height: 8),
         ],
       ),

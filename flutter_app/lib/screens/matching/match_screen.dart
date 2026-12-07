@@ -91,50 +91,77 @@ class _MatchScreenState extends State<MatchScreen> {
   void _showProfile(UserModel u, int score) {
     showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const TgSheetHandle(),
-            const SizedBox(height: 8),
-            Center(child: TgAvatar(name: u.name.isNotEmpty ? u.name : '?', size: 80, imageUrl: u.avatarUrl)),
-            const SizedBox(height: 10),
-            Text(u.name.isNotEmpty ? u.name : 'Student',
-                textAlign: TextAlign.center, style: tgStyle(20, w: FontWeight.w500)),
-            const SizedBox(height: 2),
-            Text('$score% match', textAlign: TextAlign.center, style: tgStyle(14, color: _scoreColor(context, score))),
-            const SizedBox(height: 12),
-            TgSettingsRow(icon: Icons.school_outlined, title: u.exam, subtitle: 'Exam'),
-            if (u.targetYear != null)
-              TgSettingsRow(icon: Icons.event_outlined, title: '${u.targetYear}', subtitle: 'Target year'),
-            if ((u.city ?? '').isNotEmpty)
-              TgSettingsRow(icon: Icons.location_on_outlined, title: u.city!, subtitle: 'City'),
-            TgSettingsRow(icon: Icons.trending_up, title: _cap(u.level), subtitle: 'Level'),
-            if (u.studyTime != null)
-              TgSettingsRow(icon: Icons.schedule, title: _cap(u.studyTime!), subtitle: 'Studies in the'),
-            if (u.studyStyle != null)
-              TgSettingsRow(
-                icon: Icons.record_voice_over_outlined,
-                title: u.studyStyle == 'silent' ? 'Silent study' : 'Group discussion',
-                subtitle: 'Study style',
-                showDivider: false,
+      isScrollControlled: true,
+      builder: (ctx) => ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.85),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const TgSheetHandle(),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: 8),
+                      Center(
+                        child: TgAvatar(
+                          name: u.name.isNotEmpty ? u.name : '?',
+                          size: 80,
+                          imageUrl: u.avatarUrl,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        u.name.isNotEmpty ? u.name : 'Student',
+                        textAlign: TextAlign.center,
+                        style: tgStyle(20, w: FontWeight.w500),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '$score% match',
+                        textAlign: TextAlign.center,
+                        style: tgStyle(14, color: _scoreColor(context, score)),
+                      ),
+                      const SizedBox(height: 12),
+                      TgSettingsRow(icon: Icons.school_outlined, title: u.exam, subtitle: 'Exam'),
+                      if (u.targetYear != null)
+                        TgSettingsRow(icon: Icons.event_outlined, title: '${u.targetYear}', subtitle: 'Target year'),
+                      if ((u.city ?? '').isNotEmpty)
+                        TgSettingsRow(icon: Icons.location_on_outlined, title: u.city!, subtitle: 'City'),
+                      TgSettingsRow(icon: Icons.trending_up, title: _cap(u.level), subtitle: 'Level'),
+                      if (u.studyTime != null)
+                        TgSettingsRow(icon: Icons.schedule, title: _cap(u.studyTime!), subtitle: 'Studies in the'),
+                      if (u.studyStyle != null)
+                        TgSettingsRow(
+                          icon: Icons.record_voice_over_outlined,
+                          title: u.studyStyle == 'silent' ? 'Silent study' : 'Group discussion',
+                          subtitle: 'Study style',
+                          showDivider: false,
+                        ),
+                    ],
+                  ),
+                ),
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: FilledButton(
-                onPressed: (_requested.contains(u.id) || _connected.contains(u.id))
-                    ? null
-                    : () {
-                        Navigator.pop(ctx);
-                        _connect(u);
-                      },
-                child: Text(_connected.contains(u.id)
-                    ? 'Connected'
-                    : (_requested.contains(u.id) ? 'Request sent' : 'Connect')),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: FilledButton(
+                  onPressed: (_requested.contains(u.id) || _connected.contains(u.id))
+                      ? null
+                      : () {
+                          Navigator.pop(ctx);
+                          _connect(u);
+                        },
+                  child: Text(_connected.contains(u.id)
+                      ? 'Connected'
+                      : (_requested.contains(u.id) ? 'Request sent' : 'Connect')),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
