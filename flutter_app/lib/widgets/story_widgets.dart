@@ -39,23 +39,28 @@ Future<bool> postStoryFlow(BuildContext context) async {
     context: context,
     builder: (ctx) => AlertDialog(
       title: const Text('Post story (24h)'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: kIsWeb
-                ? const SizedBox(height: 180, child: Center(child: Icon(Icons.image, size: 48)))
-                : Image.file(File(file!.path), height: 220, width: double.infinity, fit: BoxFit.cover),
+      content: SizedBox(
+        width: 280,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: kIsWeb
+                    ? const SizedBox(height: 180, width: 280, child: Center(child: Icon(Icons.image, size: 48)))
+                    : Image.file(File(file!.path), height: 220, width: 280, fit: BoxFit.cover),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: captionCtrl,
+                maxLength: 200,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(hintText: 'Add a caption (optional)', counterText: ''),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: captionCtrl,
-            maxLength: 200,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(hintText: 'Add a caption (optional)', counterText: ''),
-          ),
-        ],
+        ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
