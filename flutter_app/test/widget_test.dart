@@ -7,6 +7,7 @@ import 'package:revision_deck/models/schedule_model.dart';
 import 'package:revision_deck/models/history_model.dart';
 import 'package:revision_deck/models/group_message_model.dart';
 import 'package:revision_deck/models/social_models.dart';
+import 'package:revision_deck/widgets/story_widgets.dart';
 
 void main() {
   group('practice history helpers', () {
@@ -299,6 +300,58 @@ void main() {
       expect(info.members.single.avatarUrl, 'https://i.ibb.co/a/av.jpg');
       expect(info.media.single.imageUrl, 'https://i.ibb.co/a/1.jpg');
       expect(info.links.single.urls, ['https://example.com']);
+    });
+
+    testWidgets('StoriesStrip renders without RenderFlex overflow', (tester) async {
+      final story = UserStory(
+        id: 1,
+        imageUrl: '',
+        caption: 'Notes',
+        createdAt: DateTime(2026, 12, 7, 10),
+        expiresAt: DateTime(2026, 12, 8, 10),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(extensions: const [TgColors.light]),
+          home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.2)),
+            child: Scaffold(
+              body: Column(
+                children: [
+                  StoriesStrip(
+                    groups: const [],
+                    myName: 'Arvind Verma',
+                    onAddStory: () {},
+                    onOpenStory: (_) {},
+                  ),
+                  StoriesStrip(
+                    groups: [
+                      StoryGroup(
+                        userId: 'u1',
+                        userName: 'Arvind Verma',
+                        isMe: true,
+                        hasUnseen: true,
+                        stories: [story],
+                      ),
+                      StoryGroup(
+                        userId: 'u2',
+                        userName: 'Suraj Maurya',
+                        isMe: false,
+                        hasUnseen: true,
+                        stories: [story],
+                      ),
+                    ],
+                    myName: 'Arvind Verma',
+                    onAddStory: () {},
+                    onOpenStory: (_) {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
     });
   });
 }

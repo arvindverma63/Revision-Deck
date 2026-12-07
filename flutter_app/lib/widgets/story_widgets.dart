@@ -119,14 +119,14 @@ class StoriesStrip extends StatelessWidget {
     ];
 
     return Container(
-      height: 92,
+      height: 100,
       decoration: BoxDecoration(
         color: c.surface,
         border: Border(bottom: BorderSide(color: c.divider, width: 0.7)),
       ),
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         children: [
           _MyStoryTile(
             name: myName,
@@ -139,7 +139,7 @@ class StoriesStrip extends StatelessWidget {
           ),
           if (others.isEmpty)
             Padding(
-              padding: const EdgeInsets.only(left: 14, top: 8, bottom: 16),
+              padding: const EdgeInsets.only(left: 14, top: 8, bottom: 20),
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
                 onTap: onAddStory,
@@ -197,8 +197,9 @@ class _MyStoryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.tg;
     return SizedBox(
-      width: 64,
+      width: 66,
       child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Stack(
             clipBehavior: Clip.none,
@@ -230,12 +231,14 @@ class _MyStoryTile extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 5),
-          Text(
-            hasStory ? 'Your story' : 'Add story',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: tgStyle(12, color: c.sub),
+          const SizedBox(height: 4),
+          Flexible(
+            child: Text(
+              hasStory ? 'Your story' : 'Add story',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tgStyle(12, color: c.sub),
+            ),
           ),
         ],
       ),
@@ -256,8 +259,9 @@ class _PeerStoryTile extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
-        width: 64,
+        width: 66,
         child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             TgAvatar(
               name: group.userName,
@@ -266,15 +270,17 @@ class _PeerStoryTile extends StatelessWidget {
               hasStory: true,
               storySeen: !group.hasUnseen,
             ),
-            const SizedBox(height: 5),
-            Text(
-              firstName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: tgStyle(
-                12,
-                w: group.hasUnseen ? FontWeight.w600 : FontWeight.w400,
-                color: group.hasUnseen ? c.text : c.sub,
+            const SizedBox(height: 4),
+            Flexible(
+              child: Text(
+                firstName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tgStyle(
+                  12,
+                  w: group.hasUnseen ? FontWeight.w600 : FontWeight.w400,
+                  color: group.hasUnseen ? c.text : c.sub,
+                ),
               ),
             ),
           ],
