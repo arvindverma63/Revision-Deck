@@ -334,6 +334,14 @@ is closed, and realtime chat falls back to 4s polling. To fix:
 3. Re-deploy (push to main or `gh workflow run deploy.yml`). Check: `GET /api/groups/messages?group_id=…` returns `"fcm_enabled": true`.
 Keep the JSON key out of the repo and delete the downloaded file afterwards.
 
+### 6.8 P1: Website briefly 403/404 after deploys (2026-12-09)
+After the 15:41 UTC deploy, `/` returned 403 and every root page/file 404 (Hostinger default pages), while `/backend/api` kept working.
+The next deploy restored it; its webroot listing (now printed by deploy.yml) showed all files present.
+Likely cause: the webroot contains a `.git` folder that the GitHub tarball doesn't create. That suggests **Hostinger's own Git
+deployment (hPanel → Advanced → Git) is also enabled**: it re-syncs the folder on push, which can drop the root copies of `website/`
+if it finishes after our workflow. Fix: disable or remove the hPanel Git deployment and keep the GitHub Actions deploy only.
+Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of bare asset URLs don't affect visitors.
+
 ### 6.6 P2: Cleanup
 - Remove `backend/seed_test_user.php` and `backend/composer.json` (unused).
 - Remove the test-token bypass before launch (see 4.3).
