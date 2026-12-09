@@ -31,7 +31,7 @@ _Last updated: 2026-12-09_
 | Real Phone OTP login | 🙈 Hidden (`kPhoneLoginEnabled = false` in onboarding_screen.dart); needs Firebase billing |
 | Group chat (MySQL + FCM realtime) | ⏳ Written, tested (18 tests) & APK built; **awaiting push/deploy** to Hostinger (and optional `FIREBASE_SERVICE_ACCOUNT_B64` secret for instant FCM push) |
 | Admin console (`/backend/admin/`) | ✅ Live, sidebar + 10 pages (incl. Inbox); password is the `ADMIN_PASSWORD` GitHub secret (see 4.8) |
-| Marketing website (`https://revision.fakepicker.com/`) | ✅ Landing, contact form, privacy/terms/refund (see 4.9). **Set the download link and support email in `website/assets/site.js`** |
+| Marketing website (`https://revision.fakepicker.com/`) | ✅ Multi-page: Home, Features, AI tools, Exams, Pricing, FAQ, Download, Contact, legal (see 4.9). **Set the download link and support email in `website/_inc/config.php`** |
 | UI (compact Telegram style + animations) | ✅ analyze clean, 8 tests pass, APK builds |
 | CI/CD deploy | ✅ Works on push, but push currently blocked (6.0) |
 
@@ -229,17 +229,22 @@ Schema changes after the first import are **not** applied automatically. Add a m
   badge shows the count of new messages.
 
 ### 4.9 Marketing website
-- Static HTML/CSS/JS in `website/` (no build, no CDN): `index.html` (hero with animated flashcard phone, features, AI deep dives,
-  how it works, pricing Free vs ₹199, FAQ, download CTA), `contact.html` (form → `POST /backend/api/public/contact`, stored in
-  `contact_messages`, read in admin Inbox), `privacy.html`, `terms.html`, `refund.html`, `404.html`, `assets/`.
-- Deploy copies `website/.` into the webroot, so it's served at `https://revision.fakepicker.com/`. `website/.htaccess` (now the
-  root one) sets `DirectoryIndex`, the 404 page, caching, and **blocks** `flutter_app/`, `website/`, `.github/` and `*.md|sql|sh|yml|json|lock`.
-- **Settings to fill in** at the top of `website/assets/site.js`: `downloadUrl` (Play Store or APK link; empty shows "Coming soon")
-  and `supportEmail` (empty hides the email lines; the contact form works without it).
+- Multi-page PHP site in `website/` (no build, no CDN, no DB). Clean URLs: `/` (home), `/features`, `/ai-tools`, `/exams`,
+  `/pricing` (plans + comparison table), `/faq` (grouped), `/download`, `/contact` (form → `POST /backend/api/public/contact`,
+  stored in `contact_messages`, read in admin Inbox; `?topic=account` preselects a topic), `/privacy`, `/terms`, `/refund`, 404.
+- Shared layout: `_inc/layout.php` (`page_start([title, desc, path])`, `page_hero()`, `cta_band()`, `page_end()`, `ic()` icons,
+  `ticks()`, nav in `NAV`). **Adding a page:** create `website/<slug>.php` using those, add it to `NAV`/footer and `sitemap.xml`.
+  Don't put a PHP close tag inside a `//` comment (it ends the comment).
+- Deploy copies `website/.` into the webroot (and deletes the old single-page `*.html`). `website/.htaccess` (the root one)
+  rewrites `/<slug>` → `<slug>.php`, 301s old `*.html` URLs, sets the 404 page and caching, and **blocks** `_inc/`, `flutter_app/`,
+  `website/`, `.github/` and `*.md|sql|sh|yml|json|lock`. CSS/JS are cache-busted with `?v=<mtime>`.
+- **Settings to fill in** in `website/_inc/config.php`: `DOWNLOAD_URL` (Play Store or APK link; empty shows "Coming soon" on
+  /download) and `SUPPORT_EMAIL` (empty hides the email lines; the contact form works without it).
 - Legal pages were written from what the app actually does (Firebase, Groq/Gemini, Razorpay, ImgBB, Hostinger; Pro = one-time
   30 days, no auto-renew). Have them reviewed before launch; the refund rules (duplicate charge, upgrade not applied, within
   7 days with <10 extra AI requests) are a proposal.
-- Local preview: `php -S 127.0.0.1:8098 -t website <router>` where the router sends `/backend/*` to `backend/index.php`.
+- Local preview: `php -S 127.0.0.1:8098 -t website <router>` where the router mimics the `.htaccess` (clean URLs → `*.php`,
+  404 page) and sends `/backend/*` to `backend/index.php`.
 
 ### 4.4 Running the app
 ```powershell
@@ -327,6 +332,13 @@ The whole repo is still extracted into the webroot, but the root `.htaccess` (fr
 ---
 
 ## 7. Changelog
+
+### 2026-12-09 (4)
+- **Website is now multi-page** (user request): PHP pages with a shared layout and clean URLs: Home, Features, AI tools, Exams,
+  Pricing (comparison table), FAQ (5 groups), Download, Contact, Privacy, Terms, Refund, 404. Plus `robots.txt` and `sitemap.xml`.
+  Old `*.html` URLs 301 to the new ones. Site settings moved to `website/_inc/config.php`.
+- Verified locally: all 11 pages 200 with the correct active nav, old URLs redirect, `/_inc/*` and unknown paths 404, no PHP
+  warnings, 375px mobile has no horizontal overflow.
 
 ### 2026-12-09 (3)
 - **Marketing website** at the domain root (see 4.9): landing page, contact form, privacy, terms, refund policy, 404.

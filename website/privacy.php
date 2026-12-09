@@ -1,28 +1,7 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Privacy policy · RevisionDeck</title>
-<meta name="description" content="How RevisionDeck collects, uses and protects your information.">
-<meta name="theme-color" content="#0b2a5b">
-<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/site.css">
-</head>
-<body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="header">
-  <div class="wrap">
-    <a class="logo" href="./" aria-label="RevisionDeck home"><img src="assets/logo.svg" alt="" width="34" height="34"><span>Revision<b>Deck</b></span></a>
-    <nav class="nav" aria-label="Main"><a href="./#features">Features</a><a href="./#pricing">Pricing</a><a href="./#faq">FAQ</a><a href="contact.html">Contact</a></nav>
-    <div class="spacer"></div>
-    <a class="btn btn-primary btn-sm" href="./#download">Get the app</a>
-    <button class="menu-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-  </div>
-  <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile"><a href="./#features">Features</a><a href="./#pricing">Pricing</a><a href="./#faq">FAQ</a><a href="contact.html">Contact</a></nav>
-</header>
-
-<main id="main">
+<?php
+require __DIR__ . '/_inc/layout.php';
+page_start(['title' => 'Privacy policy', 'desc' => 'How RevisionDeck collects, uses and protects your information.', 'path' => '/privacy']);
+?>
   <div class="page-hero"><div class="wrap"><h1>Privacy policy</h1><p>Last updated: 9 December 2026</p></div></div>
   <article class="doc">
     <p>This policy explains what information the RevisionDeck app and website ("RevisionDeck", "we", "us") collect, why we collect it, and the choices you have. By using RevisionDeck you agree to this policy.</p>
@@ -81,7 +60,7 @@
 
     <h2>5. Data retention and deletion</h2>
     <p>We keep your information while your account is active. Stories disappear after 24 hours. You can delete decks, cards, AI chats and your own messages in the app at any time.</p>
-    <p>To delete your account and the data linked to it, send a request from the <a href="contact.html">contact page</a> (topic "Account &amp; sign-in") using the email address you sign in with. We'll complete the request within 30 days, except where we must keep records (for example payment records) by law.</p>
+    <p>To delete your account and the data linked to it, send a request from the <a href="/contact">contact page</a> (topic "Account &amp; sign-in") using the email address you sign in with. We'll complete the request within 30 days, except where we must keep records (for example payment records) by law.</p>
 
     <h2>6. Security</h2>
     <p>Data is sent over HTTPS and access to our systems is restricted. No system is perfectly secure, so please keep your Google account safe.</p>
@@ -93,21 +72,6 @@
     <p>We may update this policy as the app changes. We'll change the "last updated" date above and, for important changes, let you know in the app.</p>
 
     <h2>9. Contact</h2>
-    <p>Questions about privacy? Reach us through the <a href="contact.html">contact page</a>.</p>
+    <p>Questions about privacy? Reach us through the <a href="/contact">contact page</a>.</p>
   </article>
-</main>
-
-<footer class="footer">
-  <div class="wrap">
-    <div class="cols">
-      <div><a class="logo" href="./"><img src="assets/logo.svg" alt="" width="34" height="34"><span>Revision<b>Deck</b></span></a><p>AI flashcards, a personal tutor and study groups for India's exam aspirants.</p></div>
-      <div><h4>Product</h4><ul><li><a href="./#features">Features</a></li><li><a href="./#pricing">Pricing</a></li><li><a href="./#faq">FAQ</a></li></ul></div>
-      <div><h4>Company</h4><ul><li><a href="contact.html">Contact us</a></li></ul></div>
-      <div><h4>Legal</h4><ul><li><a href="privacy.html">Privacy policy</a></li><li><a href="terms.html">Terms of service</a></li><li><a href="refund.html">Refund &amp; cancellation</a></li></ul></div>
-    </div>
-    <div class="bottom"><span>© <span data-year>2026</span> RevisionDeck. All rights reserved.</span><span>Made in India for aspirants everywhere.</span></div>
-  </div>
-</footer>
-<script src="assets/site.js" defer></script>
-</body>
-</html>
+<?php page_end();

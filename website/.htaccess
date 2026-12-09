@@ -1,10 +1,20 @@
-# Copied to the webroot by deploy.yml. The backend has its own .htaccess under /backend.
-DirectoryIndex index.html
+# Copied to the webroot by deploy.yml. The backend has its own .htaccess (and rewrite rules) under /backend.
+DirectoryIndex index.php index.html
 Options -Indexes
-ErrorDocument 404 /404.html
+ErrorDocument 404 /404.php
 
-# The deploy extracts the whole repo here; keep source and docs private.
-RedirectMatch 404 ^/(flutter_app|website|\.github)(/|$)
+RewriteEngine On
+# Old single-page URLs -> new pages
+RewriteRule ^index\.html$ / [R=301,L]
+RewriteRule ^(contact|privacy|terms|refund)\.html$ /$1 [R=301,L]
+# Clean URLs: /pricing -> pricing.php
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME}.php -f
+RewriteRule ^([a-z0-9-]+)/?$ $1.php [L]
+
+# The deploy extracts the whole repo here; keep source, docs and partials private.
+RedirectMatch 404 ^/(flutter_app|website|_inc|\.github)(/|$)
 <FilesMatch "\.(md|sql|sh|yml|yaml|lock|json)$">
   Require all denied
 </FilesMatch>

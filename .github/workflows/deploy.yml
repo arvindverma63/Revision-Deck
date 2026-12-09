@@ -29,6 +29,7 @@ jobs:
             echo "==> repo extracted"
 
             # Marketing website lives in website/ and is served from the domain root
+            rm -f "$WEBROOT"/{index,contact,privacy,terms,refund,404}.html   # single-page version, now PHP pages
             cp -r "$WEBROOT/website/." "$WEBROOT/"
             echo "==> website published"
 

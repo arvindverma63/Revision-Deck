@@ -1,65 +1,4 @@
-// RevisionDeck website behaviour.
-// ---- Site settings: edit these two values when they're ready. ----
-const SITE = {
-  // Google Play / APK link. Empty = buttons say "Coming soon".
-  downloadUrl: '',
-  // Public support email shown on Contact and legal pages. Empty = the email lines are hidden.
-  supportEmail: '',
-};
-
-// Download buttons
-document.querySelectorAll('[data-download]').forEach(a => {
-  if (SITE.downloadUrl) {
-    a.href = SITE.downloadUrl;
-    a.rel = 'noopener';
-  } else {
-    a.href = '#download';
-    if (a.classList.contains('store')) a.querySelector('small').textContent = 'COMING SOON ON';
-  }
-});
-document.querySelectorAll('[data-download-note]').forEach(el => {
-  el.textContent = SITE.downloadUrl ? 'Free to download for Android' : 'Android app launching soon on Google Play';
-});
-
-// Support email
-document.querySelectorAll('[data-email]').forEach(el => {
-  if (SITE.supportEmail) {
-    const a = document.createElement('a');
-    a.href = 'mailto:' + SITE.supportEmail;
-    a.textContent = SITE.supportEmail;
-    el.replaceChildren(a);
-  } else {
-    el.closest('[data-email-block]')?.remove();
-  }
-});
-
-// Contact form -> backend/api/public/contact (served from the same domain).
-const form = document.querySelector('[data-contact-form]');
-if (form) {
-  const status = form.querySelector('.cform-status');
-  const btn = form.querySelector('button[type=submit]');
-  const say = (msg, cls = '') => { status.textContent = msg; status.className = 'cform-status ' + cls; };
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-    if (!form.reportValidity()) return;
-    btn.disabled = true; say('Sending…');
-    try {
-      const res = await fetch('backend/api/public/contact', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.fromEntries(new FormData(form))),
-      });
-      const d = await res.json().catch(() => ({}));
-      if (!res.ok || d.success === false) throw new Error(d.error || d.message || 'Could not send. Please try again.');
-      form.reset();
-      say(d.message || 'Thanks! We\'ll get back to you soon.', 'ok');
-    } catch (err) {
-      say(err.message, 'bad');
-    } finally { btn.disabled = false; }
-  });
-}
-
-// Footer year
-document.querySelectorAll('[data-year]').forEach(el => { el.textContent = new Date().getFullYear(); });
+// RevisionDeck website behaviour. Settings (download link, support email) live in _inc/config.php.
 
 // Sticky header shadow
 const header = document.querySelector('.header');
@@ -82,6 +21,33 @@ const io = 'IntersectionObserver' in window ? new IntersectionObserver(entries =
   entries.forEach(en => { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } });
 }, { threshold: 0.12 }) : null;
 document.querySelectorAll('.reveal').forEach(el => io ? io.observe(el) : el.classList.add('in'));
+
+// Contact form -> /backend/api/public/contact
+const form = document.querySelector('[data-contact-form]');
+if (form) {
+  const status = form.querySelector('.cform-status');
+  const btn = form.querySelector('button[type=submit]');
+  const say = (msg, cls = '') => { status.textContent = msg; status.className = 'cform-status ' + cls; };
+  const topic = new URLSearchParams(location.search).get('topic');
+  if (topic && form.topic.querySelector(`option[value="${CSS.escape(topic)}"]`)) form.topic.value = topic;
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!form.reportValidity()) return;
+    btn.disabled = true; say('Sending…');
+    try {
+      const res = await fetch('/backend/api/public/contact', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.fromEntries(new FormData(form))),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || d.success === false) throw new Error(d.error || d.message || 'Could not send. Please try again.');
+      form.reset();
+      say(d.message || 'Thanks! We\'ll get back to you soon.', 'ok');
+    } catch (err) {
+      say(err.message, 'bad');
+    } finally { btn.disabled = false; }
+  });
+}
 
 // Hero flashcard demo: swipe the top card every few seconds.
 const CARDS = [
@@ -108,7 +74,6 @@ if (stack && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
   setInterval(() => {
     const top = stack.querySelector('.top');
     top.classList.add('swipe-right');
-    // Existing cards move forward with a CSS transition; a new card fades in at the back.
     stack.querySelector('.back1').className = 'fcard top';
     stack.querySelector('.back2').className = 'fcard back1';
     i++;

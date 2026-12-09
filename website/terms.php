@@ -1,28 +1,7 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Terms of service · RevisionDeck</title>
-<meta name="description" content="The terms that apply when you use RevisionDeck.">
-<meta name="theme-color" content="#0b2a5b">
-<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/site.css">
-</head>
-<body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="header">
-  <div class="wrap">
-    <a class="logo" href="./" aria-label="RevisionDeck home"><img src="assets/logo.svg" alt="" width="34" height="34"><span>Revision<b>Deck</b></span></a>
-    <nav class="nav" aria-label="Main"><a href="./#features">Features</a><a href="./#pricing">Pricing</a><a href="./#faq">FAQ</a><a href="contact.html">Contact</a></nav>
-    <div class="spacer"></div>
-    <a class="btn btn-primary btn-sm" href="./#download">Get the app</a>
-    <button class="menu-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-  </div>
-  <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile"><a href="./#features">Features</a><a href="./#pricing">Pricing</a><a href="./#faq">FAQ</a><a href="contact.html">Contact</a></nav>
-</header>
-
-<main id="main">
+<?php
+require __DIR__ . '/_inc/layout.php';
+page_start(['title' => 'Terms of service', 'desc' => 'The terms that apply when you use RevisionDeck.', 'path' => '/terms']);
+?>
   <div class="page-hero"><div class="wrap"><h1>Terms of service</h1><p>Last updated: 9 December 2026</p></div></div>
   <article class="doc">
     <p>These terms apply to your use of the RevisionDeck app and website. By creating an account or using RevisionDeck, you agree to them. If you don't agree, please don't use the service.</p>
@@ -55,7 +34,7 @@
       <li>The Free plan costs nothing and includes daily AI limits shown in the app.</li>
       <li>Monthly Standard costs ₹199 (including applicable taxes) and gives 30 days of higher AI limits from the time of payment. It does not renew automatically.</li>
       <li>Payments are processed by Razorpay. Prices and limits may change. Changes won't affect a period you've already paid for.</li>
-      <li>Refunds are covered by our <a href="refund.html">refund &amp; cancellation policy</a>.</li>
+      <li>Refunds are covered by our <a href="/refund">refund &amp; cancellation policy</a>.</li>
     </ul>
 
     <h2>6. Availability</h2>
@@ -71,21 +50,6 @@
     <p>These terms are governed by the laws of India.</p>
 
     <h2>10. Changes and contact</h2>
-    <p>We may update these terms and will change the date above when we do. Questions? Reach us through the <a href="contact.html">contact page</a>.</p>
+    <p>We may update these terms and will change the date above when we do. Questions? Reach us through the <a href="/contact">contact page</a>.</p>
   </article>
-</main>
-
-<footer class="footer">
-  <div class="wrap">
-    <div class="cols">
-      <div><a class="logo" href="./"><img src="assets/logo.svg" alt="" width="34" height="34"><span>Revision<b>Deck</b></span></a><p>AI flashcards, a personal tutor and study groups for India's exam aspirants.</p></div>
-      <div><h4>Product</h4><ul><li><a href="./#features">Features</a></li><li><a href="./#pricing">Pricing</a></li><li><a href="./#faq">FAQ</a></li></ul></div>
-      <div><h4>Company</h4><ul><li><a href="contact.html">Contact us</a></li></ul></div>
-      <div><h4>Legal</h4><ul><li><a href="privacy.html">Privacy policy</a></li><li><a href="terms.html">Terms of service</a></li><li><a href="refund.html">Refund &amp; cancellation</a></li></ul></div>
-    </div>
-    <div class="bottom"><span>© <span data-year>2026</span> RevisionDeck. All rights reserved.</span><span>Made in India for aspirants everywhere.</span></div>
-  </div>
-</footer>
-<script src="assets/site.js" defer></script>
-</body>
-</html>
+<?php page_end();
