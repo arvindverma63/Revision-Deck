@@ -30,7 +30,7 @@ _Last updated: 2026-12-09_
 | Google sign-in | ⏳ Code done; debug SHA-1 registered and new `google-services.json` installed (gitignored, keep a copy). Needs a test on a phone |
 | Real Phone OTP login | 🙈 Hidden (`kPhoneLoginEnabled = false` in onboarding_screen.dart); needs Firebase billing |
 | Group chat (MySQL + FCM realtime) | ⏳ Written, tested (18 tests) & APK built; **awaiting push/deploy** to Hostinger (and optional `FIREBASE_SERVICE_ACCOUNT_B64` secret for instant FCM push) |
-| Admin panel (`/backend/admin/`) | ⏳ Built and verified locally against the live DB; needs the `ADMIN_PASSWORD` GitHub secret (see 4.8) |
+| Admin console (`/backend/admin/`) | ✅ Live, sidebar + 9 pages; password is the `ADMIN_PASSWORD` GitHub secret (see 4.8) |
 | UI (compact Telegram style + animations) | ✅ analyze clean, 8 tests pass, APK builds |
 | CI/CD deploy | ✅ Works on push, but push currently blocked (6.0) |
 
@@ -149,7 +149,8 @@ except `/auth/verify` and `/health`.
 | GET | `/admin/users?q=&filter=all\|new\|active\|inactive\|pro\|free&sort=new\|active\|decks\|name&page=` | User list (50/page) |
 | GET | `/admin/user?id=` | One user: profile, aspirant, counts, decks, practice, AI usage, groups, payments |
 | POST | `/admin/user-update` | `{id, action: grant_pro, days}` or `{id, action: revoke_pro}` |
-| GET | `/admin/activity` | Latest payments, decks, groups, practice, AI chats; top AI users (7d) |
+| GET | `/admin/list?type=payments\|decks\|groups\|practice\|ai_chats\|ai_users\|schedules&q=&page=&per_page=&user_id=&<filter>=` | Generic paginated lists (`ai_users` takes `days=1\|7\|30\|90`) |
+| GET | `/admin/system` | Config status (booleans only), warnings, PHP/MySQL versions, table sizes, migrations, uploads |
 
 Response shape: `{"success": true, "message": "...", "data": ...}` or `{"success": false, "error": "..."}`.
 
@@ -203,9 +204,17 @@ Schema changes after the first import are **not** applied automatically. Add a m
   and the scheduled-notification receivers in `AndroidManifest.xml`.
 
 ### 4.8 Admin panel
-- URL: `https://revision.fakepicker.com/backend/admin/` (static `backend/admin/index.html`, vanilla JS, no CDN).
-  Tabs: **Overview** (KPIs, 30-day chart, users by exam/city/level, content counts), **Users** (search, filters, sort,
-  detail drawer with Grant/Extend/Revoke Pro), **Activity** (payments, decks, groups, practice, AI chats, top AI users).
+- URL: `https://revision.fakepicker.com/backend/admin/`. Multi-page console with a sidebar, vanilla JS ES modules, no build step, no CDN.
+- Pages (sidebar sections): **Dashboard** · **Users** → user page `#/users/<id>` (profile, counts, tabs for decks / practice / AI /
+  groups / payments, Grant/Extend/Revoke Pro) · **Payments** · **Decks** · **Study groups** · **Practice** · **Scheduled decks** ·
+  **AI usage** (today KPIs, 30-day chart, top users by period, tutor chats) · **System health** (config set/missing, warnings,
+  PHP/MySQL, table sizes, migrations, uploads, Razorpay test/live).
+- Layout: `admin/index.html` (shell), `assets/admin.css` (tokens, light/dark theme), `js/app.js` (auth, sidebar, hash router, shortcuts
+  `/` search and `r` refresh), `js/api.js`, `js/ui.js` (formatters, icons, KPI/table/chart/pager/modal/toast), `js/list-page.js`
+  (`mountList`: search, filters, paging, URL state), `js/nav.js` (menu), `js/pages/*.js`.
+- **Adding a page:** create `js/pages/<id>.js` exporting `title` and `async render(el, ctx)`, add `{ id, label, icon }` to `js/nav.js`.
+  For a list, call `mountList(el, ctx, { type, columns, filters })` and add the type to `ADMIN_LISTS` in `api/admin/list.php`
+  (whitelisted select/from/search/filters).
 - Auth: `backend/middleware/admin.php`. Password from `ADMIN_PASSWORD` in `.env` (GitHub secret, min 8 chars, use letters and
   digits only because the deploy writes `.env` with `printf`). The panel is disabled (503) until it's set. Tokens are signed with
   the password + `JWT_SECRET`, so changing the password logs everyone out. Failed logins wait 1s.
@@ -299,6 +308,12 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ---
 
 ## 7. Changelog
+
+### 2026-12-09 (2)
+- **Admin rebuilt as a multi-page console** with a sidebar (see 4.8): 9 pages, user detail route, light/dark theme, mobile drawer,
+  URL-synced filters, confirm dialogs. New `GET /admin/list` (generic whitelisted lists) and `GET /admin/system`; `/admin/activity` removed.
+  Deploy workflow now also has `workflow_dispatch` (manual runs). Verified locally against the live DB: every page loads,
+  user tabs, period filter, deep link after reload, light/dark, 375px mobile.
 
 ### 2026-12-09
 - **Admin panel** at `/backend/admin/` (see 4.8): stats overview, users list and detail, Pro grant/revoke, activity feeds.

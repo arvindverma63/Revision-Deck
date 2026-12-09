@@ -106,7 +106,8 @@ match (true) {
     $uri === '/api/admin/users'                && $method === 'GET'  => require 'api/admin/users.php',
     $uri === '/api/admin/user'                 && $method === 'GET'  => require 'api/admin/user.php',
     $uri === '/api/admin/user-update'          && $method === 'POST' => require 'api/admin/user_update.php',
-    $uri === '/api/admin/activity'             && $method === 'GET'  => require 'api/admin/activity.php',
+    $uri === '/api/admin/list'                 && $method === 'GET'  => require 'api/admin/list.php',
+    $uri === '/api/admin/system'               && $method === 'GET'  => require 'api/admin/system.php',
     $uri === '/health'                                          => sendSuccess([], 'Server is running'),
     default                                                          => sendError('Route not found', 404),
 };
