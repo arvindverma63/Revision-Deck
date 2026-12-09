@@ -4,7 +4,7 @@
 > "Changelog" sections at the end of every work session so the next session can resume
 > from the last step.
 
-_Last updated: 2026-12-07_
+_Last updated: 2026-12-09_
 
 ---
 
@@ -30,6 +30,7 @@ _Last updated: 2026-12-07_
 | Google sign-in | ⏳ Code done; debug SHA-1 registered and new `google-services.json` installed (gitignored, keep a copy). Needs a test on a phone |
 | Real Phone OTP login | 🙈 Hidden (`kPhoneLoginEnabled = false` in onboarding_screen.dart); needs Firebase billing |
 | Group chat (MySQL + FCM realtime) | ⏳ Written, tested (18 tests) & APK built; **awaiting push/deploy** to Hostinger (and optional `FIREBASE_SERVICE_ACCOUNT_B64` secret for instant FCM push) |
+| Admin panel (`/backend/admin/`) | ⏳ Built and verified locally against the live DB; needs the `ADMIN_PASSWORD` GitHub secret (see 4.8) |
 | UI (compact Telegram style + animations) | ✅ analyze clean, 8 tests pass, APK builds |
 | CI/CD deploy | ✅ Works on push, but push currently blocked (6.0) |
 
@@ -143,6 +144,12 @@ except `/auth/verify` and `/health`.
 | POST | `/ai/generate-flashcards` | body `{text \| topic, exam, count}` → Gemini, falling back to Groq (JSON mode); personalised by profile |
 | POST | `/ai/solve-doubt` | body `{question, exam, history[]}` → Groq; system prompt includes aspirant profile and language |
 | GET | `/backend/health` | Health check (no `/api` prefix) |
+| POST | `/admin/login` | `{password}` → 12h admin token (HMAC). All other `/admin/*` need `Bearer <admin token>` |
+| GET | `/admin/stats` | KPIs, 30-day series (sign-ups, active, practice, AI, messages), breakdowns, recent sign-ups |
+| GET | `/admin/users?q=&filter=all\|new\|active\|inactive\|pro\|free&sort=new\|active\|decks\|name&page=` | User list (50/page) |
+| GET | `/admin/user?id=` | One user: profile, aspirant, counts, decks, practice, AI usage, groups, payments |
+| POST | `/admin/user-update` | `{id, action: grant_pro, days}` or `{id, action: revoke_pro}` |
+| GET | `/admin/activity` | Latest payments, decks, groups, practice, AI chats; top AI users (7d) |
 
 Response shape: `{"success": true, "message": "...", "data": ...}` or `{"success": false, "error": "..."}`.
 
@@ -194,6 +201,17 @@ Schema changes after the first import are **not** applied automatically. Add a m
 - Runs are claimed atomically by advancing `next_run_at` first, so the app and cron can't double-generate.
 - **Android:** compileSdk **37** (the plugin requires it), core library desugaring, `POST_NOTIFICATIONS` and `RECEIVE_BOOT_COMPLETED`,
   and the scheduled-notification receivers in `AndroidManifest.xml`.
+
+### 4.8 Admin panel
+- URL: `https://revision.fakepicker.com/backend/admin/` (static `backend/admin/index.html`, vanilla JS, no CDN).
+  Tabs: **Overview** (KPIs, 30-day chart, users by exam/city/level, content counts), **Users** (search, filters, sort,
+  detail drawer with Grant/Extend/Revoke Pro), **Activity** (payments, decks, groups, practice, AI chats, top AI users).
+- Auth: `backend/middleware/admin.php`. Password from `ADMIN_PASSWORD` in `.env` (GitHub secret, min 8 chars, use letters and
+  digits only because the deploy writes `.env` with `printf`). The panel is disabled (503) until it's set. Tokens are signed with
+  the password + `JWT_SECRET`, so changing the password logs everyone out. Failed logins wait 1s.
+- Local testing: `C:\xampp\php\php.exe -S 127.0.0.1:8099` with a small router that serves files and sends `/backend/*` to
+  `backend/index.php` (uses the gitignored `backend/.env`, i.e. the production DB; set `ADMIN_PASSWORD` in the process env with
+  `-d variables_order=EGPCS`).
 
 ### 4.4 Running the app
 ```powershell
@@ -281,6 +299,12 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ---
 
 ## 7. Changelog
+
+### 2026-12-09
+- **Admin panel** at `/backend/admin/` (see 4.8): stats overview, users list and detail, Pro grant/revoke, activity feeds.
+  New `middleware/admin.php`, `api/admin/{login,stats,users,user,user_update,activity}.php`, `ADMIN_PASSWORD` in `deploy.yml`.
+  Verified locally against the live DB (login, bad-token rejection, all endpoints, UI tabs and drawer, grant + revoke Pro on the test user).
+- Fixed the pulled build: `app_theme.dart` was missing the `CupertinoPageTransitionsBuilder` import (analyze clean, 31 tests pass).
 
 ### 2026-12-07
 - **Telegram-style Partners DM controls (Edit, Delete, Mute, Profile & Shared Listing):**

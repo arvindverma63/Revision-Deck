@@ -16,7 +16,7 @@ jobs:
           port: 65002
           username: u527601478
           password: ${{ secrets.SSH_PASSWORD }}
-          envs: DB_PASS,GEMINI_API_KEY,GROQ_API_KEY,JWT_SECRET,FIREBASE_SERVICE_ACCOUNT_B64,IMGBB_API_KEY,RAZORPAY_KEY_ID,RAZORPAY_KEY_SECRET
+          envs: DB_PASS,GEMINI_API_KEY,GROQ_API_KEY,JWT_SECRET,FIREBASE_SERVICE_ACCOUNT_B64,IMGBB_API_KEY,RAZORPAY_KEY_ID,RAZORPAY_KEY_SECRET,ADMIN_PASSWORD
           script: |
             WEBROOT="$HOME/domains/fakepicker.com/public_html/revision"
             BACKEND="$WEBROOT/backend"
@@ -28,7 +28,7 @@ jobs:
             echo "==> repo extracted"
 
             # Write .env (not in git so must be created here)
-            printf "DB_HOST=srv2109.hstgr.io\nDB_PORT=3306\nDB_NAME=u527601478_revision\nDB_USER=u527601478_revision\nDB_PASS=$DB_PASS\nFIREBASE_PROJECT_ID=revision-8f4f9\nGEMINI_API_KEY=$GEMINI_API_KEY\nGROQ_API_KEY=$GROQ_API_KEY\nAPP_URL=https://revision.fakepicker.com\nJWT_SECRET=$JWT_SECRET\nFIREBASE_SERVICE_ACCOUNT_B64=$FIREBASE_SERVICE_ACCOUNT_B64\nIMGBB_API_KEY=$IMGBB_API_KEY\nRAZORPAY_KEY_ID=$RAZORPAY_KEY_ID\nRAZORPAY_KEY_SECRET=$RAZORPAY_KEY_SECRET\n" > "$BACKEND/.env"
+            printf "DB_HOST=srv2109.hstgr.io\nDB_PORT=3306\nDB_NAME=u527601478_revision\nDB_USER=u527601478_revision\nDB_PASS=$DB_PASS\nFIREBASE_PROJECT_ID=revision-8f4f9\nGEMINI_API_KEY=$GEMINI_API_KEY\nGROQ_API_KEY=$GROQ_API_KEY\nAPP_URL=https://revision.fakepicker.com\nJWT_SECRET=$JWT_SECRET\nFIREBASE_SERVICE_ACCOUNT_B64=$FIREBASE_SERVICE_ACCOUNT_B64\nIMGBB_API_KEY=$IMGBB_API_KEY\nRAZORPAY_KEY_ID=$RAZORPAY_KEY_ID\nRAZORPAY_KEY_SECRET=$RAZORPAY_KEY_SECRET\nADMIN_PASSWORD=$ADMIN_PASSWORD\n" > "$BACKEND/.env"
             echo "==> .env written"
 
             # Import schema if the database is empty
@@ -62,3 +62,4 @@ jobs:
           IMGBB_API_KEY: ${{ secrets.IMGBB_API_KEY }}
           RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
           RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}

@@ -101,6 +101,12 @@ match (true) {
     $uri === '/api/notifications/list'         && $method === 'GET'  => require 'api/notifications/list.php',
     $uri === '/api/notifications/read'         && $method === 'POST' => require 'api/notifications/read.php',
     $uri === '/api/notifications/unread-count' && $method === 'GET'  => require 'api/notifications/unread_count.php',
-    $uri === '/health'                                                => sendSuccess([], 'Server is running'),
+    $uri === '/api/admin/login'                && $method === 'POST' => require 'api/admin/login.php',
+    $uri === '/api/admin/stats'                && $method === 'GET'  => require 'api/admin/stats.php',
+    $uri === '/api/admin/users'                && $method === 'GET'  => require 'api/admin/users.php',
+    $uri === '/api/admin/user'                 && $method === 'GET'  => require 'api/admin/user.php',
+    $uri === '/api/admin/user-update'          && $method === 'POST' => require 'api/admin/user_update.php',
+    $uri === '/api/admin/activity'             && $method === 'GET'  => require 'api/admin/activity.php',
+    $uri === '/health'                                          => sendSuccess([], 'Server is running'),
     default                                                          => sendError('Route not found', 404),
 };
