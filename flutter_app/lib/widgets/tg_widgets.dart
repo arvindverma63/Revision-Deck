@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../app_theme.dart';
 import 'animations.dart';
 
@@ -104,6 +105,36 @@ class TgAvatar extends StatelessWidget {
 
     if (onTap == null) return avatar;
     return GestureDetector(onTap: onTap, child: avatar);
+  }
+}
+
+// ─── Brand ───────────────────────────────────────────────────────────────────
+/// The real app icon (assets/icon/app_icon.png), used on splash, sign-in and About.
+class TgBrandLogo extends StatelessWidget {
+  final double size;
+  const TgBrandLogo({super.key, this.size = 96});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(size * 0.24),
+        boxShadow: [
+          BoxShadow(color: const Color(0xFF0B2A5B).withValues(alpha: 0.18), blurRadius: size * 0.25, offset: Offset(0, size * 0.08)),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.24),
+        // The PNG has a transparent margin around its rounded tile; scale it up slightly to fill.
+        child: Transform.scale(
+          scale: 1.22,
+          child: Image.asset('assets/icon/app_icon.png', width: size, height: size, fit: BoxFit.cover,
+              filterQuality: FilterQuality.medium),
+        ),
+      ),
+    );
   }
 }
 
@@ -658,6 +689,7 @@ Future<T?> showTgPicker<T>(
 }) {
   return showModalBottomSheet<T>(
     context: context,
+    useRootNavigator: true,
     builder: (ctx) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -703,14 +735,16 @@ Future<T?> showTgPicker<T>(
 class TgAction {
   final IconData icon;
   final String label;
+  final String? subtitle;
   final bool danger;
   final VoidCallback onTap;
-  const TgAction(this.icon, this.label, this.onTap, {this.danger = false});
+  const TgAction(this.icon, this.label, this.onTap, {this.danger = false, this.subtitle});
 }
 
 Future<void> showTgActions(BuildContext context, {String? title, required List<TgAction> actions}) {
   return showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     builder: (ctx) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -733,13 +767,37 @@ Future<void> showTgActions(BuildContext context, {String? title, required List<T
                         a.onTap();
                       },
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                        padding: EdgeInsets.symmetric(horizontal: 20, vertical: a.subtitle != null ? 11 : 14),
                         child: Row(
                           children: [
-                            Icon(a.icon, color: a.danger ? kDanger : ctx.tg.sub, size: 24),
-                            const SizedBox(width: 28),
+                            if (a.subtitle != null)
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: (a.danger ? kDanger : kPrimary).withValues(alpha: 0.1),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Icon(a.icon, color: a.danger ? kDanger : kPrimary, size: 22),
+                              )
+                            else
+                              Icon(a.icon, color: a.danger ? kDanger : ctx.tg.sub, size: 24),
+                            SizedBox(width: a.subtitle != null ? 16 : 28),
                             Expanded(
-                              child: Text(a.label, style: tgStyle(16, color: a.danger ? kDanger : ctx.tg.text)),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(a.label,
+                                      style: tgStyle(16,
+                                          w: a.subtitle != null ? FontWeight.w500 : FontWeight.w400,
+                                          color: a.danger ? kDanger : ctx.tg.text)),
+                                  if (a.subtitle != null) ...[
+                                    const SizedBox(height: 2),
+                                    Text(a.subtitle!, style: tgStyle(13.5, color: ctx.tg.sub, height: 1.3)),
+                                  ],
+                                ],
+                              ),
                             ),
                           ],
                         ),
@@ -805,6 +863,15 @@ Future<String?> promptTgText(
       ],
     ),
   );
+}
+
+/// Public website (help, legal pages). Paths like '/faq', '/privacy', '/contact?topic=account'.
+const kWebsiteUrl = 'https://revision.fakepicker.com';
+
+Future<void> openWebsitePage(BuildContext context, String path) async {
+  final ok = await launchUrl(Uri.parse('$kWebsiteUrl$path'), mode: LaunchMode.externalApplication)
+      .catchError((_) => false);
+  if (!ok && context.mounted) showTgSnack(context, 'Could not open $kWebsiteUrl$path');
 }
 
 void showTgSnack(BuildContext context, String message) {

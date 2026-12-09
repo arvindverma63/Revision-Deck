@@ -145,6 +145,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> with SingleTickerProv
   Future<void> _openAddMember() async {
     final added = await showModalBottomSheet<GroupMemberInfo>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => _AddMemberSheet(groupId: _group.id),

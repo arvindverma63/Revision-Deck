@@ -25,6 +25,7 @@ class UserProfileSheet extends StatefulWidget {
   }) {
     return showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => UserProfileSheet(userId: userId, initialUser: initialUser),

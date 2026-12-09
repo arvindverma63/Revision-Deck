@@ -9,6 +9,12 @@ class GroupModel {
   final String? inviteLink;
   final int streak;
   final int memberCount;
+  // Latest message preview for the groups list (null when the group has no messages yet).
+  final String? lastMessage;
+  final String? lastType;
+  final String? lastUserName;
+  final bool lastFromMe;
+  final DateTime? lastAt;
 
   const GroupModel({
     required this.id,
@@ -21,7 +27,24 @@ class GroupModel {
     this.inviteLink,
     this.streak = 0,
     this.memberCount = 0,
+    this.lastMessage,
+    this.lastType,
+    this.lastUserName,
+    this.lastFromMe = false,
+    this.lastAt,
   });
+
+  /// One-line preview like "Riya: anyone done PYQs?" / "You: 📷 Photo" / "📊 Poll".
+  String? get lastPreview {
+    if (lastAt == null) return null;
+    final body = switch (lastType) {
+      'image' => '📷 Photo${(lastMessage ?? '').trim().isNotEmpty ? ' · ${lastMessage!.trim()}' : ''}',
+      'poll' => '📊 ${(lastMessage ?? '').trim().isNotEmpty ? lastMessage!.trim() : 'Poll'}',
+      _ => (lastMessage ?? '').replaceAll(RegExp(r'\s+'), ' ').trim(),
+    };
+    final who = lastFromMe ? 'You' : (lastUserName ?? '').split(' ').first;
+    return who.isEmpty ? body : '$who: $body';
+  }
 
   GroupModel copyWith({
     String? name,
@@ -43,6 +66,11 @@ class GroupModel {
         inviteLink: inviteLink ?? this.inviteLink,
         streak: streak ?? this.streak,
         memberCount: memberCount ?? this.memberCount,
+        lastMessage: lastMessage,
+        lastType: lastType,
+        lastUserName: lastUserName,
+        lastFromMe: lastFromMe,
+        lastAt: lastAt,
       );
 
   factory GroupModel.fromJson(Map<String, dynamic> json) {
@@ -59,7 +87,12 @@ class GroupModel {
       inviteCode: code.isEmpty ? null : code,
       inviteLink: link.isEmpty ? null : link,
       streak: (json['streak'] as num?)?.toInt() ?? 0,
-      memberCount: (json['member_count'] as num?)?.toInt() ?? 0,
+      memberCount: int.tryParse('${json['member_count'] ?? 0}') ?? 0,
+      lastMessage: json['last_message']?.toString(),
+      lastType: json['last_type']?.toString(),
+      lastUserName: json['last_user_name']?.toString(),
+      lastFromMe: json['last_from_me'] == true,
+      lastAt: DateTime.tryParse('${json['last_at'] ?? ''}')?.toLocal(),
     );
   }
 }

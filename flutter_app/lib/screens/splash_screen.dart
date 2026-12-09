@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../services/api_service.dart';
 import '../app_theme.dart';
+import '../widgets/tg_widgets.dart';
 import 'onboarding/onboarding_screen.dart';
 import 'home/home_screen.dart';
 
@@ -49,23 +50,15 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 104,
-                  height: 104,
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0xFF5BB6F5), kPrimary],
-                    ),
-                  ),
-                  child: const Icon(Icons.style_rounded, size: 52, color: Colors.white),
+                ScaleTransition(
+                  scale: Tween(begin: 0.9, end: 1.0)
+                      .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOutBack)),
+                  child: const TgBrandLogo(size: 112),
                 ),
-                const SizedBox(height: 22),
-                Text('RevisionDeck', style: tgStyle(26, w: FontWeight.w500)),
+                const SizedBox(height: 24),
+                Text('RevisionDeck', style: tgStyle(26, w: FontWeight.w600, letterSpacing: -0.3)),
                 const SizedBox(height: 6),
-                Text('Build your deck. Find your squad.', style: tgStyle(15, color: c.sub)),
+                Text('Revise smarter. Remember more.', style: tgStyle(15, color: c.sub)),
               ],
             ),
           ),

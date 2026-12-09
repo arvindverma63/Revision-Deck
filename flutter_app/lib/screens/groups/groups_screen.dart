@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../services/api_service.dart';
 import '../../services/chat_service.dart';
 import '../../models/group_model.dart';
+import '../../models/schedule_model.dart' show timeAgo;
 import '../../models/social_models.dart';
 import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
@@ -97,6 +98,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
   Future<void> _createGroup() async {
     final created = await showModalBottomSheet<bool>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (_) => const _NewGroupSheet(),
     );
@@ -224,12 +226,14 @@ class _GroupsScreenState extends State<GroupsScreen> {
       itemCount: items.length,
       itemBuilder: (_, i) {
         final g = items[i];
+        final members = '${g.memberCount} ${g.memberCount == 1 ? 'member' : 'members'}';
         return TgListRow(
           leading: TgAvatar(name: g.name, imageUrl: g.avatarUrl),
           titleIcon: Icons.group,
           title: g.name,
-          meta: g.exam,
-          subtitle: '${g.memberCount} ${g.memberCount == 1 ? 'member' : 'members'}',
+          meta: g.lastAt != null ? timeAgo(g.lastAt!) : g.exam,
+          metaColor: g.lastAt != null ? context.tg.hint : null,
+          subtitle: g.lastPreview ?? '${g.exam.isNotEmpty ? '${g.exam} · ' : ''}$members · No messages yet',
           trailing: g.streak > 0
               ? TgBadge('${g.streak}', color: kWarning, icon: Icons.local_fire_department)
               : null,

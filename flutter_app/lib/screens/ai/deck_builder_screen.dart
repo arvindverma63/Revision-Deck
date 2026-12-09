@@ -258,6 +258,7 @@ class _DeckBuilderScreenState extends State<DeckBuilderScreen> {
     );
     final practise = await showModalBottomSheet<bool>(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),

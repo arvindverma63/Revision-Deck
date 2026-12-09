@@ -150,6 +150,7 @@ class _DeckEditScreenState extends State<DeckEditScreen> {
   Future<void> _editCard(CardModel card) async {
     final result = await showModalBottomSheet<_CardEditResult>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (_) => _EditCardSheet(card: card),
     );
@@ -178,6 +179,7 @@ class _DeckEditScreenState extends State<DeckEditScreen> {
     }
     final added = await showModalBottomSheet<bool>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (_) => AddCardSheet(deckId: widget.deck.id, currentCount: _cards.length),
     );

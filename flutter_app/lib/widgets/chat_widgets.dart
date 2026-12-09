@@ -578,6 +578,7 @@ Future<String?> pickExam(BuildContext context, String current) async {
 
   return showModalBottomSheet<String>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (_) => _CustomFieldSheet(
@@ -815,6 +816,7 @@ Future<void> showAiQuotaSheet(BuildContext context) async {
   } catch (_) {}
   await showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (ctx) => ValueListenableBuilder<AiQuota?>(

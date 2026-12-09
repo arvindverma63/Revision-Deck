@@ -272,7 +272,8 @@ Tip: on Windows PowerShell 5.1 use `curl.exe`. `Invoke-WebRequest` hides error-r
   Telegram avatar gradients via `avatarColors(name)`, and per-exam colours via `examColors(exam)`.
 - **Shared widgets:** `lib/widgets/tg_widgets.dart` (`TgListRow` 72dp chat-list row, `TgAvatar`, `TgBadge`,
   `TgSection`/`TgSettingsRow`/`TgFootnote`, `TgSearchAppBar`, `TgEmptyState`, `TgSkeletonList`, `showTgPicker`,
-  `showTgActions`, `confirmTg`, `promptTgText`, `showTgSnack`, `TgInlineError`) and `lib/widgets/chat_widgets.dart`
+  `showTgActions` (`TgAction` takes an optional `subtitle`), `confirmTg`, `promptTgText`, `showTgSnack`, `TgInlineError`,
+  `TgBrandLogo`, `openWebsitePage`) and `lib/widgets/chat_widgets.dart`
   (`TgChatBackground`, `TgBubble` with inline time and tick, `TgDatePill`, `TgChatInput`, `TgTypingBubble`, `richMessage`).
   **Build new screens from these.** Don't hand-roll styles.
 - **Navigation:** 5-tab bottom bar: Decks · Groups · Partners · AI Tutor · Settings. Blue app bars with search,
@@ -332,6 +333,23 @@ The whole repo is still extracted into the webroot, but the root `.htaccess` (fr
 ---
 
 ## 7. Changelog
+
+### 2026-12-09 (5)
+- **App UI/UX polish pass** (user request: "professional enterprise level"), audited screen by screen in the web preview (light and dark):
+  - **Brand:** new `TgBrandLogo` (real `assets/icon/app_icon.png`) on splash, sign-in and About, replacing generic icons. New tagline "Revise smarter. Remember more."
+  - **Sign-in:** value-proposition screen (logo, headline, exam list, 3 feature points), Google button pinned at the bottom,
+    and "By continuing you agree to our Terms and Privacy Policy" links (opens the website).
+  - **Decks:** overview card (day streak · decks · cards) with one-tap "Continue practising" for the last practised deck.
+    Rows show "15 cards" instead of the confusing "15/100". The duplicate "open shared box" app-bar icon was removed (it stays in the + sheet).
+    The + sheet now has short titles with one-line descriptions (`TgAction.subtitle`), with AI first.
+  - **Groups:** chat-list style rows with the latest message ("Riya: …", "You: 📷 Photo", "📊 …") and its time.
+    Groups are sorted by latest activity. Backend: `GET /api/groups/list` adds `last_message`, `last_type`, `last_user_name`, `last_at` (UTC ISO) and `last_from_me`.
+  - **Settings:** every Account row has an icon, so the rows align. New "Help & legal" section (FAQ, Contact support, Privacy, Terms, About)
+    via `openWebsitePage(context, path)` (`kWebsiteUrl` in tg_widgets). "Delete account" opens the contact form with `?topic=account`.
+    This is a request flow; there's no self-serve deletion endpoint yet.
+  - All 20 `showModalBottomSheet` calls use `useRootNavigator: true`, so sheets always cover the floating nav bar.
+- `flutter analyze` clean, 31/31 tests pass.
+- Follow-up idea: a real `DELETE /users/me` endpoint, needed for the Play Store data-deletion requirement.
 
 ### 2026-12-09 (4)
 - **Website is now multi-page** (user request): PHP pages with a shared layout and clean URLs: Home, Features, AI tools, Exams,

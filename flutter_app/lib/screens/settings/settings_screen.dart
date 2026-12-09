@@ -147,6 +147,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Future<void> _requestDeletion() async {
+    final ok = await confirmTg(
+      context,
+      title: 'Delete account',
+      message: 'Your account, decks, chats and progress will be permanently deleted within 30 days. '
+          'Send the request from the contact page using the email you sign in with.',
+      confirmLabel: 'Continue',
+      danger: true,
+    );
+    if (ok && mounted) openWebsitePage(context, '/contact?topic=account');
+  }
+
   @override
   Widget build(BuildContext context) {
     final me = _me;
@@ -244,14 +256,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 header: 'Account',
                 children: [
                   TgSettingsRow(
-                    title: name.isEmpty ? 'Not set' : name,
-                    subtitle: 'Tap to change your name',
+                    icon: Icons.person_outline,
+                    title: name.isEmpty ? 'Add your name' : name,
+                    subtitle: 'Name',
                     onTap: () => _editText('name', 'Your name'),
                   ),
-                  if (email.isNotEmpty) TgSettingsRow(title: email, subtitle: 'Google account'),
-                  if (phone.isNotEmpty) TgSettingsRow(title: phone, subtitle: 'Phone'),
+                  if (email.isNotEmpty)
+                    TgSettingsRow(icon: Icons.alternate_email, title: email, subtitle: 'Google account'),
+                  if (phone.isNotEmpty) TgSettingsRow(icon: Icons.phone_outlined, title: phone, subtitle: 'Phone'),
                   TgSettingsRow(
-                    title: city.isEmpty ? 'Not set' : city,
+                    icon: Icons.location_city_outlined,
+                    title: city.isEmpty ? 'Add your city' : city,
                     subtitle: 'City',
                     onTap: () => _editText('city', 'City'),
                   ),
@@ -419,8 +434,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 12),
             TgSection(
-              header: 'Help',
+              header: 'Help & legal',
               children: [
+                TgSettingsRow(
+                  icon: Icons.help_outline,
+                  title: 'Help & FAQ',
+                  chevron: true,
+                  onTap: () => openWebsitePage(context, '/faq'),
+                ),
+                TgSettingsRow(
+                  icon: Icons.support_agent_outlined,
+                  title: 'Contact support',
+                  subtitle: 'Account, payments, bugs or feedback',
+                  chevron: true,
+                  onTap: () => openWebsitePage(context, '/contact'),
+                ),
+                TgSettingsRow(
+                  icon: Icons.privacy_tip_outlined,
+                  title: 'Privacy policy',
+                  chevron: true,
+                  onTap: () => openWebsitePage(context, '/privacy'),
+                ),
+                TgSettingsRow(
+                  icon: Icons.description_outlined,
+                  title: 'Terms of service',
+                  chevron: true,
+                  onTap: () => openWebsitePage(context, '/terms'),
+                ),
                 TgSettingsRow(
                   icon: Icons.info_outline,
                   title: 'About RevisionDeck',
@@ -429,8 +469,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     context: context,
                     applicationName: 'RevisionDeck',
                     applicationVersion: _kAppVersion,
-                    applicationIcon: const TgAvatar(name: 'RD', size: 48, icon: Icons.style_rounded,
-                        colors: [Color(0xFF5BB6F5), kPrimary]),
+                    applicationIcon: const TgBrandLogo(size: 48),
                     applicationLegalese: 'Flashcards, study groups and an AI tutor for Indian exam aspirants.',
                   ),
                 ),
@@ -439,7 +478,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 12),
             TgSection(
               children: [
-                TgSettingsRow(icon: Icons.logout, title: 'Log out', danger: true, showDivider: false, onTap: _logout),
+                TgSettingsRow(icon: Icons.logout, title: 'Log out', danger: true, onTap: _logout),
+                TgSettingsRow(
+                  icon: Icons.person_remove_outlined,
+                  title: 'Delete account',
+                  subtitle: 'Permanently remove your account and data',
+                  danger: true,
+                  showDivider: false,
+                  onTap: _requestDeletion,
+                ),
               ],
             ),
             if (ApiService.testMode) const TgFootnote('You are signed in with the shared test account.'),

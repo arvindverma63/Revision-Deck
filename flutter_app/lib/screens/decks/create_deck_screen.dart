@@ -62,6 +62,7 @@ class _CreateDeckScreenState extends State<CreateDeckScreen> {
   Future<void> _pickBox() async {
     final picked = await showModalBottomSheet<int?>(
       context: context,
+      useRootNavigator: true,
       backgroundColor: context.tg.surface,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
       builder: (ctx) => SafeArea(

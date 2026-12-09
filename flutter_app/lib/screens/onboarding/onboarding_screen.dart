@@ -256,56 +256,117 @@ class _SignInPage extends StatelessWidget {
 
   const _SignInPage({required this.loading, required this.onGoogle, this.onPhone});
 
+  static const _points = [
+    (Icons.auto_awesome, 'AI flashcards in seconds', 'From any topic or your own notes'),
+    (Icons.forum_outlined, 'An AI tutor that speaks your language', 'English, Hinglish or हिंदी'),
+    (Icons.groups_outlined, 'Study groups & partners', 'Stay consistent with people on your path'),
+  ];
+
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
+    Widget link(String label, String path) => GestureDetector(
+          onTap: () => openWebsitePage(context, path),
+          child: Text(label, style: tgStyle(12.5, w: FontWeight.w500, color: kPrimary)),
+        );
+
     return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(32, 64, 32, 32),
-        children: [
-          const _Header(
-            icon: Icons.style_rounded,
-            title: 'Welcome to RevisionDeck',
-            subtitle: 'Flashcards, study groups and an AI tutor for your exam.\nSign in to save your progress.',
-          ),
-          const SizedBox(height: 40),
-          SizedBox(
-            height: 50,
-            child: OutlinedButton(
-              onPressed: loading ? null : onGoogle,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: context.tg.text,
-                side: BorderSide(color: context.tg.divider, width: 1.2),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                textStyle: tgStyle(16, w: FontWeight.w500),
-              ),
-              child: loading
-                  ? const SizedBox(width: 22, height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.5, color: kPrimary))
-                  : const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        _GoogleLogo(),
-                        SizedBox(width: 12),
-                        Text('Continue with Google'),
-                      ],
+      child: LayoutBuilder(
+        builder: (context, box) => SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(28, 0, 28, 20),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: box.maxHeight - 20),
+            child: IntrinsicHeight(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Spacer(flex: 2),
+                  const Center(child: TgBrandLogo(size: 96)),
+                  const SizedBox(height: 24),
+                  Text('Revise smarter.\nRemember more.',
+                      textAlign: TextAlign.center,
+                      style: tgStyle(28, w: FontWeight.w700, color: c.text, height: 1.15, letterSpacing: -0.4)),
+                  const SizedBox(height: 10),
+                  Text('The study app for JEE, NEET, GATE, UPSC, SSC and CA aspirants.',
+                      textAlign: TextAlign.center, style: tgStyle(15, color: c.sub, height: 1.4)),
+                  const SizedBox(height: 28),
+                  for (final (icon, title, sub) in _points)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: kPrimary.withValues(alpha: c.isDark ? 0.18 : 0.1),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(icon, color: kPrimary, size: 22),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(title, style: tgStyle(15, w: FontWeight.w600, color: c.text)),
+                                const SizedBox(height: 1),
+                                Text(sub, style: tgStyle(13.5, color: c.sub)),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                  const Spacer(flex: 3),
+                  SizedBox(
+                    height: 52,
+                    child: OutlinedButton(
+                      onPressed: loading ? null : onGoogle,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: c.text,
+                        backgroundColor: c.surface,
+                        side: BorderSide(color: c.isDark ? c.divider : const Color(0xFFDADCE0), width: 1.2),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        textStyle: tgStyle(16, w: FontWeight.w600),
+                      ),
+                      child: loading
+                          ? const SizedBox(width: 22, height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2.5, color: kPrimary))
+                          : const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                _GoogleLogo(),
+                                SizedBox(width: 12),
+                                Text('Continue with Google'),
+                              ],
+                            ),
+                    ),
+                  ),
+                  if (onPhone != null) ...[
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: loading ? null : onPhone,
+                      icon: const Icon(Icons.smartphone, size: 18),
+                      label: const Text('Use phone number instead'),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    children: [
+                      Text('By continuing you agree to our ', style: tgStyle(12.5, color: c.sub)),
+                      link('Terms', '/terms'),
+                      Text(' and ', style: tgStyle(12.5, color: c.sub)),
+                      link('Privacy Policy', '/privacy'),
+                      Text('.', style: tgStyle(12.5, color: c.sub)),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-          if (onPhone != null) ...[
-            const SizedBox(height: 12),
-            TextButton.icon(
-              onPressed: loading ? null : onPhone,
-              icon: const Icon(Icons.smartphone, size: 18),
-              label: const Text('Use phone number instead'),
-            ),
-          ],
-          const SizedBox(height: 16),
-          Text(
-            'We only use your name and email to set up your account.',
-            textAlign: TextAlign.center,
-            style: tgStyle(13, color: context.tg.sub),
-          ),
-        ],
+        ),
       ),
     );
   }

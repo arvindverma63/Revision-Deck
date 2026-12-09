@@ -338,6 +338,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     if (isMe) {
       final choice = await showModalBottomSheet<String>(
         context: context,
+        useRootNavigator: true,
         backgroundColor: context.tg.surface,
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
         builder: (ctx) => SafeArea(

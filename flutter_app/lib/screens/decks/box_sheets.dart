@@ -17,6 +17,7 @@ Future<DeckBoxModel?> showCreateOrEditBoxSheet(
 }) {
   return showModalBottomSheet<DeckBoxModel>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: context.tg.surface,
@@ -34,6 +35,7 @@ Future<bool> showMoveDeckToBoxSheet(
   final c = context.tg;
   final result = await showModalBottomSheet<int?>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     backgroundColor: c.surface,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
@@ -186,6 +188,7 @@ Future<void> showBoxOptionsSheet(
 
   await showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     backgroundColor: c.surface,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
     builder: (ctx) => SafeArea(

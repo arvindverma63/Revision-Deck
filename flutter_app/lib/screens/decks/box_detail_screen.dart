@@ -174,6 +174,7 @@ class _BoxDetailScreenState extends State<BoxDetailScreen> {
       final selected = <int>{};
       final confirm = await showModalBottomSheet<bool>(
         context: context,
+        useRootNavigator: true,
         isScrollControlled: true,
         backgroundColor: context.tg.surface,
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),

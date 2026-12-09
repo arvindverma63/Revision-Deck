@@ -186,6 +186,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   void _openAttachMenu() {
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       backgroundColor: Colors.transparent,
       builder: (_) => GroupShareSheet(
         onPoll: () => _openPollSheet(initialQuiz: false),
@@ -302,6 +303,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   Future<void> _checkIn() async {
     final done = await showModalBottomSheet<bool>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (_) => _CheckInSheet(groupId: widget.group.id),
     );

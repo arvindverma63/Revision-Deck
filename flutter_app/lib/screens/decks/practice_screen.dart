@@ -127,6 +127,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
     }
     final added = await showModalBottomSheet<bool>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (_) => AddCardSheet(deckId: widget.deck.id, currentCount: _all.length),
     );

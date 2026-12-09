@@ -31,6 +31,7 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
   bool _loading = true;
   String? _error;
   String _query = '';
+  int _streak = 0;
 
   @override
   void initState() {
@@ -57,6 +58,10 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
         _error = null;
         _loading = false;
       });
+      // Streak for the overview card; cached by ApiService, failures are non-fatal.
+      api.me().then((me) {
+        if (mounted) setState(() => _streak = (me['streak'] as num?)?.toInt() ?? 0);
+      }).catchError((_) {});
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -112,18 +117,21 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
 
   void _showNewDeckOptions() {
     showTgActions(context, title: 'Create new', actions: [
-      TgAction(Icons.create_new_folder_outlined, 'Create subject box (sharable folder)', _newBox),
-      TgAction(Icons.auto_awesome, 'Generate deck with AI (once, daily or weekly)', () async {
-        await Navigator.of(context, rootNavigator: true).push(
-          MaterialPageRoute(builder: (_) => const DeckBuilderScreen()),
-        );
-        _load();
-      }),
-      TgAction(Icons.edit_note, 'Create deck manually', _newDeck),
-      TgAction(Icons.folder_shared_outlined, 'Open shared box by link or code', () {
-        showOpenSharedBoxDialog(context);
-      }),
+      TgAction(Icons.auto_awesome, 'Generate with AI', _openAiBuilder,
+          subtitle: 'From a topic or your notes. Once, daily or weekly'),
+      TgAction(Icons.edit_note, 'New deck', _newDeck, subtitle: 'Write your own questions and answers'),
+      TgAction(Icons.create_new_folder_outlined, 'New subject box', _newBox,
+          subtitle: 'A shareable folder to group related decks'),
+      TgAction(Icons.folder_shared_outlined, 'Open a shared box', () => showOpenSharedBoxDialog(context),
+          subtitle: 'Paste a link or code from a friend'),
     ]);
+  }
+
+  Future<void> _openAiBuilder() async {
+    await Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute(builder: (_) => const DeckBuilderScreen()),
+    );
+    _load();
   }
 
   void _showDeckActions(DeckModel deck) {
@@ -275,11 +283,6 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
         onSearch: (q) => setState(() => _query = q.trim()),
         actions: [
           IconButton(
-            icon: const Icon(Icons.folder_shared_outlined),
-            tooltip: 'Open shared box',
-            onPressed: () => showOpenSharedBoxDialog(context),
-          ),
-          IconButton(
             icon: const Icon(Icons.history),
             tooltip: 'Practice history',
             onPressed: () => Navigator.of(context, rootNavigator: true).push(
@@ -362,6 +365,7 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.only(bottom: 92 + MediaQuery.paddingOf(context).bottom),
           children: [
+            if (mine && _query.isEmpty && allDecks.isNotEmpty) _overview(allDecks),
             if (boxItems.isNotEmpty) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 12, 12, 6),
@@ -404,6 +408,102 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
     }
 
     return RefreshIndicator(color: kPrimary, onRefresh: _load, child: content);
+  }
+
+  /// Progress summary + one-tap resume of the most recently practised deck.
+  Widget _overview(List<DeckModel> decks) {
+    final c = context.tg;
+    final cards = decks.fold<int>(0, (s, d) => s + d.cardCount);
+    final practised = decks.where((d) => d.lastPracticedAt != null).toList()
+      ..sort((a, b) => b.lastPracticedAt!.compareTo(a.lastPracticedAt!));
+    final resume = practised.isNotEmpty ? practised.first : decks.firstWhere((d) => d.cardCount > 0, orElse: () => decks.first);
+
+    Widget stat(IconData icon, Color color, String value, String label) => Expanded(
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
+                child: Icon(icon, size: 19, color: color),
+              ),
+              const SizedBox(width: 9),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(value, maxLines: 1, style: tgStyle(16.5, w: FontWeight.w600, color: c.text)),
+                    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(12, color: c.sub)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      child: Container(
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: c.divider),
+          boxShadow: c.isDark
+              ? null
+              : [BoxShadow(color: const Color(0xFF1E5D94).withValues(alpha: 0.06), blurRadius: 14, offset: const Offset(0, 4))],
+        ),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                stat(Icons.local_fire_department_rounded, kWarning, '$_streak', 'day streak'),
+                stat(Icons.style_rounded, kPrimary, '${decks.length}', decks.length == 1 ? 'deck' : 'decks'),
+                stat(Icons.layers_rounded, kSuccess, '$cards', 'cards'),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Material(
+              color: kPrimary.withValues(alpha: c.isDark ? 0.16 : 0.08),
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: resume.cardCount > 0 ? () => _openDeck(resume, mine: true) : null,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.play_circle_fill_rounded, color: kPrimary, size: 30),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(practised.isNotEmpty ? 'Continue practising' : 'Start practising',
+                                style: tgStyle(12, w: FontWeight.w500, color: kPrimary)),
+                            const SizedBox(height: 1),
+                            Text(resume.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tgStyle(15, w: FontWeight.w600, color: c.text)),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        resume.lastScore != null ? 'Last ${resume.lastScore}%' : '${resume.cardCount} cards',
+                        style: tgStyle(12.5, color: c.sub),
+                      ),
+                      Icon(Icons.chevron_right, color: c.hint),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildBoxRow(DeckBoxModel b, {required bool mine, required bool isLast}) {
@@ -464,7 +564,7 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
       ),
       title: d.title,
       titleIcon: mine && d.isPublic ? Icons.public : null,
-      meta: '${d.cardCount}/$kMaxCardsPerDeck',
+      meta: '${d.cardCount} ${d.cardCount == 1 ? 'card' : 'cards'}',
       subtitle: parts.where((p) => p.isNotEmpty).join(' · '),
       trailingCenter: mine
           ? IconButton(
