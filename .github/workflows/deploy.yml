@@ -30,8 +30,9 @@ jobs:
 
             # Marketing website lives in website/ and is served from the domain root
             rm -f "$WEBROOT"/{index,contact,privacy,terms,refund,404}.html   # single-page version, now PHP pages
-            cp -r "$WEBROOT/website/." "$WEBROOT/"
-            echo "==> website published"
+            if cp -rf "$WEBROOT/website/." "$WEBROOT/"; then echo "==> website published"; else echo "==> WEBSITE COPY FAILED"; fi
+            echo "==> webroot: $WEBROOT"; ls -la "$WEBROOT" | head -40
+            echo "==> website/: $(ls "$WEBROOT/website" 2>&1 | tr '\n' ' ')"
 
             # Write .env (not in git so must be created here)
             printf "DB_HOST=srv2109.hstgr.io\nDB_PORT=3306\nDB_NAME=u527601478_revision\nDB_USER=u527601478_revision\nDB_PASS=$DB_PASS\nFIREBASE_PROJECT_ID=revision-8f4f9\nGEMINI_API_KEY=$GEMINI_API_KEY\nGROQ_API_KEY=$GROQ_API_KEY\nAPP_URL=https://revision.fakepicker.com\nJWT_SECRET=$JWT_SECRET\nFIREBASE_SERVICE_ACCOUNT_B64=$FIREBASE_SERVICE_ACCOUNT_B64\nIMGBB_API_KEY=$IMGBB_API_KEY\nRAZORPAY_KEY_ID=$RAZORPAY_KEY_ID\nRAZORPAY_KEY_SECRET=$RAZORPAY_KEY_SECRET\nADMIN_PASSWORD=$ADMIN_PASSWORD\n" > "$BACKEND/.env"
