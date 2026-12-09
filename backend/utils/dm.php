@@ -33,7 +33,29 @@ function dmMutedPeersMap(PDO $db, string $userId): array {
     return $map;
 }
 
-function formatDmMessageRow(array $row, ?string $senderName = null, ?string $senderAvatar = null): array {
+/**
+ * id => reply preview for DMs between two users (either direction; other conversations are ignored).
+ * Needs replyPreviewFromRow() from utils/groups.php.
+ */
+function loadDmReplyPreviews(PDO $db, string $uidA, string $uidB, array $ids): array {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), fn($v) => $v > 0)));
+    if (!$ids) return [];
+    $in   = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = $db->prepare(
+        "SELECT d.id, d.sender_id, d.message, d.image_url, COALESCE(u.name, '') AS user_name
+         FROM direct_messages d LEFT JOIN users u ON u.id = d.sender_id
+         WHERE d.id IN ($in)
+           AND ((d.sender_id = ? AND d.receiver_id = ?) OR (d.sender_id = ? AND d.receiver_id = ?))"
+    );
+    $stmt->execute(array_merge($ids, [$uidA, $uidB, $uidB, $uidA]));
+    $out = [];
+    foreach ($stmt->fetchAll() as $r) {
+        $out[(int) $r['id']] = replyPreviewFromRow($r, (string) $r['sender_id'], (string) $r['user_name']);
+    }
+    return $out;
+}
+
+function formatDmMessageRow(array $row, ?string $senderName = null, ?string $senderAvatar = null, ?array $replyTo = null): array {
     $img = $row['image_url'] ?? null;
     if ($img === '') $img = null;
     $ts = $row['created_at'] ?? '';
@@ -53,6 +75,7 @@ function formatDmMessageRow(array $row, ?string $senderName = null, ?string $sen
         'image_url'   => $img,
         'edited'      => $editedIso !== null,
         'edited_at'   => $editedIso,
+        'reply_to'    => $replyTo,
         'created_at'  => $iso,
     ];
 }

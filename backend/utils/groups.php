@@ -155,7 +155,43 @@ function loadUserAvatarsByIds(PDO $db, array $userIds): array {
     return $out;
 }
 
-function formatGroupMessageRow(array $row, ?array $poll = null, ?string $avatarUrl = null): array {
+/**
+ * Compact quote of a message for WhatsApp-style replies: who wrote it plus a one-line snippet.
+ */
+function replyPreviewFromRow(array $r, string $userId, string $userName): array {
+    $img  = trim((string) ($r['image_url'] ?? ''));
+    $type = (string) ($r['msg_type'] ?? 'text');
+    $text = trim((string) preg_replace('/\s+/u', ' ', (string) ($r['message'] ?? '')));
+    if (mb_strlen($text, 'UTF-8') > 160) {
+        $text = mb_substr($text, 0, 157, 'UTF-8') . '…';
+    }
+    return [
+        'id'        => (int) $r['id'],
+        'user_id'   => $userId,
+        'user_name' => $userName !== '' ? $userName : 'Student',
+        'message'   => $text,
+        'msg_type'  => $type,
+        'image_url' => $img !== '' ? $img : null,
+    ];
+}
+
+/** id => reply preview for messages of one group (ids from other groups are ignored). */
+function loadGroupReplyPreviews(PDO $db, int $groupId, array $ids): array {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), fn($v) => $v > 0)));
+    if (!$ids) return [];
+    $in   = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = $db->prepare(
+        "SELECT id, user_id, user_name, message, msg_type, image_url FROM group_messages WHERE group_id = ? AND id IN ($in)"
+    );
+    $stmt->execute(array_merge([$groupId], $ids));
+    $out = [];
+    foreach ($stmt->fetchAll() as $r) {
+        $out[(int) $r['id']] = replyPreviewFromRow($r, (string) $r['user_id'], (string) $r['user_name']);
+    }
+    return $out;
+}
+
+function formatGroupMessageRow(array $row, ?array $poll = null, ?string $avatarUrl = null, ?array $replyTo = null): array {
     $img = trim((string) ($row['image_url'] ?? ''));
     $av = trim((string) ($avatarUrl ?? ($row['user_avatar'] ?? '')));
     return [
@@ -168,12 +204,13 @@ function formatGroupMessageRow(array $row, ?array $poll = null, ?string $avatarU
         'msg_type'    => $row['msg_type'] ?? 'text',
         'image_url'   => $img !== '' ? $img : null,
         'poll'        => $poll,
+        'reply_to'    => $replyTo,
         'created_at'  => $row['created_at'],
     ];
 }
 
 function groupMessageSelectCols(): string {
-    return "id, group_id, user_id, user_name, message, msg_type, image_url, poll_id, "
+    return "id, group_id, user_id, user_name, message, msg_type, image_url, poll_id, reply_to_id, "
          . "DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at";
 }
 

@@ -71,12 +71,14 @@ class ChatService {
     required String userName,
     String message = '',
     String? imageUrl,
+    int? replyToId,
   }) async {
     final res = await api.post('/groups/send', {
       'group_id': groupId,
       'user_name': userName,
       'message': message,
       if (imageUrl != null && imageUrl.isNotEmpty) 'image_url': imageUrl,
+      if (replyToId != null && replyToId > 0) 'reply_to_id': replyToId,
     });
     final data = Map<String, dynamic>.from(res.data['data'] as Map);
     return GroupMessage.fromJson(Map<String, dynamic>.from(data['message'] as Map));
@@ -413,12 +415,14 @@ class ChatService {
     required String userName,
     String message = '',
     String? imageUrl,
+    int? replyToId,
   }) async {
     final res = await api.post('/dm/send', {
       'peer_id': peerId,
       'user_name': userName,
       'message': message,
       if (imageUrl != null && imageUrl.isNotEmpty) 'image_url': imageUrl,
+      if (replyToId != null && replyToId > 0) 'reply_to_id': replyToId,
     });
     final data = Map<String, dynamic>.from(res.data['data'] as Map);
     return GroupMessage.fromJson(Map<String, dynamic>.from(data['message'] as Map));

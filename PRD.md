@@ -326,6 +326,14 @@ Messages are stored in Hostinger MySQL (`group_messages`) via `GET /api/groups/m
 The whole repo is still extracted into the webroot, but the root `.htaccess` (from `website/`) now returns 404/403 for
 `flutter_app/`, `website/`, `.github/` and `*.md|sql|sh|yml|json|lock`. Cleaner long-term fix: extract only `backend/` + `website/`.
 
+### 6.7 P0: Push notifications are off in production (FCM service account missing)
+`FIREBASE_SERVICE_ACCOUNT_B64` isn't set in GitHub secrets, so no push is ever sent: no notifications when the app
+is closed, and realtime chat falls back to 4s polling. To fix:
+1. Firebase console (project `revision-8f4f9`) → Project settings → Service accounts → **Generate new private key** (downloads a JSON).
+2. `[Convert]::ToBase64String([IO.File]::ReadAllBytes("path\to\key.json")) | gh secret set FIREBASE_SERVICE_ACCOUNT_B64`
+3. Re-deploy (push to main or `gh workflow run deploy.yml`). Check: `GET /api/groups/messages?group_id=…` returns `"fcm_enabled": true`.
+Keep the JSON key out of the repo and delete the downloaded file afterwards.
+
 ### 6.6 P2: Cleanup
 - Remove `backend/seed_test_user.php` and `backend/composer.json` (unused).
 - Remove the test-token bypass before launch (see 4.3).
@@ -333,6 +341,24 @@ The whole repo is still extracted into the webroot, but the root `.htaccess` (fr
 ---
 
 ## 7. Changelog
+
+### 2026-12-09 (6)
+- **Reply to a message (WhatsApp-style)** in group chats and DMs. Swipe a message right (with a haptic tick) or long-press → Reply.
+  A "Replying to …" bar appears above the input. Bubbles show the quote (sender + one line, photo thumbnail, 📊 for polls);
+  tapping it scrolls to the original and flashes it.
+  Backend: migration `021_message_replies.sql` adds `reply_to_id` to `group_messages` and `direct_messages`.
+  `groups/send` and `dm/send` accept `reply_to_id`, which must be in the same group or conversation.
+  Every message payload (list, send, DM edit) includes `reply_to {id,user_id,user_name,message,msg_type,image_url}`.
+  FCM data carries it as a JSON string. Helpers: `replyPreviewFromRow`, `loadGroupReplyPreviews` (utils/groups.php), `loadDmReplyPreviews` (utils/dm.php).
+  App: `MessageReply`, `GroupMessage.replyTo` (kept by `mergeMessages` when an update lacks it), `TgReplyQuote`, `TgSwipeToReply`,
+  `TgReplyBar`, `scrollToChatMessage` (chat_widgets). Group chat gained a long-press menu (Reply, Copy text).
+- **Notifications when the app is closed: root cause found.** Production has no `FIREBASE_SERVICE_ACCOUNT_B64` secret,
+  so `fcmConfigured()` is false and the server sends no pushes at all (`groups/messages` returns `fcm_enabled:false`).
+  While the app is open, chats poll every 4s, which hid this. Fix (owner action): Firebase console → Project settings →
+  Service accounts → Generate new private key, then set the secret to its base64 and push or re-run the deploy (see §6.7).
+- **Sign-in hardening:** `_googleLogin` logs each step (`[signin] …`), times out `/auth/verify` after 30s, shows the real error,
+  and signs out of Firebase if the backend step fails, so there's no half-signed-in state. `ApiService.post` no longer crashes on a non-JSON body.
+  Still open: the user reported being stuck on the sign-in screen; waiting for a retry with these logs.
 
 ### 2026-12-09 (5)
 - **App UI/UX polish pass** (user request: "professional enterprise level"), audited screen by screen in the web preview (light and dark):

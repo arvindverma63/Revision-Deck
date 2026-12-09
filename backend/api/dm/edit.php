@@ -40,14 +40,16 @@ $db->prepare('UPDATE direct_messages SET message = ?, edited_at = UTC_TIMESTAMP(
    ->execute([$message, $messageId, $uid]);
 
 $refetch = $db->prepare(
-    'SELECT id, sender_id, receiver_id, message, image_url, edited_at, created_at FROM direct_messages WHERE id = ?'
+    'SELECT id, sender_id, receiver_id, message, image_url, reply_to_id, edited_at, created_at FROM direct_messages WHERE id = ?'
 );
 $refetch->execute([$messageId]);
 $updated = $refetch->fetch();
 
 $userName = resolveSenderName($db, $uid, '');
 $avatars  = loadUserAvatarsByIds($db, [$uid]);
-$msg      = formatDmMessageRow($updated, $userName, $avatars[$uid] ?? null);
+$rid      = (int) ($updated['reply_to_id'] ?? 0);
+$replyTo  = $rid > 0 ? (loadDmReplyPreviews($db, $uid, (string) $row['receiver_id'], [$rid])[$rid] ?? null) : null;
+$msg      = formatDmMessageRow($updated, $userName, $avatars[$uid] ?? null, $replyTo);
 
 $topic = dmFcmTopic($uid, (string) $row['receiver_id']);
 fcmSendTopic($topic, [
@@ -61,6 +63,7 @@ fcmSendTopic($topic, [
     'message'     => $msg['message'],
     'image_url'   => $msg['image_url'] ?? '',
     'edited'      => '1',
+    'reply_to'    => $replyTo !== null ? json_encode($replyTo, JSON_UNESCAPED_UNICODE) : '',
     'created_at'  => $msg['created_at'],
 ]);
 

@@ -605,5 +605,49 @@ void main() {
       expect(fcmEdit!.edited, isTrue);
       expect(fcmEdit.message, 'Edited via push');
     });
+
+    test('Message replies parse from API maps and FCM JSON strings, and survive merges', () {
+      final api = GroupMessage.fromJson({
+        'id': 12,
+        'group_id': 3,
+        'user_id': 'u2',
+        'user_name': 'Riya',
+        'message': 'Yes, revise PYQs first',
+        'reply_to': {'id': 10, 'user_id': 'u1', 'user_name': 'Aarav', 'message': 'What to study first?'},
+        'created_at': '2026-12-09T10:00:00Z',
+      });
+      expect(api.replyTo?.id, 10);
+      expect(api.replyTo?.userName, 'Aarav');
+      expect(api.replyTo?.snippet, 'What to study first?');
+
+      final push = GroupMessage.fromFcmData({
+        'type': 'group_chat',
+        'group_id': '3',
+        'message_id': '13',
+        'user_id': 'u1',
+        'user_name': 'Aarav',
+        'message': 'Nice',
+        'reply_to': '{"id":11,"user_id":"u2","user_name":"Riya","message":"","image_url":"https://x/y.jpg"}',
+      });
+      expect(push?.replyTo?.id, 11);
+      expect(push?.replyTo?.snippet, '📷 Photo');
+      expect(GroupMessage.fromFcmData({...{'type': 'group_chat', 'group_id': '3', 'message_id': '14', 'message': 'hi'}, 'reply_to': ''})?.replyTo, isNull);
+
+      // An edit arriving without reply_to keeps the known quote.
+      final merged = GroupMessage.mergeMessages([api], [api.copyWith(message: 'edited').copyWithoutReplyForTest()]);
+      expect(merged.single.message, 'edited');
+      expect(merged.single.replyTo?.id, 10);
+    });
   });
+}
+
+extension on GroupMessage {
+  GroupMessage copyWithoutReplyForTest() => GroupMessage(
+        id: id,
+        groupId: groupId,
+        userId: userId,
+        userName: userName,
+        message: message,
+        createdAt: createdAt,
+      );
 }

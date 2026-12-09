@@ -1,3 +1,4 @@
+import 'dart:async' show TimeoutException;
 import 'package:dio/dio.dart' show DioException;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -51,30 +52,48 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Future<void> _googleLogin() async {
+    if (_loading) return;
     setState(() => _loading = true);
+    final auth = context.read<AuthService>();
+    final api = context.read<ApiService>();
+    var firebaseSignedIn = false;
     try {
-      final auth = context.read<AuthService>();
-      final api = context.read<ApiService>();
+      debugPrint('[signin] google: start');
       final cred = await auth.signInWithGoogle();
       if (cred == null) {
+        debugPrint('[signin] google: cancelled by user');
         if (mounted) setState(() => _loading = false);
         return;
       }
+      firebaseSignedIn = true;
+      debugPrint('[signin] firebase ok uid=${cred.user?.uid}');
       await ApiService.setTestMode(false);
       final idToken = await cred.user?.getIdToken();
-      final res = await api.post('/auth/verify', {'id_token': idToken});
+      if (idToken == null) throw StateError('Firebase returned no ID token');
+      final res = await api
+          .post('/auth/verify', {'id_token': idToken})
+          .timeout(const Duration(seconds: 30));
       final body = res.data;
-      final data = (body is Map && body['data'] is Map) ? body['data'] as Map : const {};
+      debugPrint('[signin] verify ${res.statusCode}: ${body is Map ? body['message'] : body.runtimeType}');
+      if (body is! Map || body['success'] != true || body['data'] is! Map) {
+        throw StateError('Unexpected server response: ${body.toString().substring(0, body.toString().length.clamp(0, 200))}');
+      }
+      final data = body['data'] as Map;
       final savedName = (data['name'] as String?)?.trim() ?? '';
       if (!mounted) return;
       setState(() => _loading = false);
       if (data['is_new'] != true && savedName.isNotEmpty) {
+        debugPrint('[signin] returning user -> home');
         _goHome();
         return;
       }
+      debugPrint('[signin] new user -> profile');
       if (_name.text.isEmpty) _name.text = cred.user?.displayName ?? '';
       _goTo(1);
-    } catch (e) {
+    } catch (e, st) {
+      debugPrint('[signin] FAILED: $e\n$st');
+      // Don't leave a half signed-in state (Firebase yes, backend no): the next launch would skip sign-in.
+      if (firebaseSignedIn) await auth.signOut().catchError((_) {});
       if (!mounted) return;
       setState(() => _loading = false);
       showTgSnack(context, _googleError(e));
@@ -86,9 +105,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (s.contains('clientConfigurationError') || s.contains('serverClientId') || s.contains('DEVELOPER_ERROR')) {
       return 'Google sign-in is not set up for this build yet (Firebase SHA-1 / OAuth client).';
     }
-    if (s.contains('network')) return 'No internet connection. Try again.';
+    if (e is TimeoutException) return 'The server is taking too long. Check your connection and try again.';
     if (e is DioException) return apiErrorMessage(e);
-    return "Couldn't sign in with Google. Try again.";
+    if (s.contains('network')) return 'No internet connection. Try again.';
+    return "Couldn't finish signing in. Try again.";
   }
 
   Future<void> _sendOtp() async {

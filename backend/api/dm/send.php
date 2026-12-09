@@ -35,16 +35,24 @@ if (!$peerRow) {
 
 $userName = resolveSenderName($db, $uid, (string) ($input['user_name'] ?? ''));
 
+// Optional reply: only to a message of this same conversation.
+$replyToId = (int) ($input['reply_to_id'] ?? 0);
+$replyTo   = null;
+if ($replyToId > 0) {
+    $replyTo = loadDmReplyPreviews($db, $uid, $peerId, [$replyToId])[$replyToId] ?? null;
+    if ($replyTo === null) $replyToId = 0;
+}
+
 $db->prepare(
-    'INSERT INTO direct_messages (sender_id, receiver_id, message, image_url, created_at)
-     VALUES (?, ?, ?, ?, UTC_TIMESTAMP())'
-)->execute([$uid, $peerId, $message, $imageUrl !== '' ? $imageUrl : null]);
+    'INSERT INTO direct_messages (sender_id, receiver_id, message, image_url, reply_to_id, created_at)
+     VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP())'
+)->execute([$uid, $peerId, $message, $imageUrl !== '' ? $imageUrl : null, $replyToId > 0 ? $replyToId : null]);
 
 $msgId   = (int) $db->lastInsertId();
 $rowStmt = $db->prepare('SELECT id, sender_id, receiver_id, message, image_url, created_at FROM direct_messages WHERE id = ?');
 $rowStmt->execute([$msgId]);
 $avatars = loadUserAvatarsByIds($db, [$uid]);
-$msg     = formatDmMessageRow($rowStmt->fetch(), $userName, $avatars[$uid] ?? null);
+$msg     = formatDmMessageRow($rowStmt->fetch(), $userName, $avatars[$uid] ?? null, $replyTo);
 
 $topic = dmFcmTopic($uid, $peerId);
 $fcmPayload = [
@@ -57,6 +65,7 @@ $fcmPayload = [
     'user_avatar' => $msg['user_avatar'] ?? '',
     'message'     => $msg['message'],
     'image_url'   => $msg['image_url'] ?? '',
+    'reply_to'    => $replyTo !== null ? json_encode($replyTo, JSON_UNESCAPED_UNICODE) : '',
     'created_at'  => $msg['created_at'],
 ];
 $fcmPushed = fcmSendTopic($topic, $fcmPayload);

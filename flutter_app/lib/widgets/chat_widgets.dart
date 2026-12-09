@@ -2,11 +2,13 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:provider/provider.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../app_theme.dart';
 import '../models/ai_quota.dart';
+import '../models/group_message_model.dart' show MessageReply;
 import '../models/social_models.dart' show kUrlRegex;
 import '../services/api_service.dart';
 import 'tg_widgets.dart';
@@ -216,6 +218,10 @@ class TgBubble extends StatelessWidget {
   final Color? textColor;
   final Widget? media;
   final ValueChanged<String>? onLinkTap;
+  final MessageReply? replyTo;
+  final VoidCallback? onReplyTap;
+  final String? myUid;
+  final bool highlighted;
 
   const TgBubble({
     super.key,
@@ -232,6 +238,10 @@ class TgBubble extends StatelessWidget {
     this.textColor,
     this.media,
     this.onLinkTap,
+    this.replyTo,
+    this.onReplyTap,
+    this.myUid,
+    this.highlighted = false,
   });
 
   @override
@@ -257,11 +267,14 @@ class TgBubble extends StatelessWidget {
       ],
     );
 
-    final bubble = Container(
+    final bubble = AnimatedContainer(
+      duration: const Duration(milliseconds: 350),
       constraints: BoxConstraints(maxWidth: maxWidth),
       padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
       decoration: BoxDecoration(
-        color: isMe ? c.bubbleOut : c.surface,
+        color: highlighted
+            ? Color.alphaBlend(kPrimary.withValues(alpha: 0.22), isMe ? c.bubbleOut : c.surface)
+            : (isMe ? c.bubbleOut : c.surface),
         borderRadius: BorderRadius.only(
           topLeft: const Radius.circular(16),
           topRight: const Radius.circular(16),
@@ -281,6 +294,11 @@ class TgBubble extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 2),
               child: Text(senderName!,
                   style: tgStyle(14, w: FontWeight.w500, color: avatarColors(senderName!).last)),
+            ),
+          if (replyTo != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2, bottom: 4),
+              child: TgReplyQuote(reply: replyTo!, isMe: isMe, myUid: myUid, onTap: onReplyTap),
             ),
           if (media != null) ...[
             Padding(
@@ -329,6 +347,229 @@ class TgBubble extends StatelessWidget {
       ),
     );
   }
+}
+
+// ─── Replies (WhatsApp-style) ────────────────────────────────────────────────
+
+/// The quoted message inside a reply bubble. Tap jumps to the original.
+class TgReplyQuote extends StatelessWidget {
+  final MessageReply reply;
+  final bool isMe;
+  final String? myUid;
+  final VoidCallback? onTap;
+
+  const TgReplyQuote({super.key, required this.reply, required this.isMe, this.myUid, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    final mine = myUid != null && reply.userId == myUid;
+    final accent = mine ? kPrimary : avatarColors(reply.userName).last;
+    final bg = isMe ? Colors.black.withValues(alpha: c.isDark ? 0.18 : 0.05) : accent.withValues(alpha: c.isDark ? 0.16 : 0.08);
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(8),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: IntrinsicHeight(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(width: 3.5, color: accent),
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 5, 10, 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(mine ? 'You' : reply.userName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tgStyle(13.5, w: FontWeight.w600, color: accent)),
+                      const SizedBox(height: 1),
+                      Text(reply.snippet.isEmpty ? 'Message' : reply.snippet,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: tgStyle(13.5, color: c.sub, height: 1.25)),
+                    ],
+                  ),
+                ),
+              ),
+              if (reply.imageUrl != null && !reply.isPoll)
+                Image.network(reply.imageUrl!, width: 44, fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox(width: 0)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Swipe a message to the right to reply, like WhatsApp. A reply icon follows the finger
+/// and the action fires (with a haptic tick) once it passes the threshold.
+class TgSwipeToReply extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onReply;
+  const TgSwipeToReply({super.key, required this.child, this.onReply});
+
+  @override
+  State<TgSwipeToReply> createState() => _TgSwipeToReplyState();
+}
+
+class _TgSwipeToReplyState extends State<TgSwipeToReply> with SingleTickerProviderStateMixin {
+  static const _threshold = 64.0;
+  static const _max = 90.0;
+  late final AnimationController _back =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 220))
+        ..addListener(() => setState(() => _dx = _from * (1 - Curves.easeOut.transform(_back.value))));
+  double _dx = 0;
+  double _from = 0;
+  bool _armed = false;
+
+  void _update(DragUpdateDetails d) {
+    if (_back.isAnimating) _back.stop();
+    setState(() {
+      _dx = (_dx + d.delta.dx).clamp(0.0, _max);
+      // Resistance past the threshold.
+      if (_dx > _threshold) _dx = _threshold + (_dx - _threshold) * 0.5;
+    });
+    final armedNow = _dx >= _threshold;
+    if (armedNow && !_armed) HapticFeedback.lightImpact();
+    _armed = armedNow;
+  }
+
+  void _end([DragEndDetails? _]) {
+    if (_armed) widget.onReply?.call();
+    _armed = false;
+    _from = _dx;
+    _back.forward(from: 0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.onReply == null) return widget.child;
+    final progress = (_dx / _threshold).clamp(0.0, 1.0);
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragUpdate: _update,
+      onHorizontalDragEnd: _end,
+      onHorizontalDragCancel: _end,
+      child: Stack(
+        alignment: Alignment.centerLeft,
+        children: [
+          if (_dx > 4)
+            Positioned(
+              left: 6,
+              child: Opacity(
+                opacity: progress,
+                child: Transform.scale(
+                  scale: 0.6 + 0.4 * progress,
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.22), shape: BoxShape.circle),
+                    child: const Icon(Icons.reply_rounded, size: 19, color: Colors.white),
+                  ),
+                ),
+              ),
+            ),
+          Transform.translate(offset: Offset(_dx, 0), child: widget.child),
+        ],
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _back.dispose();
+    super.dispose();
+  }
+}
+
+/// "Replying to …" bar shown above the chat input.
+class TgReplyBar extends StatelessWidget {
+  final MessageReply reply;
+  final String? myUid;
+  final VoidCallback onClose;
+  const TgReplyBar({super.key, required this.reply, required this.onClose, this.myUid});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    final mine = myUid != null && reply.userId == myUid;
+    final accent = mine ? kPrimary : avatarColors(reply.userName).last;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 0, 10, 4),
+      padding: const EdgeInsets.fromLTRB(10, 7, 4, 7),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: c.divider),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 8, offset: const Offset(0, 2))],
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.reply_rounded, color: kPrimary, size: 22),
+          const SizedBox(width: 8),
+          Container(width: 3, height: 34, decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(2))),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(mine ? 'Replying to yourself' : 'Replying to ${reply.userName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tgStyle(13, w: FontWeight.w600, color: accent)),
+                Text(reply.snippet.isEmpty ? 'Message' : reply.snippet,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(13.5, color: c.sub)),
+              ],
+            ),
+          ),
+          if (reply.imageUrl != null && !reply.isPoll)
+            Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Image.network(reply.imageUrl!, width: 36, height: 36, fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+              ),
+            ),
+          IconButton(
+            icon: Icon(Icons.close, size: 19, color: c.hint),
+            tooltip: 'Cancel reply',
+            onPressed: onClose,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Scrolls a reversed chat list until the message with [key] is built, then centres it.
+/// Older messages sit at larger offsets in a reversed list, so it pages upward.
+Future<bool> scrollToChatMessage(ScrollController controller, GlobalKey key) async {
+  for (var i = 0; i < 40; i++) {
+    final ctx = key.currentContext;
+    if (ctx != null && ctx.mounted) {
+      await Scrollable.ensureVisible(ctx, alignment: 0.5, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+      return true;
+    }
+    if (!controller.hasClients) return false;
+    final pos = controller.position;
+    if (pos.pixels >= pos.maxScrollExtent) return false;
+    await controller.animateTo(
+      (pos.pixels + pos.viewportDimension * 0.8).clamp(0.0, pos.maxScrollExtent),
+      duration: const Duration(milliseconds: 90),
+      curve: Curves.linear,
+    );
+  }
+  return false;
 }
 
 TextSpan _linkifiedSpan(String text, TextStyle style, ValueChanged<String>? onLinkTap) {
@@ -432,6 +673,7 @@ class TgChatInput extends StatelessWidget {
   final bool canSendEmpty;
   final String hint;
   final Widget? leading;
+  final FocusNode? focusNode;
 
   const TgChatInput({
     super.key,
@@ -441,6 +683,7 @@ class TgChatInput extends StatelessWidget {
     this.canSendEmpty = false,
     this.hint = 'Message',
     this.leading,
+    this.focusNode,
   });
 
   @override
@@ -460,6 +703,7 @@ class TgChatInput extends StatelessWidget {
             Expanded(
               child: TextField(
                 controller: controller,
+                focusNode: focusNode,
                 enabled: enabled,
                 minLines: 1,
                 maxLines: 5,

@@ -36,13 +36,16 @@ $extraPollIds = $extraPollIdsRaw !== ''
     : [];
 $pollsById = loadPollsByIds($db, array_merge($msgPollIds, $extraPollIds), $uid);
 $avatarsById = loadUserAvatarsByIds($db, array_map(fn($r) => $r['user_id'] ?? '', $rows));
+$repliesById = loadGroupReplyPreviews($db, $groupId, array_map(fn($r) => (int) ($r['reply_to_id'] ?? 0), $rows));
 
-$messages = array_map(function ($r) use ($pollsById, $avatarsById) {
+$messages = array_map(function ($r) use ($pollsById, $avatarsById, $repliesById) {
     $pid = (int) ($r['poll_id'] ?? 0);
+    $rid = (int) ($r['reply_to_id'] ?? 0);
     return formatGroupMessageRow(
         $r,
         $pid > 0 ? ($pollsById[$pid] ?? null) : null,
-        $avatarsById[$r['user_id']] ?? null
+        $avatarsById[$r['user_id']] ?? null,
+        $rid > 0 ? ($repliesById[$rid] ?? null) : null
     );
 }, $rows);
 

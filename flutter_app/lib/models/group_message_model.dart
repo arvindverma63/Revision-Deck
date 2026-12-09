@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 class GroupPollOption {
   final int index;
   final String text;
@@ -111,6 +113,70 @@ class GeneratedQuizDraft {
   }
 }
 
+/// The quoted message shown above a reply (WhatsApp-style).
+class MessageReply {
+  final int id;
+  final String userId;
+  final String userName;
+  final String message;
+  final String msgType;
+  final String? imageUrl;
+
+  const MessageReply({
+    required this.id,
+    required this.userId,
+    required this.userName,
+    required this.message,
+    this.msgType = 'text',
+    this.imageUrl,
+  });
+
+  factory MessageReply.of(GroupMessage m) => MessageReply(
+        id: m.id,
+        userId: m.userId,
+        userName: m.userName,
+        message: m.poll?.question ?? m.message,
+        msgType: m.msgType,
+        imageUrl: m.imageUrl,
+      );
+
+  /// Accepts a map (API) or a JSON string (FCM data values are strings).
+  static MessageReply? tryParse(Object? raw) {
+    Object? v = raw;
+    if (v is String) {
+      if (v.trim().isEmpty) return null;
+      try {
+        v = jsonDecode(v);
+      } catch (_) {
+        return null;
+      }
+    }
+    if (v is! Map) return null;
+    final id = int.tryParse('${v['id'] ?? ''}') ?? 0;
+    if (id <= 0) return null;
+    final img = (v['image_url'] ?? '').toString().trim();
+    final name = (v['user_name'] ?? '').toString().trim();
+    return MessageReply(
+      id: id,
+      userId: (v['user_id'] ?? '').toString(),
+      userName: name.isEmpty ? 'Student' : name,
+      message: (v['message'] ?? '').toString(),
+      msgType: (v['msg_type'] ?? 'text').toString(),
+      imageUrl: img.isEmpty ? null : img,
+    );
+  }
+
+  bool get isPoll => msgType == 'poll' || msgType == 'quiz';
+
+  /// One-line text for the quote: "📷 Photo", "📊 Question", or the message.
+  String get snippet {
+    final text = message.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (isPoll) return '📊 ${text.isEmpty ? 'Poll' : text}';
+    if (imageUrl != null) return text.isEmpty ? '📷 Photo' : '📷 $text';
+    return text;
+  }
+}
+
 class GroupMessage {
   final int id;
   final int groupId;
@@ -125,6 +191,7 @@ class GroupMessage {
   final DateTime createdAt;
   final bool pending;
   final bool edited;
+  final MessageReply? replyTo;
 
   const GroupMessage({
     required this.id,
@@ -140,9 +207,10 @@ class GroupMessage {
     required this.createdAt,
     this.pending = false,
     this.edited = false,
+    this.replyTo,
   });
 
-  GroupMessage copyWith({String? message, GroupPoll? poll, bool? edited}) => GroupMessage(
+  GroupMessage copyWith({String? message, GroupPoll? poll, bool? edited, MessageReply? replyTo}) => GroupMessage(
         id: id,
         groupId: groupId,
         userId: userId,
@@ -156,6 +224,7 @@ class GroupMessage {
         createdAt: createdAt,
         pending: pending,
         edited: edited ?? this.edited,
+        replyTo: replyTo ?? this.replyTo,
       );
 
   factory GroupMessage.fromJson(Map<String, dynamic> json) {
@@ -178,6 +247,7 @@ class GroupMessage {
       imageUrl: rawImg.isEmpty ? null : rawImg,
       poll: rawPoll is Map ? GroupPoll.fromJson(Map<String, dynamic>.from(rawPoll)) : null,
       edited: json['edited'] == true || json['edited'] == 1,
+      replyTo: MessageReply.tryParse(json['reply_to']),
       createdAt: (parsedDate ?? DateTime.now()).toLocal(),
     );
   }
@@ -205,6 +275,7 @@ class GroupMessage {
       message: text,
       msgType: msgType,
       imageUrl: imageUrl,
+      replyTo: MessageReply.tryParse(data['reply_to']),
       createdAt: (parsedDate ?? DateTime.now()).toLocal(),
     );
   }
@@ -231,6 +302,7 @@ class GroupMessage {
       message: text,
       imageUrl: imageUrl,
       edited: type == 'direct_chat_edit' || data['edited'] == '1' || data['edited'] == true,
+      replyTo: MessageReply.tryParse(data['reply_to']),
       createdAt: (parsedDate ?? DateTime.now()).toLocal(),
     );
   }
@@ -249,7 +321,9 @@ class GroupMessage {
     }
     for (final m in incoming) {
       if (m.id > 0 && !m.pending) {
-        byId[m.id] = m;
+        // Keep a known quote if an update (edit push, older server) arrives without one.
+        final prev = byId[m.id];
+        byId[m.id] = (m.replyTo == null && prev?.replyTo != null) ? m.copyWith(replyTo: prev!.replyTo) : m;
       }
     }
 

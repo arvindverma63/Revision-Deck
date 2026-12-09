@@ -46,6 +46,37 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   String _myName = 'Student';
   int _tempId = -1;
 
+  // Replies
+  final _scroll = ScrollController();
+  final _inputFocus = FocusNode();
+  final Map<int, GlobalKey> _msgKeys = {};
+  MessageReply? _replyTo;
+  int? _highlightId;
+  Timer? _highlightTimer;
+
+  GlobalKey _keyFor(int id) => _msgKeys.putIfAbsent(id, GlobalKey.new);
+
+  void _startReply(GroupMessage m) {
+    if (m.pending || m.id <= 0) return;
+    if (_editingMessage != null) _cancelEdit();
+    setState(() => _replyTo = MessageReply.of(m));
+    _inputFocus.requestFocus();
+  }
+
+  Future<void> _jumpTo(int id) async {
+    if (_searchQuery.isNotEmpty || !_messages.any((m) => m.id == id)) {
+      showTgSnack(context, 'The original message is no longer loaded');
+      return;
+    }
+    final found = await scrollToChatMessage(_scroll, _keyFor(id));
+    if (!found || !mounted) return;
+    setState(() => _highlightId = id);
+    _highlightTimer?.cancel();
+    _highlightTimer = Timer(const Duration(milliseconds: 1300), () {
+      if (mounted) setState(() => _highlightId = null);
+    });
+  }
+
   StreamSubscription<Map<String, dynamic>>? _fcmSub;
   Timer? _pollTimer;
   AppLifecycleListener? _lifecycle;
@@ -236,6 +267,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     if ((text.isEmpty && imagePath == null) || uid == null) return;
 
     final api = context.read<ApiService>();
+    final reply = _replyTo;
     final pendingId = _tempId--;
     final pendingMsg = GroupMessage(
       id: pendingId,
@@ -246,11 +278,13 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       localImagePath: imagePath,
       createdAt: DateTime.now(),
       pending: true,
+      replyTo: reply,
     );
 
     _input.clear();
     setState(() {
       _pendingImagePath = null;
+      _replyTo = null;
       _messages = [..._messages, pendingMsg];
     });
 
@@ -265,17 +299,20 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
         userName: _myName,
         message: text,
         imageUrl: imageUrl,
+        replyToId: reply?.id,
       );
       if (!mounted) return;
       setState(() {
         final withoutTemp = _messages.where((m) => m.id != pendingId).toList();
-        _messages = GroupMessage.mergeMessages(withoutTemp, [saved]);
+        final confirmed = (saved.replyTo == null && reply != null) ? saved.copyWith(replyTo: reply) : saved;
+        _messages = GroupMessage.mergeMessages(withoutTemp, [confirmed]);
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _messages = _messages.where((m) => m.id != pendingId).toList();
         if (imagePath != null && _pendingImagePath == null) _pendingImagePath = imagePath;
+        _replyTo ??= reply;
       });
       if (_input.text.isEmpty && text.isNotEmpty) _input.text = text;
       showTgSnack(context, apiErrorMessage(e, 'Message not sent. Please try again.'));
@@ -320,6 +357,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
 
   void _startEdit(GroupMessage m) {
     setState(() {
+      _replyTo = null;
       _pendingImagePath = null;
       _editingMessage = m;
       _input.text = m.message;
@@ -408,6 +446,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       context,
       title: m.message.isNotEmpty ? m.message : 'Photo',
       actions: [
+        TgAction(Icons.reply_rounded, 'Reply', () => _startReply(m)),
         if (m.message.isNotEmpty)
           TgAction(Icons.copy_outlined, 'Copy text', () async {
             await Clipboard.setData(ClipboardData(text: m.message));
@@ -606,6 +645,12 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (_editingMessage != null) _buildEditBanner(),
+                  if (_replyTo != null && _editingMessage == null)
+                    TgReplyBar(
+                      reply: _replyTo!,
+                      myUid: myUid,
+                      onClose: () => setState(() => _replyTo = null),
+                    ),
                   if (_pendingImagePath != null)
                     AttachmentPreviewBar(
                       path: _pendingImagePath!,
@@ -613,6 +658,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                     ),
                   TgChatInput(
                     controller: _input,
+                    focusNode: _inputFocus,
                     onSend: _send,
                     canSendEmpty: _pendingImagePath != null,
                     hint: _editingMessage != null
@@ -712,9 +758,11 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     }
 
     final reversed = visible.reversed.toList();
-    final extraBanner = (_pendingImagePath != null || _editingMessage != null) ? 58.0 : 0.0;
+    final extraBanner = (_pendingImagePath != null ? 58.0 : 0.0) +
+        ((_editingMessage != null || _replyTo != null) ? 58.0 : 0.0);
     final bottomInset = 74.0 + extraBanner + MediaQuery.paddingOf(context).bottom;
     return ListView.builder(
+      controller: _scroll,
       reverse: true,
       padding: EdgeInsets.fromLTRB(8, 8, 8, bottomInset),
       itemCount: reversed.length,
@@ -727,23 +775,31 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
         final showDate = older == null || !isSameDay(older.createdAt, m.createdAt);
 
         return Column(
+          key: m.id > 0 ? _keyFor(m.id) : null,
           children: [
             if (showDate) TgDatePill(formatDay(m.createdAt)),
-            GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: () => _showMessageMenu(m, isMe),
-              onLongPress: () => _showMessageMenu(m, isMe),
-              child: TgBubble(
-                text: m.message,
-                isMe: isMe,
-                time: m.createdAt,
-                pending: m.pending,
-                edited: m.edited,
-                tail: lastOfRun,
-                onLinkTap: (url) => openChatLink(context, url),
-                media: (m.imageUrl != null || m.localImagePath != null)
-                    ? ChatBubbleImage(imageUrl: m.imageUrl, localPath: m.localImagePath)
-                    : null,
+            TgSwipeToReply(
+              onReply: m.pending || m.id <= 0 ? null : () => _startReply(m),
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: () => _showMessageMenu(m, isMe),
+                onLongPress: () => _showMessageMenu(m, isMe),
+                child: TgBubble(
+                  text: m.message,
+                  isMe: isMe,
+                  time: m.createdAt,
+                  pending: m.pending,
+                  edited: m.edited,
+                  tail: lastOfRun,
+                  onLinkTap: (url) => openChatLink(context, url),
+                  media: (m.imageUrl != null || m.localImagePath != null)
+                      ? ChatBubbleImage(imageUrl: m.imageUrl, localPath: m.localImagePath)
+                      : null,
+                  replyTo: m.replyTo,
+                  myUid: myUid,
+                  highlighted: _highlightId == m.id,
+                  onReplyTap: m.replyTo != null ? () => _jumpTo(m.replyTo!.id) : null,
+                ),
               ),
             ),
           ],
@@ -763,6 +819,9 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     _lifecycle?.dispose();
     _input.dispose();
     _searchCtrl.dispose();
+    _scroll.dispose();
+    _inputFocus.dispose();
+    _highlightTimer?.cancel();
     super.dispose();
   }
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -40,6 +41,53 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   String? _pendingImagePath;
   String _myName = 'Student';
   int _tempId = -1;
+
+  // Replies
+  final _scroll = ScrollController();
+  final _inputFocus = FocusNode();
+  final Map<int, GlobalKey> _msgKeys = {};
+  MessageReply? _replyTo;
+  int? _highlightId;
+  Timer? _highlightTimer;
+
+  GlobalKey _keyFor(int id) => _msgKeys.putIfAbsent(id, GlobalKey.new);
+
+  void _startReply(GroupMessage m) {
+    if (m.pending || m.id <= 0) return;
+    setState(() => _replyTo = MessageReply.of(m));
+    _inputFocus.requestFocus();
+  }
+
+  Future<void> _jumpTo(int id) async {
+    if (!_messages.any((m) => m.id == id)) {
+      showTgSnack(context, 'The original message is no longer loaded');
+      return;
+    }
+    final found = await scrollToChatMessage(_scroll, _keyFor(id));
+    if (!found || !mounted) return;
+    setState(() => _highlightId = id);
+    _highlightTimer?.cancel();
+    _highlightTimer = Timer(const Duration(milliseconds: 1300), () {
+      if (mounted) setState(() => _highlightId = null);
+    });
+  }
+
+  void _showMessageMenu(GroupMessage m) {
+    if (m.pending || m.id <= 0) return;
+    HapticFeedback.mediumImpact();
+    showTgActions(
+      context,
+      title: m.poll?.question ?? (m.message.isNotEmpty ? m.message : 'Photo'),
+      actions: [
+        TgAction(Icons.reply_rounded, 'Reply', () => _startReply(m)),
+        if (m.message.isNotEmpty && m.poll == null)
+          TgAction(Icons.copy_outlined, 'Copy text', () async {
+            await Clipboard.setData(ClipboardData(text: m.message));
+            if (mounted) showTgSnack(context, 'Message copied');
+          }),
+      ],
+    );
+  }
 
   StreamSubscription<Map<String, dynamic>>? _fcmSub;
   Timer? _pollTimer;
@@ -254,6 +302,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     if ((text.isEmpty && imagePath == null) || uid == null) return;
 
     final api = context.read<ApiService>();
+    final reply = _replyTo;
     final pendingId = _tempId--;
     final pendingMsg = GroupMessage(
       id: pendingId,
@@ -264,11 +313,13 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       localImagePath: imagePath,
       createdAt: DateTime.now(),
       pending: true,
+      replyTo: reply,
     );
 
     _input.clear();
     setState(() {
       _pendingImagePath = null;
+      _replyTo = null;
       _messages = [..._messages, pendingMsg];
     });
 
@@ -283,17 +334,21 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         userName: _myName,
         message: text,
         imageUrl: imageUrl,
+        replyToId: reply?.id,
       );
       if (!mounted) return;
       setState(() {
         final withoutTemp = _messages.where((m) => m.id != pendingId).toList();
-        _messages = GroupMessage.mergeMessages(withoutTemp, [saved]);
+        // Older servers don't echo reply_to; keep the quote we sent.
+        final confirmed = (saved.replyTo == null && reply != null) ? saved.copyWith(replyTo: reply) : saved;
+        _messages = GroupMessage.mergeMessages(withoutTemp, [confirmed]);
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _messages = _messages.where((m) => m.id != pendingId).toList();
         if (imagePath != null && _pendingImagePath == null) _pendingImagePath = imagePath;
+        _replyTo ??= reply;
       });
       if (_input.text.isEmpty && text.isNotEmpty) _input.text = text;
       showTgSnack(context, apiErrorMessage(e, 'Message not sent. Check your connection and try again.'));
@@ -382,6 +437,12 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (_replyTo != null)
+                    TgReplyBar(
+                      reply: _replyTo!,
+                      myUid: myUid,
+                      onClose: () => setState(() => _replyTo = null),
+                    ),
                   if (_pendingImagePath != null)
                     AttachmentPreviewBar(
                       path: _pendingImagePath!,
@@ -389,6 +450,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                     ),
                   TgChatInput(
                     controller: _input,
+                    focusNode: _inputFocus,
                     onSend: _send,
                     canSendEmpty: _pendingImagePath != null,
                     hint: _pendingImagePath != null ? 'Add a caption...' : 'Message',
@@ -435,7 +497,16 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       myUid: myUid,
       votingPollIds: _votingPollIds,
       onVotePoll: _votePoll,
-      bottomInset: (_pendingImagePath != null ? 132 : 74) + MediaQuery.paddingOf(context).bottom,
+      controller: _scroll,
+      keyFor: _keyFor,
+      highlightId: _highlightId,
+      onReply: _startReply,
+      onMenu: _showMessageMenu,
+      onQuoteTap: _jumpTo,
+      bottomInset: 74 +
+          (_pendingImagePath != null ? 58 : 0) +
+          (_replyTo != null ? 58 : 0) +
+          MediaQuery.paddingOf(context).bottom,
     );
   }
 
@@ -449,6 +520,9 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     _fcmSub?.cancel();
     _lifecycle?.dispose();
     _input.dispose();
+    _scroll.dispose();
+    _inputFocus.dispose();
+    _highlightTimer?.cancel();
     super.dispose();
   }
 }
@@ -459,12 +533,24 @@ class _MessageList extends StatelessWidget {
   final Set<int> votingPollIds;
   final void Function(GroupPoll poll, int optIndex) onVotePoll;
   final double bottomInset;
+  final ScrollController controller;
+  final GlobalKey Function(int id) keyFor;
+  final int? highlightId;
+  final ValueChanged<GroupMessage> onReply;
+  final ValueChanged<GroupMessage> onMenu;
+  final ValueChanged<int> onQuoteTap;
 
   const _MessageList({
     required this.messages,
     required this.myUid,
     required this.votingPollIds,
     required this.onVotePoll,
+    required this.controller,
+    required this.keyFor,
+    required this.onReply,
+    required this.onMenu,
+    required this.onQuoteTap,
+    this.highlightId,
     this.bottomInset = 74,
   });
 
@@ -473,6 +559,7 @@ class _MessageList extends StatelessWidget {
     // Newest first, because the list is reversed so it stays anchored to the bottom.
     final reversed = messages.reversed.toList();
     return ListView.builder(
+      controller: controller,
       reverse: true,
       padding: EdgeInsets.fromLTRB(8, 8, 8, bottomInset),
       itemCount: reversed.length,
@@ -482,52 +569,66 @@ class _MessageList extends StatelessWidget {
         final older = i < reversed.length - 1 ? reversed[i + 1] : null;
         final isMe = m.userId == myUid;
         final time = m.createdAt;
-        final firstOfRun = older == null ||
-            older.userId != m.userId ||
-            !isSameDay(older.createdAt, time);
+        final firstOfRun = older == null || older.userId != m.userId || !isSameDay(older.createdAt, time);
         final lastOfRun = newer == null || newer.userId != m.userId;
         final showDate = older == null || !isSameDay(older.createdAt, time);
 
+        final Widget bubble;
+        if (m.poll != null) {
+          bubble = GroupPollBubble(
+            poll: m.poll!,
+            isMe: isMe,
+            senderName: !isMe && firstOfRun ? m.userName : null,
+            time: time,
+            tail: lastOfRun,
+            showAvatarSpace: true,
+            avatar: TgAvatar(
+              name: m.userName,
+              size: 34,
+              imageUrl: m.userAvatar,
+              onTap: isMe ? null : () => UserProfileSheet.show(context, userId: m.userId),
+            ),
+            voting: votingPollIds.contains(m.poll!.id),
+            onVote: (idx) => onVotePoll(m.poll!, idx),
+          );
+        } else {
+          bubble = TgBubble(
+            text: m.message,
+            isMe: isMe,
+            senderName: !isMe && firstOfRun ? m.userName : null,
+            time: time,
+            pending: m.pending,
+            tail: lastOfRun,
+            showAvatarSpace: true,
+            avatar: TgAvatar(
+              name: m.userName,
+              size: 34,
+              imageUrl: m.userAvatar,
+              onTap: isMe ? null : () => UserProfileSheet.show(context, userId: m.userId),
+            ),
+            onLinkTap: (url) => openChatLink(context, url),
+            media: (m.imageUrl != null || m.localImagePath != null)
+                ? ChatBubbleImage(imageUrl: m.imageUrl, localPath: m.localImagePath)
+                : null,
+            replyTo: m.replyTo,
+            myUid: myUid,
+            highlighted: highlightId == m.id,
+            onReplyTap: m.replyTo != null ? () => onQuoteTap(m.replyTo!.id) : null,
+          );
+        }
+
         return Column(
+          key: m.id > 0 ? keyFor(m.id) : null,
           children: [
             if (showDate) TgDatePill(formatDay(time)),
-            if (m.poll != null)
-              GroupPollBubble(
-                poll: m.poll!,
-                isMe: isMe,
-                senderName: !isMe && firstOfRun ? m.userName : null,
-                time: time,
-                tail: lastOfRun,
-                showAvatarSpace: true,
-                avatar: TgAvatar(
-                  name: m.userName,
-                  size: 34,
-                  imageUrl: m.userAvatar,
-                  onTap: isMe ? null : () => UserProfileSheet.show(context, userId: m.userId),
-                ),
-                voting: votingPollIds.contains(m.poll!.id),
-                onVote: (idx) => onVotePoll(m.poll!, idx),
-              )
-            else
-              TgBubble(
-                text: m.message,
-                isMe: isMe,
-                senderName: !isMe && firstOfRun ? m.userName : null,
-                time: time,
-                pending: m.pending,
-                tail: lastOfRun,
-                showAvatarSpace: true,
-                avatar: TgAvatar(
-                  name: m.userName,
-                  size: 34,
-                  imageUrl: m.userAvatar,
-                  onTap: isMe ? null : () => UserProfileSheet.show(context, userId: m.userId),
-                ),
-                onLinkTap: (url) => openChatLink(context, url),
-                media: (m.imageUrl != null || m.localImagePath != null)
-                    ? ChatBubbleImage(imageUrl: m.imageUrl, localPath: m.localImagePath)
-                    : null,
+            TgSwipeToReply(
+              onReply: m.pending || m.id <= 0 ? null : () => onReply(m),
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onLongPress: () => onMenu(m),
+                child: bubble,
               ),
+            ),
           ],
         );
       },

@@ -76,7 +76,8 @@ class ApiService {
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
       if (endpoint == '/users/update') _me = null;
-      _syncQuotaFromMap(res.data?['data']);
+      // A non-JSON body (PHP notice, proxy page) arrives as a String; don't crash the caller on it.
+      if (res.data is Map) _syncQuotaFromMap(res.data['data']);
       if (endpoint == '/ai/generate-flashcards') {
         refreshAiQuota();
       }

@@ -28,16 +28,24 @@ $db = getDB();
 assertGroupMember($db, $groupId, $uid);
 $userName = resolveSenderName($db, $uid, (string) ($input['user_name'] ?? ''));
 
+// Optional reply: only to a message of the same group.
+$replyToId = (int) ($input['reply_to_id'] ?? 0);
+$replyTo   = null;
+if ($replyToId > 0) {
+    $replyTo = loadGroupReplyPreviews($db, $groupId, [$replyToId])[$replyToId] ?? null;
+    if ($replyTo === null) $replyToId = 0;
+}
+
 $db->prepare(
-    "INSERT INTO group_messages (group_id, user_id, user_name, message, msg_type, image_url, created_at)
-     VALUES (?, ?, ?, ?, 'text', ?, UTC_TIMESTAMP())"
-)->execute([$groupId, $uid, $userName, $message, $imageUrl !== '' ? $imageUrl : null]);
+    "INSERT INTO group_messages (group_id, user_id, user_name, message, msg_type, image_url, reply_to_id, created_at)
+     VALUES (?, ?, ?, ?, 'text', ?, ?, UTC_TIMESTAMP())"
+)->execute([$groupId, $uid, $userName, $message, $imageUrl !== '' ? $imageUrl : null, $replyToId > 0 ? $replyToId : null]);
 
 $msgId = (int) $db->lastInsertId();
 $rowStmt = $db->prepare('SELECT ' . groupMessageSelectCols() . ' FROM group_messages WHERE id = ?');
 $rowStmt->execute([$msgId]);
 $avatars = loadUserAvatarsByIds($db, [$uid]);
-$msg = formatGroupMessageRow($rowStmt->fetch(), null, $avatars[$uid] ?? null);
+$msg = formatGroupMessageRow($rowStmt->fetch(), null, $avatars[$uid] ?? null, $replyTo);
 
 $fcmData = [
     'type'       => 'group_chat',
@@ -48,6 +56,7 @@ $fcmData = [
     'user_name'  => $msg['user_name'],
     'message'    => $msg['message'],
     'image_url'  => $msg['image_url'] ?? '',
+    'reply_to'   => $replyTo !== null ? json_encode($replyTo, JSON_UNESCAPED_UNICODE) : '',
     'created_at' => $msg['created_at'],
 ];
 $fcmPushed = fcmSendTopic("group_$groupId", $fcmData);

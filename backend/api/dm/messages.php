@@ -23,7 +23,7 @@ if (!$uStmt->fetch()) {
 
 $visWhere  = dmVisibleWhereSql();
 $visParams = [$uid, $peerId, $peerId, $uid];
-$cols      = 'id, sender_id, receiver_id, message, image_url, edited_at, created_at';
+$cols      = 'id, sender_id, receiver_id, message, image_url, reply_to_id, edited_at, created_at';
 
 if ($afterId > 0) {
     $stmt = $db->prepare(
@@ -69,10 +69,18 @@ foreach ($nameStmt->fetchAll() as $u) {
     $namesById[$u['id']] = $u['name'] ?: 'Student';
 }
 
+$repliesById = loadDmReplyPreviews(
+    $db,
+    $uid,
+    $peerId,
+    array_map(fn($r) => (int) ($r['reply_to_id'] ?? 0), array_merge($rows, $editedRows))
+);
+
 $formatFn = fn($r) => formatDmMessageRow(
     $r,
     $namesById[$r['sender_id']] ?? 'Student',
-    $avatarsById[$r['sender_id']] ?? null
+    $avatarsById[$r['sender_id']] ?? null,
+    ((int) ($r['reply_to_id'] ?? 0)) > 0 ? ($repliesById[(int) $r['reply_to_id']] ?? null) : null
 );
 
 sendSuccess([
