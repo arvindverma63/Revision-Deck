@@ -36,6 +36,7 @@ $content = [
     'cards_practised'   => $n('SELECT COALESCE(SUM(total),0) FROM practice_sessions'),
     'ai_chats'          => $n('SELECT COUNT(*) FROM ai_chats'),
     'schedules_active'  => $n('SELECT COUNT(*) FROM deck_schedules WHERE active = 1'),
+    'contact_new'       => $n("SELECT COUNT(*) FROM contact_messages WHERE status = 'new'"),
 ];
 
 $aiToday = adminRows($db,

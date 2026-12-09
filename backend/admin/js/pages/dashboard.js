@@ -11,6 +11,7 @@ export async function render(el, ctx) {
   const [s, pay] = await Promise.all([api('/admin/stats'), list('payments', { per_page: 6 })]);
   const u = s.users, c = s.content, r = s.revenue, ai = s.ai_today;
   setBadge('users', u.new_today);
+  setBadge('inbox', c.contact_new);
 
   el.innerHTML = `
     ${ui.pageHead('Dashboard', `Live overview of RevisionDeck · updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`)}

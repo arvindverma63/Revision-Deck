@@ -30,7 +30,8 @@ _Last updated: 2026-12-09_
 | Google sign-in | ⏳ Code done; debug SHA-1 registered and new `google-services.json` installed (gitignored, keep a copy). Needs a test on a phone |
 | Real Phone OTP login | 🙈 Hidden (`kPhoneLoginEnabled = false` in onboarding_screen.dart); needs Firebase billing |
 | Group chat (MySQL + FCM realtime) | ⏳ Written, tested (18 tests) & APK built; **awaiting push/deploy** to Hostinger (and optional `FIREBASE_SERVICE_ACCOUNT_B64` secret for instant FCM push) |
-| Admin console (`/backend/admin/`) | ✅ Live, sidebar + 9 pages; password is the `ADMIN_PASSWORD` GitHub secret (see 4.8) |
+| Admin console (`/backend/admin/`) | ✅ Live, sidebar + 10 pages (incl. Inbox); password is the `ADMIN_PASSWORD` GitHub secret (see 4.8) |
+| Marketing website (`https://revision.fakepicker.com/`) | ✅ Landing, contact form, privacy/terms/refund (see 4.9). **Set the download link and support email in `website/assets/site.js`** |
 | UI (compact Telegram style + animations) | ✅ analyze clean, 8 tests pass, APK builds |
 | CI/CD deploy | ✅ Works on push, but push currently blocked (6.0) |
 
@@ -104,6 +105,7 @@ flutter_app/lib/
                          # groups, group_chat, matching, ai_generator, doubt_solver
   services/              # api_service, auth_service, chat_service
   models/, widgets/
+website/                 # static marketing site, copied to the webroot on deploy (see 4.9)
 schema.sql               # full MySQL schema (auto-imported on deploy if DB empty)
 .github/workflows/deploy.yml
 ```
@@ -149,7 +151,9 @@ except `/auth/verify` and `/health`.
 | GET | `/admin/users?q=&filter=all\|new\|active\|inactive\|pro\|free&sort=new\|active\|decks\|name&page=` | User list (50/page) |
 | GET | `/admin/user?id=` | One user: profile, aspirant, counts, decks, practice, AI usage, groups, payments |
 | POST | `/admin/user-update` | `{id, action: grant_pro, days}` or `{id, action: revoke_pro}` |
-| GET | `/admin/list?type=payments\|decks\|groups\|practice\|ai_chats\|ai_users\|schedules&q=&page=&per_page=&user_id=&<filter>=` | Generic paginated lists (`ai_users` takes `days=1\|7\|30\|90`) |
+| GET | `/admin/list?type=payments\|decks\|groups\|practice\|ai_chats\|ai_users\|schedules\|contact&q=&page=&per_page=&user_id=&<filter>=` | Generic paginated lists (`ai_users` takes `days=1\|7\|30\|90`; `contact` takes `status`, `topic`) |
+| POST | `/admin/contact-update` | `{id, status: new\|read\|resolved}` |
+| POST | `/public/contact` | **No auth.** Website contact form `{name, email, topic, message, website(honeypot)}`; 5/hour per IP |
 | GET | `/admin/system` | Config status (booleans only), warnings, PHP/MySQL versions, table sizes, migrations, uploads |
 
 Response shape: `{"success": true, "message": "...", "data": ...}` or `{"success": false, "error": "..."}`.
@@ -221,6 +225,21 @@ Schema changes after the first import are **not** applied automatically. Add a m
 - Local testing: `C:\xampp\php\php.exe -S 127.0.0.1:8099` with a small router that serves files and sends `/backend/*` to
   `backend/index.php` (uses the gitignored `backend/.env`, i.e. the production DB; set `ADMIN_PASSWORD` in the process env with
   `-d variables_order=EGPCS`).
+- **Inbox** page lists website contact messages (default filter "New"; status dropdown; "Reply by email" marks it read). The sidebar
+  badge shows the count of new messages.
+
+### 4.9 Marketing website
+- Static HTML/CSS/JS in `website/` (no build, no CDN): `index.html` (hero with animated flashcard phone, features, AI deep dives,
+  how it works, pricing Free vs ₹199, FAQ, download CTA), `contact.html` (form → `POST /backend/api/public/contact`, stored in
+  `contact_messages`, read in admin Inbox), `privacy.html`, `terms.html`, `refund.html`, `404.html`, `assets/`.
+- Deploy copies `website/.` into the webroot, so it's served at `https://revision.fakepicker.com/`. `website/.htaccess` (now the
+  root one) sets `DirectoryIndex`, the 404 page, caching, and **blocks** `flutter_app/`, `website/`, `.github/` and `*.md|sql|sh|yml|json|lock`.
+- **Settings to fill in** at the top of `website/assets/site.js`: `downloadUrl` (Play Store or APK link; empty shows "Coming soon")
+  and `supportEmail` (empty hides the email lines; the contact form works without it).
+- Legal pages were written from what the app actually does (Firebase, Groq/Gemini, Razorpay, ImgBB, Hostinger; Pro = one-time
+  30 days, no auto-renew). Have them reviewed before launch; the refund rules (duplicate charge, upgrade not applied, within
+  7 days with <10 extra AI requests) are a proposal.
+- Local preview: `php -S 127.0.0.1:8098 -t website <router>` where the router sends `/backend/*` to `backend/index.php`.
 
 ### 4.4 Running the app
 ```powershell
@@ -297,9 +316,9 @@ Messages are stored in Hostinger MySQL (`group_messages`) via `GET /api/groups/m
 ### 6.4b P2: Groups can only be created, not discovered
 `/groups/join` exists but there's no endpoint or UI for browsing other groups. Add `GET /groups/discover?exam=` and a "Find groups" entry.
 
-### 6.5 P1: Deploy exposes non-backend files
-The whole repo is extracted into the webroot, so `schema.sql`, `setup.sh`, `flutter_app/` and `.github/` are publicly
-reachable. Change the deploy to extract only `backend/`, or block those paths.
+### 6.5 P2: Deploy exposes non-backend files (mitigated 2026-12-09)
+The whole repo is still extracted into the webroot, but the root `.htaccess` (from `website/`) now returns 404/403 for
+`flutter_app/`, `website/`, `.github/` and `*.md|sql|sh|yml|json|lock`. Cleaner long-term fix: extract only `backend/` + `website/`.
 
 ### 6.6 P2: Cleanup
 - Remove `backend/seed_test_user.php` and `backend/composer.json` (unused).
@@ -308,6 +327,13 @@ reachable. Change the deploy to extract only `backend/`, or block those paths.
 ---
 
 ## 7. Changelog
+
+### 2026-12-09 (3)
+- **Marketing website** at the domain root (see 4.9): landing page, contact form, privacy, terms, refund policy, 404.
+  Deploy copies `website/` into the webroot; root `.htaccess` hides repo files (6.5).
+- **Contact form backend:** migration `020_contact_messages.sql`, `POST /public/contact` (validation, honeypot, 5/hour per IP hash),
+  admin **Inbox** page + `POST /admin/contact-update`, `contact_new` in `/admin/stats`.
+- Verified locally: pages 200, unknown path → 404 page, contact validation errors shown in the form, 375px mobile header/menu.
 
 ### 2026-12-09 (2)
 - **Admin rebuilt as a multi-page console** with a sidebar (see 4.8): 9 pages, user detail route, light/dark theme, mobile drawer,

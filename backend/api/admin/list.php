@@ -69,6 +69,16 @@ const ADMIN_LISTS = [
         'group'   => 'a.user_id, u.name, u.email, u.avatar_url',
         'order'   => 'total DESC',
     ],
+    'contact' => [
+        'select'  => 'c.id, c.name, c.email, c.topic, c.message, c.status, c.created_at,
+                      (SELECT u.id FROM users u WHERE u.email = c.email LIMIT 1) AS user_id',
+        'from'    => 'contact_messages c',
+        'search'  => ['c.name', 'c.email', 'c.message'],
+        'filters' => ['status' => ['col' => 'c.status', 'values' => ['new', 'read', 'resolved']],
+                      'topic'  => ['col' => 'c.topic', 'values' => ['account', 'payment', 'report', 'feedback', 'general']]],
+        'user'    => 'c.email',
+        'order'   => 'c.created_at DESC',
+    ],
     'schedules' => [
         'select'  => 's.id, s.topic, s.exam, s.quantity, s.level, s.frequency, s.local_time, s.weekday, s.active,
                       s.next_run_at, s.last_run_at, s.created_at, s.user_id, u.name, u.avatar_url',

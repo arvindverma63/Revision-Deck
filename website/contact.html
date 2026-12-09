@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contact us · RevisionDeck</title>
+<meta name="description" content="Get help with RevisionDeck: account, payments, refunds and feedback.">
+<meta name="theme-color" content="#0b2a5b">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="header">
+  <div class="wrap">
+    <a class="logo" href="./" aria-label="RevisionDeck home"><img src="assets/logo.svg" alt="" width="34" height="34"><span>Revision<b>Deck</b></span></a>
+    <nav class="nav" aria-label="Main"><a href="./#features">Features</a><a href="./#pricing">Pricing</a><a href="./#faq">FAQ</a><a href="contact.html">Contact</a></nav>
+    <div class="spacer"></div>
+    <a class="btn btn-primary btn-sm" href="./#download">Get the app</a>
+    <button class="menu-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  </div>
+  <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile"><a href="./#features">Features</a><a href="./#pricing">Pricing</a><a href="./#faq">FAQ</a><a href="contact.html">Contact</a></nav>
+</header>
+
+<main id="main">
+  <div class="page-hero"><div class="wrap"><h1>Contact us</h1><p>We usually reply within 1–2 business days.</p></div></div>
+  <article class="doc">
+    <form class="cform" data-contact-form novalidate>
+      <h2>Send us a message</h2>
+      <div class="cform-row">
+        <label>Your name<input name="name" required maxlength="100" autocomplete="name"></label>
+        <label>Email<input name="email" type="email" required maxlength="190" autocomplete="email" placeholder="The one you use in the app"></label>
+      </div>
+      <label>Topic
+        <select name="topic">
+          <option value="general">General question</option>
+          <option value="account">Account &amp; sign-in</option>
+          <option value="payment">Payments &amp; refunds</option>
+          <option value="report">Report content</option>
+          <option value="feedback">Feedback &amp; ideas</option>
+        </select>
+      </label>
+      <label>Message<textarea name="message" rows="6" required minlength="10" maxlength="4000" placeholder="How can we help? For payments, include your Razorpay payment ID."></textarea></label>
+      <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+      <div class="cform-foot">
+        <button class="btn btn-primary" type="submit">Send message</button>
+        <p class="cform-status" role="status" aria-live="polite"></p>
+      </div>
+    </form>
+
+    <div class="note" data-email-block><b>Prefer email?</b> <span data-email></span></div>
+
+    <div class="contact-grid">
+      <div class="contact-card"><h3>Account &amp; sign-in</h3><p>Trouble signing in with Google, changing your profile, or deleting your account.</p></div>
+      <div class="contact-card"><h3>Payments &amp; refunds</h3><p>Upgrade not showing, duplicate charge or refund request. Include your Razorpay payment ID. See the <a href="refund.html">refund policy</a>.</p></div>
+      <div class="contact-card"><h3>Report content</h3><p>Spam, abuse or copyright problems in a study group, chat, story or public deck.</p></div>
+      <div class="contact-card"><h3>Feedback &amp; ideas</h3><p>Tell us what would make your revision easier. We read every message.</p></div>
+    </div>
+
+    <h2>Before you write</h2>
+    <ul>
+      <li>Send your email from the Google account you use in the app, so we can find your account quickly.</li>
+      <li>For payment issues, include the payment ID or order ID and the date.</li>
+      <li>For bugs, tell us your phone model and what you were doing when it happened.</li>
+    </ul>
+  </article>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="cols">
+      <div><a class="logo" href="./"><img src="assets/logo.svg" alt="" width="34" height="34"><span>Revision<b>Deck</b></span></a><p>AI flashcards, a personal tutor and study groups for India's exam aspirants.</p></div>
+      <div><h4>Product</h4><ul><li><a href="./#features">Features</a></li><li><a href="./#pricing">Pricing</a></li><li><a href="./#faq">FAQ</a></li></ul></div>
+      <div><h4>Company</h4><ul><li><a href="contact.html">Contact us</a></li></ul></div>
+      <div><h4>Legal</h4><ul><li><a href="privacy.html">Privacy policy</a></li><li><a href="terms.html">Terms of service</a></li><li><a href="refund.html">Refund &amp; cancellation</a></li></ul></div>
+    </div>
+    <div class="bottom"><span>© <span data-year>2026</span> RevisionDeck. All rights reserved.</span><span>Made in India for aspirants everywhere.</span></div>
+  </div>
+</footer>
+<script src="assets/site.js" defer></script>
+</body>
+</html>
