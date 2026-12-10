@@ -92,11 +92,18 @@ class ApiService {
 
   Future<Response> postMultipart(String endpoint, FormData data) async {
     final token = await _getToken();
-    return _dio.post(
-      '$_baseUrl$endpoint',
-      data: data,
-      options: Options(headers: {'Authorization': 'Bearer $token'}),
-    );
+    try {
+      final res = await _dio.post(
+        '$_baseUrl$endpoint',
+        data: data,
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      if (res.data is Map) _syncQuotaFromMap(res.data['data']);
+      return res;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 429) refreshAiQuota();
+      rethrow;
+    }
   }
 
   Future<Map<String, dynamic>> me({bool refresh = false}) async {

@@ -9,9 +9,17 @@ import '../../widgets/tg_widgets.dart';
 /// Max characters sent to the AI Tutor from one scan.
 const kScanMaxChars = 2000;
 
+/// What the scan screen returns: either edited OCR text, or the photo to send to the vision tutor.
+class ScanResult {
+  final String? text;
+  final String? photoPath;
+  const ScanResult.text(String this.text) : photoPath = null;
+  const ScanResult.photo(String this.photoPath) : text = null;
+}
+
 /// Photo → on-device text (Google ML Kit, free and offline) → editable question.
-/// Pops with the final question text, or null if the user backs out.
-/// Only the text is sent to the AI later, never the photo.
+/// Pops with a [ScanResult], or null if the user backs out. Normally only the text is sent to the AI;
+/// for handwriting or diagrams the student can choose to send the photo itself.
 class ScanQuestionScreen extends StatefulWidget {
   final ImageSource source;
   const ScanQuestionScreen({super.key, required this.source});
@@ -137,7 +145,13 @@ class _ScanQuestionScreenState extends State<ScanQuestionScreen> {
   void _solve() {
     final q = _text.text.trim();
     if (q.isEmpty) return;
-    Navigator.pop(context, q.length > kScanMaxChars ? q.substring(0, kScanMaxChars) : q);
+    Navigator.pop(context, ScanResult.text(q.length > kScanMaxChars ? q.substring(0, kScanMaxChars) : q));
+  }
+
+  void _sendPhoto() {
+    final path = _path;
+    if (path == null) return;
+    Navigator.pop(context, ScanResult.photo(path));
   }
 
   @override
@@ -245,7 +259,7 @@ class _ScanQuestionScreenState extends State<ScanQuestionScreen> {
               Expanded(
                 child: Text(
                   empty
-                      ? 'No text found. Try a clearer, well-lit photo of one question.'
+                      ? 'No printed text found. Handwritten? Send the photo instead.'
                       : 'Tap boxes to include or skip text. Fix any wrong symbols below.',
                   style: tgStyle(12.5, color: empty ? kDanger : c.sub),
                 ),
@@ -296,6 +310,13 @@ class _ScanQuestionScreenState extends State<ScanQuestionScreen> {
               minimumSize: const Size.fromHeight(46),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
+          ),
+          const SizedBox(height: 6),
+          TextButton.icon(
+            onPressed: _reading ? null : _sendPhoto,
+            icon: const Icon(Icons.image_outlined, size: 20),
+            label: Text(empty ? 'Send photo to AI Tutor (2 credits)' : 'Handwritten or a diagram? Send photo (2 credits)'),
+            style: TextButton.styleFrom(foregroundColor: kPrimary, minimumSize: const Size.fromHeight(38)),
           ),
         ],
       ),

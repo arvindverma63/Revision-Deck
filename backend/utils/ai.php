@@ -67,13 +67,79 @@ function groqChat(array $messages, int $maxTokens = 1200, bool $json = false, st
         'reasoning_effort' => $effort,
     ];
     if ($json) $payload['response_format'] = ['type' => 'json_object'];
+    return groqRequest($payload);
+}
 
+/**
+ * Groq vision model: $messages are text turns; the last user turn gets $prompt plus the image.
+ * @throws RuntimeException
+ */
+function groqVision(array $messages, string $prompt, string $mime, string $base64, int $maxTokens = 1500): string {
+    $messages[] = ['role' => 'user', 'content' => [
+        ['type' => 'text', 'text' => $prompt],
+        ['type' => 'image_url', 'image_url' => ['url' => "data:$mime;base64,$base64"]],
+    ]];
+    return groqRequest([
+        'model'       => $_ENV['GROQ_VISION_MODEL'] ?? 'meta-llama/llama-4-scout-17b-16e-instruct',
+        'messages'    => $messages,
+        'temperature' => 0.4,
+        'max_tokens'  => $maxTokens,
+    ], 90);
+}
+
+/**
+ * Gemini with an image: same arguments as groqVision (system + text turns, then prompt + image).
+ * @throws RuntimeException
+ */
+function geminiVision(array $messages, string $prompt, string $mime, string $base64): string {
+    $key = $_ENV['GEMINI_API_KEY'] ?? '';
+    if ($key === '') throw new RuntimeException('Gemini is not configured');
+    $model = $_ENV['GEMINI_MODEL'] ?? 'gemini-2.5-flash';
+
+    $system = '';
+    $contents = [];
+    foreach ($messages as $m) {
+        if ($m['role'] === 'system') { $system .= $m['content'] . "\n"; continue; }
+        $contents[] = ['role' => $m['role'] === 'assistant' ? 'model' : 'user', 'parts' => [['text' => $m['content']]]];
+    }
+    $contents[] = ['role' => 'user', 'parts' => [
+        ['text' => $prompt],
+        ['inline_data' => ['mime_type' => $mime, 'data' => $base64]],
+    ]];
+    $body = ['contents' => $contents];
+    if ($system !== '') $body['system_instruction'] = ['parts' => [['text' => trim($system)]]];
+
+    $ch = curl_init("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent");
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => json_encode($body),
+        CURLOPT_TIMEOUT        => 90,
+        CURLOPT_HTTPHEADER     => ['Content-Type: application/json', "x-goog-api-key: $key"],
+    ]);
+    $response = curl_exec($ch);
+    $curlErr  = curl_error($ch);
+    curl_close($ch);
+
+    $result = json_decode($response ?: '', true);
+    $text = '';
+    foreach ($result['candidates'][0]['content']['parts'] ?? [] as $part) {
+        $text .= $part['text'] ?? '';
+    }
+    if (trim($text) === '') {
+        throw new RuntimeException('AI service error: ' . ($result['error']['message'] ?? $curlErr ?: 'empty response'));
+    }
+    return $text;
+}
+
+/** @throws RuntimeException with a user-presentable message */
+function groqRequest(array $payload, int $timeout = 60): string {
     $ch = curl_init('https://api.groq.com/openai/v1/chat/completions');
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_POST           => true,
         CURLOPT_POSTFIELDS     => json_encode($payload),
-        CURLOPT_TIMEOUT        => 60,
+        CURLOPT_TIMEOUT        => $timeout,
         CURLOPT_HTTPHEADER     => [
             'Content-Type: application/json',
             'Authorization: Bearer ' . ($_ENV['GROQ_API_KEY'] ?? ''),

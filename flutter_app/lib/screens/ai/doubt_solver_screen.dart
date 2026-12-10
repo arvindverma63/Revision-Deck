@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:dio/dio.dart' show FormData, MultipartFile;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -33,8 +35,10 @@ class _ChatMsg {
   final bool error;
   final String? retryPrompt;
   final String? retryDisplay;
+  final String? retryPhoto;
   final DateTime time;
-  _ChatMsg(this.text, {required this.fromUser, this.error = false, this.retryPrompt, this.retryDisplay, DateTime? time})
+  _ChatMsg(this.text,
+      {required this.fromUser, this.error = false, this.retryPrompt, this.retryDisplay, this.retryPhoto, DateTime? time})
       : time = time ?? DateTime.now();
 }
 
@@ -250,10 +254,16 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
           subtitle: 'A screenshot or saved photo'),
     ]);
     if (source == null || !mounted) return;
-    final text = await Navigator.of(context, rootNavigator: true).push<String>(
+    final result = await Navigator.of(context, rootNavigator: true).push<ScanResult>(
       MaterialPageRoute(builder: (_) => ScanQuestionScreen(source: source!)),
     );
-    if (text == null || text.trim().isEmpty || !mounted) return;
+    if (result == null || !mounted) return;
+    if (result.photoPath != null) {
+      askPhoto(result.photoPath!);
+      return;
+    }
+    final text = result.text ?? '';
+    if (text.trim().isEmpty) return;
     final shown = text.length > 280 ? '${text.substring(0, 277)}…' : text;
     ask(
       'This question was scanned from a photo with OCR, so some symbols may be garbled '
@@ -263,6 +273,44 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
           'Question:\n$text',
       '📷 $shown',
     );
+  }
+
+  /// Sends the photo itself to the vision tutor (handwriting, diagrams, maths). Costs 2 chat credits.
+  Future<void> askPhoto(String path) async {
+    if (_thinking) return;
+    const shown = '📷 Photo question';
+    final history = _messages
+        .where((m) => !m.error)
+        .map((m) => {'role': m.fromUser ? 'user' : 'assistant', 'content': m.text})
+        .toList();
+    final historyTail = history.length > 6 ? history.sublist(history.length - 6) : history;
+
+    setState(() {
+      _messages.add(_ChatMsg(shown, fromUser: true));
+      _thinking = true;
+    });
+    try {
+      final res = await context.read<ApiService>().postMultipart(
+          '/ai/solve-photo',
+          FormData.fromMap({
+            'image': await MultipartFile.fromFile(path, filename: path.split(RegExp(r'[\\/]')).last),
+            'exam': widget.exam,
+            if (_chatId != null) 'chat_id': _chatId.toString() else 'history': jsonEncode(historyTail),
+          }));
+      if (!mounted) return;
+      final data = res.data['data'] as Map;
+      setState(() {
+        _messages.add(_ChatMsg(data['answer'] as String, fromUser: false));
+        if (data['chat_id'] != null) _chatId = (data['chat_id'] as num).toInt();
+        if (data['topic'] is String) _topic = data['topic'] as String;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() =>
+          _messages.add(_ChatMsg(apiErrorMessage(e), fromUser: false, error: true, retryPhoto: path)));
+    } finally {
+      if (mounted) setState(() => _thinking = false);
+    }
   }
 
   Future<String?> _pickSubject(String title) async {
@@ -605,7 +653,10 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
     if (m.error) {
       return Padding(
         padding: const EdgeInsets.only(left: 40, bottom: 6),
-        child: _SmallChip(icon: Icons.refresh, label: 'Retry', onTap: () => ask(m.retryPrompt, m.retryDisplay)),
+        child: _SmallChip(
+            icon: Icons.refresh,
+            label: 'Retry',
+            onTap: () => m.retryPhoto != null ? askPhoto(m.retryPhoto!) : ask(m.retryPrompt, m.retryDisplay)),
       );
     }
     return Padding(

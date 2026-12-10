@@ -90,6 +90,7 @@ match (true) {
     $uri === '/api/groups/invite-reset'        && $method === 'POST' => require 'api/groups/invite_reset.php',
     $uri === '/api/ai/generate-flashcards'     && $method === 'POST' => require 'api/ai/generate_flashcards.php',
     $uri === '/api/ai/solve-doubt'             && $method === 'POST' => require 'api/ai/solve_doubt.php',
+    $uri === '/api/ai/solve-photo'             && $method === 'POST' => require 'api/ai/solve_photo.php',
     $uri === '/api/ai/generate-deck'           && $method === 'POST' => require 'api/ai/generate_deck.php',
     $uri === '/api/ai/suggest-fields'          && $method === 'POST' => require 'api/ai/suggest_fields.php',
     $uri === '/api/ai/usage'                   && $method === 'GET'  => require 'api/ai/usage.php',
