@@ -166,8 +166,12 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   void _startPollTimer() {
     _pollTimer?.cancel();
     // With FCM active, push handles realtime delivery and polling acts as a light 30s safety net.
-    final interval = Duration(seconds: _fcmEnabled ? 30 : 4);
-    _pollTimer = Timer.periodic(interval, (_) => _syncNew());
+    final interval = Duration(seconds: _fcmEnabled ? 30 : 5);
+    // Skip while the app is in the background: each request costs a DB connection on shared hosting.
+    _pollTimer = Timer.periodic(interval, (_) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state == null || state == AppLifecycleState.resumed) _syncNew();
+    });
   }
 
   void _onRealtimeEvent(Map<String, dynamic> data) {

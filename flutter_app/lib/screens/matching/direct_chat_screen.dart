@@ -145,8 +145,12 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
 
   void _startPollTimer() {
     _pollTimer?.cancel();
-    final interval = Duration(seconds: _fcmEnabled ? 20 : 4);
-    _pollTimer = Timer.periodic(interval, (_) => _syncNew());
+    final interval = Duration(seconds: _fcmEnabled ? 20 : 5);
+    // Skip while the app is in the background: each request costs a DB connection on shared hosting.
+    _pollTimer = Timer.periodic(interval, (_) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state == null || state == AppLifecycleState.resumed) _syncNew();
+    });
   }
 
   void _onRealtime(Map<String, dynamic> data) {

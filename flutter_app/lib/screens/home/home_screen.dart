@@ -76,8 +76,11 @@ class _HomeScreenState extends State<HomeScreen> {
     await svc.registerPush(api);
     await svc.syncChatUpdates(api);
     _chatSyncTimer?.cancel();
-    _chatSyncTimer = Timer.periodic(const Duration(seconds: 6), (_) {
-      if (mounted) svc.syncChatUpdates(api);
+    // Every request costs a DB connection on shared hosting; poll gently and never in the background.
+    // (_catchUp also syncs as soon as the app returns to the foreground.)
+    _chatSyncTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (mounted && (state == null || state == AppLifecycleState.resumed)) svc.syncChatUpdates(api);
     });
   }
 

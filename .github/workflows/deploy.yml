@@ -48,14 +48,13 @@ jobs:
               echo "==> schema already present, skipping import"
             fi
 
-            # Apply idempotent migrations
-            for f in "$BACKEND"/migrations/*.sql; do
-              [ -f "$f" ] && $MYSQL < "$f" && echo "==> migration applied: $(basename "$f")"
-            done
-
-            # Seed test user
-            $MYSQL -e "INSERT IGNORE INTO users (id, name, phone, exam, target_year, city) VALUES ('test_user_rd_2026', 'Test User Dev', '+919999999999', 'GATE', 2027, 'Mumbai');"
-            echo "==> test user seeded"
+            # Apply idempotent migrations and seed the test user over ONE connection
+            # (the DB user is capped at 500 connections/hour, shared with live app traffic).
+            # --force keeps going past a failing statement, like the old one-file-per-connection loop.
+            {
+              cat "$BACKEND"/migrations/*.sql
+              echo "INSERT IGNORE INTO users (id, name, phone, exam, target_year, city) VALUES ('test_user_rd_2026', 'Test User Dev', '+919999999999', 'GATE', 2027, 'Mumbai');"
+            } | $MYSQL --force && echo "==> migrations applied: $(ls "$BACKEND"/migrations/*.sql | wc -l) files; test user seeded"
 
             # Verify deployment
             echo "==> backend files:"
