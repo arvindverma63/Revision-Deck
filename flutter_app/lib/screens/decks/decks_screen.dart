@@ -4,6 +4,7 @@ import '../../services/api_service.dart';
 import '../../models/deck_model.dart';
 import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
+import '../../widgets/profile_button.dart';
 import '../../widgets/animations.dart';
 import 'create_deck_screen.dart';
 import 'box_detail_screen.dart';
@@ -278,6 +279,7 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: TgSearchAppBar(
+        leading: const TgProfileButton(),
         title: 'RevisionDeck',
         hint: 'Search boxes & decks',
         onSearch: (q) => setState(() => _query = q.trim()),

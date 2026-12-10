@@ -79,6 +79,17 @@ const ADMIN_LISTS = [
         'user'    => 'c.email',
         'order'   => 'c.created_at DESC',
     ],
+    'posts' => [
+        'select'  => 'p.id, p.category, p.exam, p.body, p.image_url, p.like_count, p.comment_count, p.status, p.created_at,
+                      p.user_id, u.name, u.avatar_url,
+                      (SELECT COUNT(*) FROM post_reports r WHERE r.post_id = p.id) AS reports',
+        'from'    => 'posts p LEFT JOIN users u ON u.id = p.user_id',
+        'search'  => ['p.body', 'p.exam', 'u.name'],
+        'filters' => ['status'   => ['col' => 'p.status', 'values' => ['visible', 'hidden', 'deleted']],
+                      'category' => ['col' => 'p.category', 'values' => ['general', 'exam', 'result', 'doubt', 'resource', 'motivation']]],
+        'user'    => 'p.user_id',
+        'order'   => 'p.created_at DESC',
+    ],
     'schedules' => [
         'select'  => 's.id, s.topic, s.exam, s.quantity, s.level, s.frequency, s.local_time, s.weekday, s.active,
                       s.next_run_at, s.last_run_at, s.created_at, s.user_id, u.name, u.avatar_url',

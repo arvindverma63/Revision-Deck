@@ -7,6 +7,7 @@ import '../../models/schedule_model.dart' show timeAgo;
 import '../../models/social_models.dart';
 import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
+import '../../widgets/profile_button.dart';
 import '../../widgets/chat_widgets.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/story_widgets.dart';
@@ -140,6 +141,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: TgSearchAppBar(
+        leading: const TgProfileButton(),
         title: 'Groups',
         hint: 'Search groups',
         onSearch: (q) => setState(() => _query = q.trim()),

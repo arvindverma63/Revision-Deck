@@ -7,6 +7,7 @@ import '../../services/api_service.dart';
 import '../../services/chat_service.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/tg_widgets.dart';
+import '../../widgets/profile_button.dart';
 import '../../widgets/user_profile_sheet.dart';
 import 'direct_chat_screen.dart';
 import 'partner_search_screen.dart';
@@ -98,6 +99,9 @@ class _MatchScreenState extends State<MatchScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: const TgProfileButton(),
+        leadingWidth: kProfileLeadingWidth,
+        titleSpacing: 4,
         title: const Text('Study partners'),
         actions: [
           IconButton(

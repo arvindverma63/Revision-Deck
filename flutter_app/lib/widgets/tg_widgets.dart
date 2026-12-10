@@ -566,6 +566,9 @@ class TgSkeletonList extends StatelessWidget {
   }
 }
 
+/// Width reserved for the profile-photo button that leads each main tab's app bar.
+const kProfileLeadingWidth = 52.0;
+
 // ─── Searchable app bar ──────────────────────────────────────────────────────
 class TgSearchAppBar extends StatefulWidget implements PreferredSizeWidget {
   final String title;
@@ -573,6 +576,7 @@ class TgSearchAppBar extends StatefulWidget implements PreferredSizeWidget {
   final ValueChanged<String> onSearch;
   final List<Widget> actions;
   final PreferredSizeWidget? bottom;
+  final Widget? leading;
 
   const TgSearchAppBar({
     super.key,
@@ -581,6 +585,7 @@ class TgSearchAppBar extends StatefulWidget implements PreferredSizeWidget {
     this.hint = 'Search',
     this.actions = const [],
     this.bottom,
+    this.leading,
   });
 
   @override
@@ -611,7 +616,9 @@ class _TgSearchAppBarState extends State<TgSearchAppBar> {
         automaticallyImplyLeading: false,
         leading: _searching
             ? IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'Close search', onPressed: _close)
-            : null,
+            : widget.leading,
+        leadingWidth: !_searching && widget.leading != null ? kProfileLeadingWidth : null,
+        titleSpacing: !_searching && widget.leading != null ? 4 : null,
         title: _searching
             ? TextField(
                 controller: _controller,

@@ -7,6 +7,7 @@ import 'package:revision_deck/models/deck_model.dart';
 import 'package:revision_deck/models/aspirant_profile.dart';
 import 'package:revision_deck/models/schedule_model.dart';
 import 'package:revision_deck/models/history_model.dart';
+import 'package:revision_deck/models/post_model.dart';
 import 'package:revision_deck/models/group_message_model.dart';
 import 'package:revision_deck/models/social_models.dart';
 import 'package:revision_deck/models/user_model.dart';
@@ -17,6 +18,57 @@ import 'package:revision_deck/widgets/tg_bottom_nav.dart';
 import 'package:revision_deck/widgets/tg_widgets.dart';
 
 void main() {
+  group('Threads posts', () {
+    test('PostModel parses the API shape and copies like state', () {
+      final p = PostModel.fromJson({
+        'id': '12',
+        'user_id': 'u1',
+        'user_name': '',
+        'user_avatar': ' ',
+        'exam': 'GATE',
+        'category': 'result',
+        'body': 'Cleared GATE!',
+        'image_url': null,
+        'like_count': '3',
+        'comment_count': 2,
+        'liked': 1,
+        'is_mine': true,
+        'created_at': '2026-12-09T10:00:00Z',
+      });
+      expect(p.id, 12);
+      expect(p.userName, 'Student');
+      expect(p.userAvatar, isNull);
+      expect(p.imageUrl, isNull);
+      expect(p.likeCount, 3);
+      expect(p.liked, isTrue);
+      expect(p.isMine, isTrue);
+      final un = p.copyWith(liked: false, likeCount: 2);
+      expect(un.liked, isFalse);
+      expect(un.likeCount, 2);
+      expect(un.body, p.body);
+      expect(postCategory('result').label, 'Results');
+      expect(postCategory('nope').id, 'general');
+    });
+
+    test('PostComment parses author and delete flags', () {
+      final c = PostComment.fromJson({
+        'id': 5,
+        'post_id': 12,
+        'user_id': 'u2',
+        'user_name': 'Asha',
+        'body': 'Congrats!',
+        'is_mine': false,
+        'is_author': true,
+        'can_delete': true,
+        'created_at': '2026-12-09T10:05:00Z',
+      });
+      expect(c.postId, 12);
+      expect(c.isAuthor, isTrue);
+      expect(c.canDelete, isTrue);
+      expect(c.pending, isFalse);
+    });
+  });
+
   group('practice history helpers', () {
     final now = DateTime(2026, 12, 5, 20);
     test('dayStreak counts consecutive days ending today or yesterday', () {

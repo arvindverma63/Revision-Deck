@@ -15,6 +15,7 @@ export const NAV = [
   { section: 'Content', items: [
     { id: 'decks', label: 'Decks', icon: 'layers' },
     { id: 'groups', label: 'Study groups', icon: 'chat' },
+    { id: 'posts', label: 'Threads', icon: 'activity' },
     { id: 'practice', label: 'Practice', icon: 'target' },
     { id: 'schedules', label: 'Scheduled decks', icon: 'clock' },
   ] },

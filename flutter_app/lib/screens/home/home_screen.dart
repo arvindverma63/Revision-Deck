@@ -17,7 +17,8 @@ import '../groups/groups_screen.dart';
 import '../matching/direct_chat_screen.dart';
 import '../matching/match_screen.dart';
 import '../notifications/notifications_screen.dart';
-import '../settings/settings_screen.dart';
+import '../threads/post_detail_screen.dart';
+import '../threads/threads_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -41,8 +42,8 @@ class _HomeScreenState extends State<HomeScreen> {
     ),
     const GroupsScreen(),
     const MatchScreen(),
+    const ThreadsScreen(),
     const AiGeneratorScreen(),
-    const SettingsScreen(),
   ];
 
   @override
@@ -116,6 +117,13 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     } else if (type == 'group_chat') {
       setState(() => _index = 1);
+    } else if (type == 'post_comment') {
+      final postId = int.tryParse('${data['post_id'] ?? ''}');
+      if (postId != null && postId > 0) {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => PostDetailScreen(postId: postId)));
+      } else {
+        setState(() => _index = 3);
+      }
     }
   }
 
@@ -213,8 +221,8 @@ class _HomeScreenState extends State<HomeScreen> {
               label: 'Partners',
               badge: svc.partnersUnread,
             ),
+            const TgNavItem(icon: Icons.dynamic_feed_outlined, activeIcon: Icons.dynamic_feed, label: 'Threads'),
             const TgNavItem(icon: Icons.auto_awesome_outlined, activeIcon: Icons.auto_awesome, label: 'AI Tutor'),
-            const TgNavItem(icon: Icons.settings_outlined, activeIcon: Icons.settings, label: 'Settings'),
           ],
         ),
       ),

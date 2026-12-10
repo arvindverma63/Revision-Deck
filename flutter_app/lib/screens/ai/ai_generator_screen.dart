@@ -6,6 +6,7 @@ import '../../services/api_service.dart';
 import '../../models/deck_model.dart';
 import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
+import '../../widgets/profile_button.dart';
 import '../../widgets/chat_widgets.dart';
 import '../../widgets/animations.dart';
 import '../profile/aspirant_profile_screen.dart';
@@ -73,6 +74,9 @@ class _AiGeneratorScreenState extends State<AiGeneratorScreen> with SingleTicker
     final onAsk = _tabs.index == 0;
     return Scaffold(
       appBar: AppBar(
+        leading: const TgProfileButton(),
+        leadingWidth: kProfileLeadingWidth,
+        titleSpacing: 4,
         title: const Text('AI Tutor'),
         actions: [
           if (onAsk) ...[

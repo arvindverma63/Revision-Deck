@@ -63,6 +63,7 @@ isolation, struggle to find serious study partners, and lack India-focused revis
 | F7 | Study groups | Create/join/list groups, daily check-in | ✅ (API) |
 | F8 | Group chat | Firestore real-time messages | ⚠️ |
 | F9 | Streaks | User/group streaks | Partial |
+| F10 | Threads | Public feed: posts by topic and exam, photos, likes, comments, report and moderation | ✅ (2026-12-10) |
 
 ### 2.2 Phase 2 (not started)
 - Razorpay payments / premium tier
@@ -154,6 +155,13 @@ except `/auth/verify` and `/health`.
 | GET | `/admin/list?type=payments\|decks\|groups\|practice\|ai_chats\|ai_users\|schedules\|contact&q=&page=&per_page=&user_id=&<filter>=` | Generic paginated lists (`ai_users` takes `days=1\|7\|30\|90`; `contact` takes `status`, `topic`) |
 | POST | `/admin/contact-update` | `{id, status: new\|read\|resolved}` |
 | POST | `/public/contact` | **No auth.** Website contact form `{name, email, topic, message, website(honeypot)}`; 5/hour per IP |
+| GET | `/posts/feed?exam=&category=&mine=1&user_id=&before_id=` | Threads feed, 20 per page → `{posts, has_more, before_id}`; hides posts you reported |
+| GET | `/posts/get?id=` | `{post, comments}` (404 if hidden/deleted) |
+| POST | `/posts/create` | `{body ≤3000, category general\|exam\|result\|doubt\|resource\|motivation, exam, image_url}` → `{post}`; 10/hour |
+| POST | `/posts/like` · `/posts/comment` | `{post_id, liked}` → `{liked, like_count}` / `{post_id, body ≤1000}` → `{comment, comment_count}` (pushes the author) |
+| POST | `/posts/delete` · `/posts/report` | `{post_id}` or `{comment_id}` (own, or post author for comments) / `{post_id, comment_id?, reason}`; 5 reports auto-hide |
+| POST | `/posts/upload-image` | multipart `image` → `{url, thumb_url}` (ImgBB) |
+| POST | `/admin/post-update` | `{id, status: visible\|hidden\|deleted}`; `/admin/list?type=posts` lists them with report counts |
 | GET | `/admin/system` | Config status (booleans only), warnings, PHP/MySQL versions, table sizes, migrations, uploads |
 
 Response shape: `{"success": true, "message": "...", "data": ...}` or `{"success": false, "error": "..."}`.
@@ -349,6 +357,35 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 ---
 
 ## 7. Changelog
+
+### 2026-12-10
+- **Threads: a public feed** where anyone can post about exams, results, doubts, resources, motivation or anything else.
+  - Navigation: Threads replaces the Settings tab, keeping 5 tabs (Decks, Groups, Partners, Threads, AI Tutor).
+    Settings now opens from your profile photo at the left of each main tab's top bar (`TgProfileButton`, `widgets/profile_button.dart`).
+    `TgSearchAppBar` gained `leading`.
+  - Feed (`screens/threads/threads_screen.dart`):
+    - Tabs: *your exam* / Everyone / My posts; category chips; a "What's on your mind" prompt.
+    - Pull to refresh, infinite scroll (`before_id`), and skeleton, empty and error states.
+    - Reloads when `PostService.changed` fires.
+  - Post card (`post_card.dart`):
+    - Author, exam and time; category chip; text that expands with "Show more"; clickable links; photo with pinch-zoom viewer.
+    - Optimistic like with a pop animation; comment count.
+    - ⋮ menu: copy, view profile, delete (own posts) or report with a reason.
+  - Composer (`compose_post_screen.dart`): topic chips with per-topic hints; exam audience chip; up to 3000 characters with a counter;
+    photo from gallery or camera (uploaded to ImgBB first); confirms before discarding.
+  - Post screen (`post_detail_screen.dart`):
+    - Full post plus comments, with an "Author" badge.
+    - Optimistic commenting; long-press a comment to copy, view profile, delete or report.
+    - Handles a deleted post with a 404 state. Can open by id from a push.
+  - Backend:
+    - Migration `022_posts.sql` adds `posts`, `post_likes`, `post_comments`, `post_reports`.
+    - `utils/posts.php`, plus `api/posts/{feed,get,create,like,comment,delete,report,upload_image}.php` (see §3.3).
+    - Rate limits: 10 posts/hour and 30 comments per 10 minutes.
+    - Reported posts are hidden from the reporter, and a post is auto-hidden at 5 reports.
+    - Comment authors' posts get an FCM push `type: post_comment` (tapping it opens the post).
+  - Admin: new **Threads** page (Content section) listing posts with report counts. Status can be set to visible, hidden or deleted.
+    Restoring a post clears its reports (`/admin/post-update`, `/admin/list?type=posts`).
+  - Tests: +2 model tests (34 total, all passing; `flutter analyze` clean).
 
 ### 2026-12-09 (6)
 - **Reply to a message (WhatsApp-style)** in group chats and DMs. Swipe a message right (with a haptic tick) or long-press → Reply.

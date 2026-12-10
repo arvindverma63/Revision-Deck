@@ -101,11 +101,23 @@ class ApiService {
 
   Future<Map<String, dynamic>> me({bool refresh = false}) async {
     if (_me != null && !refresh) return _me!;
-    final res = await get('/users/me');
-    _me = Map<String, dynamic>.from(res.data['data'] as Map);
-    _syncQuotaFromMap(_me);
-    return _me!;
+    // Several widgets ask at startup (each tab's profile button); share one request.
+    if (!refresh && _meInFlight != null) return _meInFlight!;
+    final f = () async {
+      final res = await get('/users/me');
+      _me = Map<String, dynamic>.from(res.data['data'] as Map);
+      _syncQuotaFromMap(_me);
+      return _me!;
+    }();
+    _meInFlight = f;
+    try {
+      return await f;
+    } finally {
+      if (identical(_meInFlight, f)) _meInFlight = null;
+    }
   }
+
+  Future<Map<String, dynamic>>? _meInFlight;
 
   Future<AiQuota?> refreshAiQuota() async {
     try {
