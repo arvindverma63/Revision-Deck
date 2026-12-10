@@ -50,7 +50,11 @@ const ADMIN_LISTS = [
     ],
     'ai_chats' => [
         'select'  => 'c.id, c.topic, c.exam, c.created_at, c.updated_at, c.user_id, u.name, u.avatar_url,
-                      (SELECT COUNT(*) FROM ai_messages m WHERE m.chat_id = c.id) AS messages',
+                      (SELECT COUNT(*) FROM ai_messages m WHERE m.chat_id = c.id) AS messages,
+                      (SELECT COUNT(*) FROM ai_messages m WHERE m.chat_id = c.id AND m.role = \'user\'
+                         AND m.content LIKE \'[Photo of a question%\') AS photos,
+                      (SELECT COUNT(*) FROM ai_messages m WHERE m.chat_id = c.id AND m.role = \'user\'
+                         AND m.display LIKE \'📷%\' AND m.content NOT LIKE \'[Photo of a question%\') AS scans',
         'from'    => 'ai_chats c LEFT JOIN users u ON u.id = c.user_id',
         'search'  => ['c.topic', 'c.exam', 'u.name'],
         'filters' => [],
@@ -90,6 +94,17 @@ const ADMIN_LISTS = [
         'user'    => 'p.user_id',
         'order'   => 'p.created_at DESC',
     ],
+    'post_comments' => [
+        'select'  => "c.id, c.post_id, c.parent_id, c.body, c.image_url, c.like_count, c.status, c.created_at,
+                      c.user_id, u.name, u.avatar_url, LEFT(p.body, 140) AS post_body, p.status AS post_status,
+                      (SELECT COUNT(*) FROM post_reports r WHERE r.comment_id = c.id) AS reports",
+        'from'    => 'post_comments c LEFT JOIN users u ON u.id = c.user_id LEFT JOIN posts p ON p.id = c.post_id',
+        'search'  => ['c.body', 'u.name', 'p.body'],
+        'filters' => ['status' => ['col' => 'c.status', 'values' => ['visible', 'hidden', 'deleted']],
+                      'post_id' => ['col' => 'c.post_id', 'values' => null]],
+        'user'    => 'c.user_id',
+        'order'   => 'c.created_at DESC',
+    ],
     'schedules' => [
         'select'  => 's.id, s.topic, s.exam, s.quantity, s.level, s.frequency, s.local_time, s.weekday, s.active,
                       s.next_run_at, s.last_run_at, s.created_at, s.user_id, u.name, u.avatar_url',
@@ -117,6 +132,11 @@ if ($q !== '') {
 }
 foreach ($cfg['filters'] as $key => $f) {
     $v = (string) ($_GET[$key] ?? '');
+    // values = null means any positive id (bound as a parameter).
+    if ($f['values'] === null) {
+        if ((int) $v > 0) { $where[] = $f['col'] . ' = ?'; $params[] = (int) $v; }
+        continue;
+    }
     if ($v !== '' && in_array($v, $f['values'], true)) {
         $where[]  = $f['col'] . ' = ?';
         $params[] = $v;

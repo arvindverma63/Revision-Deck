@@ -120,6 +120,7 @@ match (true) {
     $uri === '/api/admin/list'                 && $method === 'GET'  => require 'api/admin/list.php',
     $uri === '/api/admin/contact-update'       && $method === 'POST' => require 'api/admin/contact_update.php',
     $uri === '/api/admin/post-update'          && $method === 'POST' => require 'api/admin/post_update.php',
+    $uri === '/api/admin/comment-update'       && $method === 'POST' => require 'api/admin/comment_update.php',
     $uri === '/api/public/contact'             && $method === 'POST' => require 'api/public/contact.php',
     $uri === '/api/admin/system'               && $method === 'GET'  => require 'api/admin/system.php',
     $uri === '/health'                                          => sendSuccess([], 'Server is running'),

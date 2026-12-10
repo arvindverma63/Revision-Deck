@@ -4,7 +4,7 @@ import * as ui from '../ui.js';
 
 export const title = 'Dashboard';
 
-const METRICS = [['signups', 'Sign-ups'], ['active', 'Active users'], ['practice', 'Practice'], ['ai', 'AI requests'], ['messages', 'Messages']];
+const METRICS = [['signups', 'Sign-ups'], ['active', 'Active users'], ['practice', 'Practice'], ['ai', 'AI requests'], ['messages', 'Messages'], ['threads', 'Threads']];
 let metric = 'signups';
 
 export async function render(el, ctx) {
@@ -12,6 +12,8 @@ export async function render(el, ctx) {
   const u = s.users, c = s.content, r = s.revenue, ai = s.ai_today;
   setBadge('users', u.new_today);
   setBadge('inbox', c.contact_new);
+  const t = s.threads || {}, ph = s.photo_doubts || {};
+  setBadge('posts', (+t.reported_posts || 0) + (+t.reported_comments || 0));
 
   el.innerHTML = `
     ${ui.pageHead('Dashboard', `Live overview of RevisionDeck · updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`)}
@@ -22,6 +24,9 @@ export async function render(el, ctx) {
       ${ui.kpi({ label: 'Revenue', value: ui.rupees(r.total_paise), icon: 'rupee', tone: 'ok', note: `${ui.rupees(r.paise_30d)} in last 30 days` })}
       ${ui.kpi({ label: 'AI requests today', value: ui.num(ai.chat + ai.deck + ai.quiz), icon: 'spark', tone: 'warn', note: `${ui.num(ai.users)} users · ${ui.num(ai.chat)} chat · ${ui.num(ai.deck)} deck · ${ui.num(ai.quiz)} quiz` })}
       ${ui.kpi({ label: 'Practice sessions', value: ui.num(c.practice_sessions), icon: 'target', note: `${ui.num(c.practice_7d)} this week · ${ui.num(c.cards_practised)} cards` })}
+      ${ui.kpi({ label: 'Threads today', value: ui.num((+t.posts_today || 0) + (+t.comments_today || 0)), icon: 'activity',
+          tone: (+t.reported_posts || 0) + (+t.reported_comments || 0) ? 'warn' : '',
+          note: `${ui.num(t.posts_today)} posts · ${ui.num(t.comments_today)} comments${(+t.reported_posts || 0) + (+t.reported_comments || 0) ? ` · <a href="#/posts">${ui.num(+t.reported_posts + +t.reported_comments)} to review</a>` : ''}` })}
     </div>
 
     <div class="grid g-2-1 mb">
@@ -53,7 +58,8 @@ export async function render(el, ctx) {
         ${[['Decks', c.decks], ['Public decks', c.public_decks], ['Cards', c.cards], ['Subject boxes', c.boxes],
            ['Study groups', c.groups], ['Group messages', c.group_messages], ['Direct messages', c.direct_messages],
            ['Polls & quizzes', c.polls], ['Partner connections', c.matches_accepted], ['Live stories', c.active_stories],
-           ['AI tutor chats', c.ai_chats], ['Active schedules', c.schedules_active]]
+           ['AI tutor chats', c.ai_chats], ['Photo doubts (AI vision)', ph.vision_total], ['Scanned questions (OCR)', ph.scan_total],
+           ['Threads posts', t.posts], ['Threads comments', t.comments], ['Active schedules', c.schedules_active]]
           .map(([k, v]) => `<div><span>${k}</span><b>${ui.num(v)}</b></div>`).join('')}</div>`)}
     </div>
 
