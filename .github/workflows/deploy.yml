@@ -34,12 +34,20 @@ jobs:
             echo "==> webroot: $WEBROOT"; ls -la "$WEBROOT" | head -40
             echo "==> website/: $(ls "$WEBROOT/website" 2>&1 | tr '\n' ' ')"
 
+            # Prefer the local MySQL socket (no network hop) when MySQL runs on this machine;
+            # otherwise keep the remote hostname. One test connection.
+            DB_HOST=srv2109.hstgr.io
+            if mysql -h localhost -u u527601478_revision -p"$DB_PASS" u527601478_revision -N -s -e "SELECT 1" >/dev/null 2>&1; then
+              DB_HOST=localhost
+            fi
+            echo "==> DB_HOST=$DB_HOST"
+
             # Write .env (not in git so must be created here)
-            printf "DB_HOST=srv2109.hstgr.io\nDB_PORT=3306\nDB_NAME=u527601478_revision\nDB_USER=u527601478_revision\nDB_PASS=$DB_PASS\nFIREBASE_PROJECT_ID=revision-8f4f9\nGEMINI_API_KEY=$GEMINI_API_KEY\nGROQ_API_KEY=$GROQ_API_KEY\nAPP_URL=https://revision.fakepicker.com\nJWT_SECRET=$JWT_SECRET\nFIREBASE_SERVICE_ACCOUNT_B64=$FIREBASE_SERVICE_ACCOUNT_B64\nIMGBB_API_KEY=$IMGBB_API_KEY\nRAZORPAY_KEY_ID=$RAZORPAY_KEY_ID\nRAZORPAY_KEY_SECRET=$RAZORPAY_KEY_SECRET\nADMIN_PASSWORD=$ADMIN_PASSWORD\n" > "$BACKEND/.env"
+            printf "DB_HOST=$DB_HOST\nDB_PORT=3306\nDB_NAME=u527601478_revision\nDB_USER=u527601478_revision\nDB_PASS=$DB_PASS\nFIREBASE_PROJECT_ID=revision-8f4f9\nGEMINI_API_KEY=$GEMINI_API_KEY\nGROQ_API_KEY=$GROQ_API_KEY\nAPP_URL=https://revision.fakepicker.com\nJWT_SECRET=$JWT_SECRET\nFIREBASE_SERVICE_ACCOUNT_B64=$FIREBASE_SERVICE_ACCOUNT_B64\nIMGBB_API_KEY=$IMGBB_API_KEY\nRAZORPAY_KEY_ID=$RAZORPAY_KEY_ID\nRAZORPAY_KEY_SECRET=$RAZORPAY_KEY_SECRET\nADMIN_PASSWORD=$ADMIN_PASSWORD\n" > "$BACKEND/.env"
             echo "==> .env written"
 
             # Import schema if the database is empty
-            MYSQL="mysql -h srv2109.hstgr.io -u u527601478_revision -p$DB_PASS u527601478_revision"
+            MYSQL="mysql -h $DB_HOST -u u527601478_revision -p$DB_PASS u527601478_revision"
             COUNT=$($MYSQL -N -s -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='u527601478_revision';")
             echo "==> existing tables: $COUNT"
             if [ "$COUNT" -eq 0 ]; then
