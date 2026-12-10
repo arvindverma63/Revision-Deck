@@ -360,6 +360,13 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 
 ## 7. Changelog
 
+### 2026-12-10 (6)
+- **Release APK fix: Google sign-in and all network calls failed.**
+  - The main `AndroidManifest.xml` had no `INTERNET` permission. Flutter adds it only to the debug and profile manifests, so release builds couldn't reach Google, Firebase or the API (pages stayed on loading skeletons). It's added now.
+  - `proguard-rules.pro` keeps `androidx.credentials.playservices.**` and `googleid.**` so R8 can't strip the Credential Manager provider.
+  - Verified: a fresh install of the release APK on the emulator opens Google's "Choose an account" sheet.
+  - Release builds are still **signed with the debug key** (`build.gradle.kts`). Before Play Store upload, create an upload keystore and add its SHA-1/SHA-256 **and** the Play App Signing SHA-1 to Firebase, or Google sign-in will fail for store installs.
+
 ### 2026-12-10 (5)
 - **AI Tutor → Flashcards tab redesigned** (`ai_generator_screen.dart`, `FlashcardGenerator`):
   - Everything sits in one rounded "Create flashcards" card: an icon header, a pill toggle (From notes / From a topic), and a filled, outlined input.
