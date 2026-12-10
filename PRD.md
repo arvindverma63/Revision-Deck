@@ -386,6 +386,14 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
   - Admin: new **Threads** page (Content section) listing posts with report counts. Status can be set to visible, hidden or deleted.
     Restoring a post clears its reports (`/admin/post-update`, `/admin/list?type=posts`).
   - Tests: +2 model tests (34 total, all passing; `flutter analyze` clean).
+  - Deployed (run 48557221389, migration 022 applied). Verified on production with the test account:
+    - The full cycle works: feed, create, get, like/unlike, comment, filtered and "mine" feeds, delete comment, delete post. After deletion, get returns 404.
+    - Empty posts are rejected (400). Upload with no file returns 400. The admin route returns 401 without a session.
+    - The post id 1 test post was deleted afterwards.
+- **Sign-in message:** when the device has no Google account, Credential Manager returns "No credentials available".
+  The app now says to add an account in Settings → Passwords & accounts; dismissing the picker shows "Sign-in cancelled".
+- **Dev emulator:** a local AVD `RD_Light` (Android 14, Google APIs x86_64, 2 GB RAM) with a desktop shortcut.
+  Run the app on it with `flutter run -d emulator-5554`. Google sign-in on it needs a Google account added on the emulator.
 
 ### 2026-12-09 (6)
 - **Reply to a message (WhatsApp-style)** in group chats and DMs. Swipe a message right (with a haptic tick) or long-press → Reply.

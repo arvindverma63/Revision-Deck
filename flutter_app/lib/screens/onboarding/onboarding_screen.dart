@@ -105,6 +105,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (s.contains('clientConfigurationError') || s.contains('serverClientId') || s.contains('DEVELOPER_ERROR')) {
       return 'Google sign-in is not set up for this build yet (Firebase SHA-1 / OAuth client).';
     }
+    // Android Credential Manager: the device has no Google account to offer.
+    if (s.contains('No credential')) {
+      return 'No Google account on this device. Add one in Settings → Passwords & accounts, then try again.';
+    }
+    if (s.contains('GoogleSignInExceptionCode.canceled')) return 'Sign-in cancelled.';
     if (e is TimeoutException) return 'The server is taking too long. Check your connection and try again.';
     if (e is DioException) return apiErrorMessage(e);
     if (s.contains('network')) return 'No internet connection. Try again.';
