@@ -28,6 +28,7 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
   String _myName = '';
   String? _myAvatar;
   String _category = '';
+  List<TrendingTag> _tags = [];
 
   List<PostModel> _posts = [];
   bool _loading = true;
@@ -78,6 +79,7 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
       _error = null;
     });
     try {
+      _loadTags();
       final page = await _fetch();
       if (!mounted || seq != _requestSeq) return;
       setState(() {
@@ -188,6 +190,7 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverToBoxAdapter(child: _categoryBar()),
+            if (_tags.isNotEmpty && _scope != _Scope.mine) SliverToBoxAdapter(child: _tagBar()),
             if (_scope != _Scope.mine || _posts.isNotEmpty) SliverToBoxAdapter(child: _composerPrompt()),
             ..._content(bottomPad),
           ],
@@ -266,6 +269,48 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
         ),
       ),
     ];
+  }
+
+  /// Trending hashtags (for your exam on the exam tab). Failures just hide the row.
+  Future<void> _loadTags() async {
+    try {
+      final tags = await PostService(context.read<ApiService>())
+          .trendingTags(exam: _scope == _Scope.myExam ? _myExam : null);
+      if (mounted) setState(() => _tags = tags);
+    } catch (_) {}
+  }
+
+  Widget _tagBar() {
+    final c = context.tg;
+    return SizedBox(
+      height: 40,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(12, 0, 4, 6),
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 6, top: 6),
+            child: Icon(Icons.trending_up, size: 18, color: c.sub),
+          ),
+          for (final t in _tags)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => openTagFeed(context, t.tag),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: kPrimary.withValues(alpha: c.isDark ? 0.18 : 0.08),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Text('#${t.tag}', style: tgStyle(13, w: FontWeight.w600, color: kPrimary)),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _categoryBar() {

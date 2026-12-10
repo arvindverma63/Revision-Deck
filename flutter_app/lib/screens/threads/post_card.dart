@@ -11,6 +11,7 @@ import '../../services/post_service.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/user_profile_sheet.dart';
 import '../groups/group_info_screen.dart' show openChatLink;
+import 'tag_feed_screen.dart';
 
 /// One post in the Threads feed (and at the top of the post screen).
 class PostCard extends StatefulWidget {
@@ -20,7 +21,17 @@ class PostCard extends StatefulWidget {
   final ValueChanged<PostModel>? onChanged; // like count etc. changed
   final VoidCallback? onRemoved; // deleted or reported, so drop it from the list
 
-  const PostCard({super.key, required this.post, this.expanded = false, this.onOpen, this.onChanged, this.onRemoved});
+  final String? currentTag; // on a hashtag's feed, that tag isn't a link
+
+  const PostCard({
+    super.key,
+    required this.post,
+    this.expanded = false,
+    this.onOpen,
+    this.onChanged,
+    this.onRemoved,
+    this.currentTag,
+  });
 
   @override
   State<PostCard> createState() => _PostCardState();
@@ -186,7 +197,7 @@ class _PostCardState extends State<PostCard> with SingleTickerProviderStateMixin
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: Text.rich(
-                    _linkified(context, p.body, textStyle),
+                    threadRichText(context, p.body, textStyle, currentTag: widget.currentTag),
                     maxLines: long ? 6 : null,
                     overflow: long ? TextOverflow.fade : TextOverflow.visible,
                   ),
@@ -235,24 +246,46 @@ class _PostCardState extends State<PostCard> with SingleTickerProviderStateMixin
     );
   }
 
-  TextSpan _linkified(BuildContext context, String text, TextStyle style) {
-    final matches = kUrlRegex.allMatches(text).toList();
-    if (matches.isEmpty) return TextSpan(text: text, style: style);
-    final spans = <InlineSpan>[];
-    var cursor = 0;
-    for (final m in matches) {
-      if (m.start > cursor) spans.add(TextSpan(text: text.substring(cursor, m.start)));
-      final url = m.group(0)!;
-      spans.add(TextSpan(
-        text: url,
-        style: style.copyWith(color: kPrimary),
-        recognizer: TapGestureRecognizer()..onTap = () => openChatLink(context, url),
-      ));
-      cursor = m.end;
-    }
-    if (cursor < text.length) spans.add(TextSpan(text: text.substring(cursor)));
-    return TextSpan(style: style, children: spans);
+}
+
+/// Post / comment text with tappable links and #hashtags (a hashtag opens its feed).
+/// [currentTag] is left plain so a tag's own feed doesn't link to itself.
+TextSpan threadRichText(BuildContext context, String text, TextStyle style, {String? currentTag}) {
+  final hits = <(int, int, String, bool)>[]; // start, end, text, isTag
+  for (final m in kUrlRegex.allMatches(text)) {
+    hits.add((m.start, m.end, m.group(0)!, false));
   }
+  for (final m in kHashtagRegex.allMatches(text)) {
+    final insideUrl = hits.any((h) => !h.$4 && m.start >= h.$1 && m.start < h.$2);
+    if (!insideUrl) hits.add((m.start, m.end, m.group(0)!, true));
+  }
+  if (hits.isEmpty) return TextSpan(text: text, style: style);
+  hits.sort((a, b) => a.$1.compareTo(b.$1));
+
+  final spans = <InlineSpan>[];
+  var cursor = 0;
+  for (final (start, end, value, isTag) in hits) {
+    if (start < cursor) continue;
+    if (start > cursor) spans.add(TextSpan(text: text.substring(cursor, start)));
+    final tag = isTag ? value.substring(1).toLowerCase() : '';
+    if (isTag && tag == currentTag) {
+      spans.add(TextSpan(text: value, style: style.copyWith(color: kPrimary, fontWeight: FontWeight.w600)));
+    } else {
+      spans.add(TextSpan(
+        text: value,
+        style: style.copyWith(color: kPrimary, fontWeight: isTag ? FontWeight.w600 : null),
+        recognizer: TapGestureRecognizer()
+          ..onTap = isTag ? () => openTagFeed(context, tag) : () => openChatLink(context, value),
+      ));
+    }
+    cursor = end;
+  }
+  if (cursor < text.length) spans.add(TextSpan(text: text.substring(cursor)));
+  return TextSpan(style: style, children: spans);
+}
+
+void openTagFeed(BuildContext context, String tag) {
+  Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => TagFeedScreen(tag: tag)));
 }
 
 class _CategoryChip extends StatelessWidget {
@@ -314,7 +347,8 @@ class _ActionButton extends StatelessWidget {
 /// Rounded post photo; tap to view full screen with pinch-zoom.
 class PostImage extends StatelessWidget {
   final String url;
-  const PostImage({super.key, required this.url});
+  final double maxHeight;
+  const PostImage({super.key, required this.url, this.maxHeight = 380});
 
   @override
   Widget build(BuildContext context) {
@@ -342,7 +376,7 @@ class PostImage extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 380, minHeight: 120, minWidth: double.infinity),
+          constraints: BoxConstraints(maxHeight: maxHeight, minHeight: 120, minWidth: double.infinity),
           child: Image.network(
             url,
             fit: BoxFit.cover,

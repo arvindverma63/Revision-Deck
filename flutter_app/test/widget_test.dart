@@ -66,6 +66,44 @@ void main() {
       expect(c.isAuthor, isTrue);
       expect(c.canDelete, isTrue);
       expect(c.pending, isFalse);
+      expect(c.parentId, isNull);
+      expect(c.likeCount, 0);
+    });
+
+    test('PostComment parses reply, photo and like fields', () {
+      final c = PostComment.fromJson({
+        'id': 9,
+        'post_id': 12,
+        'parent_id': 5,
+        'user_id': 'u3',
+        'user_name': 'Ravi',
+        'body': '',
+        'image_url': 'https://i.ibb.co/x/a.png',
+        'like_count': '4',
+        'liked': true,
+        'created_at': '2026-12-09T10:06:00Z',
+      });
+      expect(c.parentId, 5);
+      expect(c.imageUrl, 'https://i.ibb.co/x/a.png');
+      expect(c.likeCount, 4);
+      expect(c.liked, isTrue);
+      final un = c.copyWith(liked: false, likeCount: 3);
+      expect(un.liked, isFalse);
+      expect(un.likeCount, 3);
+      expect(un.parentId, 5);
+    });
+
+    test('threadComments puts replies under their comment; orphans go top-level', () {
+      PostComment cm(int id, [int? parent]) => PostComment(
+            id: id, postId: 1, parentId: parent, userId: 'u', userName: 'U', body: '$id', createdAt: DateTime(2026));
+      final ordered = threadComments([cm(1), cm(2), cm(3, 1), cm(4, 2), cm(5, 1), cm(6, 99)]);
+      expect(ordered.map((c) => c.id), [1, 3, 5, 2, 4, 6]);
+    });
+
+    test('extractHashtags matches the backend rules', () {
+      expect(extractHashtags('Results out! #GATE2027 #gate2027 and #NEET, #परीक्षा a#b #x'),
+          ['gate2027', 'neet', 'परीक्षा']);
+      expect(extractHashtags('no tags here'), isEmpty);
     });
   });
 

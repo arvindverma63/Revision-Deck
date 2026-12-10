@@ -17,13 +17,12 @@ if (!$row) sendError('This post is no longer available', 404);
 $post = formatPostRow($row, $uid);
 
 $cs = $db->prepare(
-    "SELECT c.id, c.post_id, c.user_id, c.body, c.created_at, COALESCE(u.name, '') AS user_name, u.avatar_url AS user_avatar
-     FROM post_comments c LEFT JOIN users u ON u.id = c.user_id
+    commentSelectSql() . "
      WHERE c.post_id = ? AND c.status = 'visible'
        AND NOT EXISTS (SELECT 1 FROM post_reports r WHERE r.post_id = c.post_id AND r.comment_id = c.id AND r.user_id = ?)
-     ORDER BY c.id ASC LIMIT 200"
+     ORDER BY c.id ASC LIMIT 300"
 );
-$cs->execute([$postId, $uid]);
+$cs->execute([$uid, $postId, $uid]);
 $comments = array_map(fn($c) => formatCommentRow($c, $uid, $post['user_id']), $cs->fetchAll());
 
 sendSuccess(['post' => $post, 'comments' => $comments]);

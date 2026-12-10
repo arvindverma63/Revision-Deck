@@ -95,10 +95,15 @@ class PostModel {
 class PostComment {
   final int id;
   final int postId;
+  final int? parentId; // top-level comment this replies to (one level deep)
   final String userId;
   final String userName;
   final String? userAvatar;
   final String body;
+  final String? imageUrl;
+  final String? localImagePath; // while sending
+  final int likeCount;
+  final bool liked;
   final bool isMine;
   final bool isAuthor;
   final bool canDelete;
@@ -108,10 +113,15 @@ class PostComment {
   const PostComment({
     required this.id,
     required this.postId,
+    this.parentId,
     required this.userId,
     required this.userName,
     this.userAvatar,
     required this.body,
+    this.imageUrl,
+    this.localImagePath,
+    this.likeCount = 0,
+    this.liked = false,
     this.isMine = false,
     this.isAuthor = false,
     this.canDelete = false,
@@ -122,19 +132,75 @@ class PostComment {
   factory PostComment.fromJson(Map<String, dynamic> j) {
     final av = (j['user_avatar'] ?? '').toString().trim();
     final name = (j['user_name'] ?? '').toString().trim();
+    final img = (j['image_url'] ?? '').toString().trim();
+    final parent = int.tryParse('${j['parent_id'] ?? ''}');
     return PostComment(
       id: int.tryParse('${j['id']}') ?? 0,
       postId: int.tryParse('${j['post_id']}') ?? 0,
+      parentId: parent != null && parent > 0 ? parent : null,
       userId: (j['user_id'] ?? '').toString(),
       userName: name.isEmpty ? 'Student' : name,
       userAvatar: av.isEmpty ? null : av,
       body: (j['body'] ?? '').toString(),
+      imageUrl: img.isEmpty ? null : img,
+      likeCount: int.tryParse('${j['like_count'] ?? 0}') ?? 0,
+      liked: j['liked'] == true || j['liked'] == 1 || j['liked'] == '1',
       isMine: j['is_mine'] == true,
       isAuthor: j['is_author'] == true,
       canDelete: j['can_delete'] == true,
       createdAt: _parseTime(j['created_at']),
     );
   }
+
+  PostComment copyWith({bool? liked, int? likeCount}) => PostComment(
+        id: id,
+        postId: postId,
+        parentId: parentId,
+        userId: userId,
+        userName: userName,
+        userAvatar: userAvatar,
+        body: body,
+        imageUrl: imageUrl,
+        localImagePath: localImagePath,
+        likeCount: likeCount ?? this.likeCount,
+        liked: liked ?? this.liked,
+        isMine: isMine,
+        isAuthor: isAuthor,
+        canDelete: canDelete,
+        createdAt: createdAt,
+        pending: pending,
+      );
+}
+
+/// Orders comments as threads: each top-level comment followed by its replies (oldest first).
+/// Replies whose parent is gone (deleted or reported) are shown as top-level.
+List<PostComment> threadComments(List<PostComment> comments) {
+  final ids = {for (final c in comments) c.id};
+  final tops = <PostComment>[];
+  final replies = <int, List<PostComment>>{};
+  for (final c in comments) {
+    final p = c.parentId;
+    if (p != null && ids.contains(p)) {
+      (replies[p] ??= []).add(c);
+    } else {
+      tops.add(c);
+    }
+  }
+  return [
+    for (final t in tops) ...[t, ...?replies[t.id]],
+  ];
+}
+
+/// Hashtags in [text], lower-cased and unique, matching the backend's extractHashtags().
+final kHashtagRegex = RegExp(r'(?<![\p{L}\p{M}\p{N}_&])#([\p{L}\p{M}\p{N}_]{2,40})', unicode: true);
+
+List<String> extractHashtags(String text) =>
+    kHashtagRegex.allMatches(text).map((m) => m.group(1)!.toLowerCase()).toSet().toList();
+
+class TrendingTag {
+  final String tag;
+  final int count;
+  const TrendingTag(this.tag, this.count);
 }
 
 class PostFeedPage {

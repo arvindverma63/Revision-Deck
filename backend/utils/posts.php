@@ -42,22 +42,51 @@ function formatPostRow(array $r, string $viewerUid): array {
     ];
 }
 
+/** Columns + joins for a comment row, with the viewer's like state. Bind the viewer uid first. */
+function commentSelectSql(): string {
+    return "SELECT c.id, c.post_id, c.parent_id, c.user_id, c.body, c.image_url, c.like_count, c.created_at,
+                   COALESCE(u.name, '') AS user_name, u.avatar_url AS user_avatar,
+                   EXISTS(SELECT 1 FROM post_comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?) AS liked
+            FROM post_comments c LEFT JOIN users u ON u.id = c.user_id";
+}
+
 function formatCommentRow(array $r, string $viewerUid, string $postOwnerId): array {
     $av   = trim((string) ($r['user_avatar'] ?? ''));
     $name = trim((string) ($r['user_name'] ?? ''));
+    $img  = trim((string) ($r['image_url'] ?? ''));
     $mine = (string) $r['user_id'] === $viewerUid;
     return [
         'id'          => (int) $r['id'],
         'post_id'     => (int) $r['post_id'],
+        'parent_id'   => !empty($r['parent_id']) ? (int) $r['parent_id'] : null,
         'user_id'     => (string) $r['user_id'],
         'user_name'   => $name !== '' ? $name : 'Student',
         'user_avatar' => $av !== '' ? $av : null,
         'body'        => (string) $r['body'],
+        'image_url'   => $img !== '' ? $img : null,
+        'like_count'  => (int) ($r['like_count'] ?? 0),
+        'liked'       => (bool) ($r['liked'] ?? false),
         'is_mine'     => $mine,
         'is_author'   => (string) $r['user_id'] === $postOwnerId,
         'can_delete'  => $mine || $postOwnerId === $viewerUid,
         'created_at'  => postIsoTime($r['created_at']),
     ];
+}
+
+/** Hashtags in a text, lower-cased and unique: "#GATE2027 #gate2027" → ['gate2027']. */
+function extractHashtags(string $text): array {
+    if (!preg_match_all('/(?<![\p{L}\p{M}\p{N}_&])#([\p{L}\p{M}\p{N}_]{2,40})/u', $text, $m)) return [];
+    return array_values(array_unique(array_map(fn($t) => mb_strtolower($t, 'UTF-8'), $m[1])));
+}
+
+/** Normalises a tag from user input: strips '#', keeps letters/digits/_ only. */
+function normalizeTag(string $tag): string {
+    $tag = mb_strtolower(ltrim(trim($tag), '#'), 'UTF-8');
+    return preg_match('/^[\p{L}\p{M}\p{N}_]{2,40}$/u', $tag) ? $tag : '';
+}
+
+function isValidImageUrl(string $url): bool {
+    return $url !== '' && preg_match('#^https?://#i', $url) && mb_strlen($url, 'UTF-8') <= 500;
 }
 
 /** Loads a visible post or stops with 404. */
@@ -80,7 +109,7 @@ function recountPost(PDO $db, int $postId): void {
 
 /** Simple per-user rate limit on a table with user_id + created_at. */
 function assertPostRate(PDO $db, string $table, string $uid, int $max, int $minutes, string $what): void {
-    if (!in_array($table, ['posts', 'post_comments', 'post_reports'], true)) return;
+    if (!in_array($table, ['posts', 'post_comments', 'post_reports', 'post_comment_likes'], true)) return;
     $st = $db->prepare("SELECT COUNT(*) FROM $table WHERE user_id = ? AND created_at > UTC_TIMESTAMP() - INTERVAL $minutes MINUTE");
     $st->execute([$uid]);
     if ((int) $st->fetchColumn() >= $max) {

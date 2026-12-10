@@ -160,6 +160,8 @@ except `/auth/verify` and `/health`.
 | POST | `/posts/create` | `{body ≤3000, category general\|exam\|result\|doubt\|resource\|motivation, exam, image_url}` → `{post}`; 10/hour |
 | POST | `/posts/like` · `/posts/comment` | `{post_id, liked}` → `{liked, like_count}` / `{post_id, body ≤1000}` → `{comment, comment_count}` (pushes the author) |
 | POST | `/posts/delete` · `/posts/report` | `{post_id}` or `{comment_id}` (own, or post author for comments) / `{post_id, comment_id?, reason}`; 5 reports auto-hide |
+| POST | `/posts/comment-like` | `{comment_id, liked}` → `{liked, like_count}`. `/posts/comment` also takes `parent_id` (reply) and `image_url` |
+| GET | `/posts/tags?exam=` | Trending hashtags (30 days, top 15) → `{tags: [{tag, count}]}`. `/posts/feed?tag=` filters by hashtag |
 | POST | `/posts/upload-image` | multipart `image` → `{url, thumb_url}` (ImgBB) |
 | POST | `/admin/post-update` | `{id, status: visible\|hidden\|deleted}`; `/admin/list?type=posts` lists them with report counts |
 | GET | `/admin/system` | Config status (booleans only), warnings, PHP/MySQL versions, table sizes, migrations, uploads |
@@ -357,6 +359,23 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 ---
 
 ## 7. Changelog
+
+### 2026-12-10 (2)
+- **Threads comments: replies, likes, photos.**
+  - Replies are one level deep, like Instagram. Replying to a reply attaches to the same top-level comment, shown indented under it.
+    A "Replying to …" bar sits above the input.
+  - ❤ likes on each comment, with optimistic updates. A photo button in the comment input uploads via `/posts/upload-image`.
+  - Long-press a comment for Reply, Copy, View profile, Delete or Report.
+  - Backend: migration `023_post_comment_extras.sql` adds `post_comments.parent_id`, `image_url` and `like_count`, plus the `post_comment_likes` table.
+    `/posts/comment` takes `parent_id` and `image_url`, and pushes both the person replied to and the post author.
+    New `POST /posts/comment-like {comment_id, liked}`. `/posts/get` returns `parent_id`, `image_url`, `like_count` and `liked` per comment.
+- **#Hashtags.**
+  - Tappable in posts and comments (`threadRichText` in `post_card.dart`, alongside links). Tapping one opens `TagFeedScreen`, which has a "post with this tag" button.
+  - The Threads tab shows a trending-tags row: `GET /posts/tags?exam=` returns the top 15 tags from the last 30 days.
+  - `GET /posts/feed?tag=` filters by whole hashtag. Tags allow letters, digits, `_` and combining marks, so Hindi tags work.
+  - The composer hint suggests adding #tags.
+- **Seed content:** 10 sample posts with generated images (ids 2–11), posted from the test account.
+- Tests: +3 (37 total).
 
 ### 2026-12-10
 - **Threads: a public feed** where anyone can post about exams, results, doubts, resources, motivation or anything else.

@@ -13,10 +13,18 @@ class PostService {
 
   Map<String, dynamic> _data(Response res) => Map<String, dynamic>.from(res.data['data'] as Map);
 
-  Future<PostFeedPage> feed({String? exam, String? category, bool mine = false, String? userId, int? beforeId}) async {
+  Future<PostFeedPage> feed({
+    String? exam,
+    String? category,
+    String? tag,
+    bool mine = false,
+    String? userId,
+    int? beforeId,
+  }) async {
     final res = await api.get('/posts/feed', params: {
       if (exam != null && exam.isNotEmpty) 'exam': exam,
       if (category != null && category.isNotEmpty) 'category': category,
+      if (tag != null && tag.isNotEmpty) 'tag': tag,
       if (mine) 'mine': 1,
       if (userId != null && userId.isNotEmpty) 'user_id': userId,
       if (beforeId != null && beforeId > 0) 'before_id': beforeId,
@@ -59,12 +67,32 @@ class PostService {
     return (d['liked'] == true, int.tryParse('${d['like_count'] ?? 0}') ?? 0);
   }
 
-  Future<(PostComment, int)> comment(int postId, String body) async {
-    final d = _data(await api.post('/posts/comment', {'post_id': postId, 'body': body}));
+  Future<(PostComment, int)> comment(int postId, String body, {int? parentId, String? imageUrl}) async {
+    final d = _data(await api.post('/posts/comment', {
+      'post_id': postId,
+      'body': body,
+      if (parentId != null) 'parent_id': parentId,
+      if (imageUrl != null && imageUrl.isNotEmpty) 'image_url': imageUrl,
+    }));
     return (
       PostComment.fromJson(Map<String, dynamic>.from(d['comment'] as Map)),
       int.tryParse('${d['comment_count'] ?? 0}') ?? 0,
     );
+  }
+
+  Future<(bool, int)> setCommentLiked(int commentId, bool liked) async {
+    final d = _data(await api.post('/posts/comment-like', {'comment_id': commentId, 'liked': liked}));
+    return (d['liked'] == true, int.tryParse('${d['like_count'] ?? 0}') ?? 0);
+  }
+
+  /// Trending hashtags from the last 30 days (optionally for one exam).
+  Future<List<TrendingTag>> trendingTags({String? exam}) async {
+    final d = _data(await api.get('/posts/tags', params: {if (exam != null && exam.isNotEmpty) 'exam': exam}));
+    return ((d['tags'] as List?) ?? const [])
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .map((m) => TrendingTag((m['tag'] ?? '').toString(), int.tryParse('${m['count'] ?? 0}') ?? 0))
+        .where((t) => t.tag.isNotEmpty)
+        .toList();
   }
 
   Future<void> deletePost(int postId) async {

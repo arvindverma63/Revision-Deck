@@ -15,7 +15,13 @@ import '../../widgets/tg_widgets.dart';
 class ComposePostScreen extends StatefulWidget {
   final String defaultExam;
   final String initialCategory;
-  const ComposePostScreen({super.key, this.defaultExam = '', this.initialCategory = 'general'});
+  final String initialText;
+  const ComposePostScreen({
+    super.key,
+    this.defaultExam = '',
+    this.initialCategory = 'general',
+    this.initialText = '',
+  });
 
   @override
   State<ComposePostScreen> createState() => _ComposePostScreenState();
@@ -23,7 +29,7 @@ class ComposePostScreen extends StatefulWidget {
 
 class _ComposePostScreenState extends State<ComposePostScreen> {
   static const _maxChars = 3000;
-  final _text = TextEditingController();
+  late final _text = TextEditingController(text: widget.initialText);
   final _picker = ImagePicker();
   late String _category = widget.initialCategory;
   late String _exam = widget.defaultExam;
@@ -33,6 +39,8 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
   String? _myAvatar;
 
   bool get _hasContent => _text.text.trim().isNotEmpty || _imagePath != null;
+  // Only ask before discarding if the user changed something (a prefilled #tag alone doesn't count).
+  bool get _dirty => _text.text.trim() != widget.initialText.trim() || _imagePath != null;
   bool get _canPost => _hasContent && !_posting && _text.text.length <= _maxChars;
 
   @override
@@ -84,7 +92,7 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
   }
 
   Future<bool> _confirmDiscard() async {
-    if (!_hasContent || _posting) return !_posting;
+    if (!_dirty || _posting) return !_posting;
     return confirmTg(context,
         title: 'Discard post?', message: "What you've written will be lost.", confirmLabel: 'Discard', danger: true);
   }
@@ -94,7 +102,7 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
     final c = context.tg;
     final len = _text.text.length;
     return PopScope(
-      canPop: !_hasContent && !_posting,
+      canPop: !_dirty && !_posting,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         if (await _confirmDiscard() && context.mounted) Navigator.pop(context);
@@ -275,7 +283,7 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
         'doubt' => 'Ask your doubt. Add a photo of the question if it helps…',
         'resource' => 'Share a useful book, video, notes or link…',
         'motivation' => 'Share what keeps you going…',
-        _ => 'What do you want to share?',
+        _ => 'What do you want to share? Add #tags so others can find it.',
       };
 }
 

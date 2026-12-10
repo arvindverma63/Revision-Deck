@@ -1,5 +1,5 @@
 <?php
-// GET /api/posts/feed?exam=&category=&mine=1&user_id=&before_id=
+// GET /api/posts/feed?exam=&category=&tag=&mine=1&user_id=&before_id=
 // Newest first, 20 per page. Posts the viewer reported are left out.
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/auth.php';
@@ -21,6 +21,13 @@ $params = [$uid, $uid];
 if ($exam !== '')     { $where[] = 'p.exam = ?';     $params[] = mb_substr($exam, 0, 60); }
 if ($category !== '' && in_array($category, POST_CATEGORIES, true)) { $where[] = 'p.category = ?'; $params[] = $category; }
 if ($authorId !== '') { $where[] = 'p.user_id = ?';  $params[] = $authorId; }
+$tag = normalizeTag((string) ($_GET['tag'] ?? ''));
+if ($tag !== '') {
+    // Whole hashtag only: #gate matches "#gate " and "#gate," but not "#gate2027". Case-insensitive via the column collation.
+    $where[]  = 'p.body LIKE ? AND p.body REGEXP ?';
+    $params[] = '%#' . $tag . '%';
+    $params[] = '#' . $tag . '([^[:alnum:]_]|$)';
+}
 if ($beforeId > 0)    { $where[] = 'p.id < ?';       $params[] = $beforeId; }
 
 $st = $db->prepare(postSelectSql() . ' WHERE ' . implode(' AND ', $where) . ' ORDER BY p.id DESC LIMIT ' . ($limit + 1));

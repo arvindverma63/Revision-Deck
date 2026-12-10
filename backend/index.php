@@ -38,6 +38,8 @@ match (true) {
     $uri === '/api/posts/create'               && $method === 'POST' => require 'api/posts/create.php',
     $uri === '/api/posts/like'                 && $method === 'POST' => require 'api/posts/like.php',
     $uri === '/api/posts/comment'              && $method === 'POST' => require 'api/posts/comment.php',
+    $uri === '/api/posts/comment-like'         && $method === 'POST' => require 'api/posts/comment_like.php',
+    $uri === '/api/posts/tags'                 && $method === 'GET'  => require 'api/posts/tags.php',
     $uri === '/api/posts/delete'               && $method === 'POST' => require 'api/posts/delete.php',
     $uri === '/api/posts/report'               && $method === 'POST' => require 'api/posts/report.php',
     $uri === '/api/posts/upload-image'         && $method === 'POST' => require 'api/posts/upload_image.php',
