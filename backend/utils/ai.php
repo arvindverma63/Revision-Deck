@@ -79,12 +79,38 @@ function groqVision(array $messages, string $prompt, string $mime, string $base6
         ['type' => 'text', 'text' => $prompt],
         ['type' => 'image_url', 'image_url' => ['url' => "data:$mime;base64,$base64"]],
     ]];
-    return groqRequest([
-        'model'       => $_ENV['GROQ_VISION_MODEL'] ?? 'meta-llama/llama-4-scout-17b-16e-instruct',
-        'messages'    => $messages,
-        'temperature' => 0.4,
-        'max_tokens'  => $maxTokens,
-    ], 90);
+    // Groq retires vision models often, so try a short list (GROQ_VISION_MODEL first when set).
+    $models = array_values(array_unique(array_filter([
+        $_ENV['GROQ_VISION_MODEL'] ?? null,
+        'qwen/qwen3.8-27b',
+        'qwen/qwen3.6-27b',
+        'meta-llama/llama-4-maverick-17b-128e-instruct',
+    ])));
+    $errors = [];
+    foreach ($models as $model) {
+        $payload = [
+            'model'       => $model,
+            'messages'    => $messages,
+            'temperature' => 0.4,
+            'max_tokens'  => $maxTokens,
+        ];
+        // Qwen models think out loud by default; keep that out of the answer.
+        if (str_starts_with($model, 'qwen/')) $payload['reasoning_format'] = 'hidden';
+        try {
+            return stripThinking(groqRequest($payload, 90));
+        } catch (RuntimeException $e) {
+            $errors[] = "$model: " . $e->getMessage();
+            // Only move on when the model itself is unavailable; other errors won't change.
+            if (!preg_match('/does not exist|not have access|decommissioned|not supported|reasoning_format/i', $e->getMessage())) break;
+        }
+    }
+    throw new RuntimeException(implode(' | ', $errors));
+}
+
+/** Removes a leading <think>…</think> block some models emit. */
+function stripThinking(string $text): string {
+    $clean = trim(preg_replace('/^\s*<think>.*?<\/think>/s', '', $text));
+    return $clean !== '' ? $clean : $text;
 }
 
 /**
