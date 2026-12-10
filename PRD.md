@@ -360,6 +360,20 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 
 ## 7. Changelog
 
+### 2026-12-10 (7)
+- **Admin console shows the new features.**
+  - `/admin/stats` returns `threads` (posts, comments, replies, photo comments, likes, reported/hidden counts, posters in 7 days, top 12 hashtags over 30 days) and `photo_doubts`.
+    - Vision photos are user messages whose content starts `[Photo of a question`.
+    - OCR scans have `display` starting with 📷 and are not vision.
+  - The daily series has a `threads` metric (posts + comments).
+  - Threads page: KPI row, a "Trending hashtags" card (click a tag to search it), and **Posts | Comments** tabs.
+    - Comments list: `list.php?type=post_comments`, with an optional `post_id` filter where `values: null` means any positive id. It shows reply vs comment, the photo, likes, reports and a snippet of the parent post.
+    - Status changes go through `POST /api/admin/comment-update`, which recounts the post's `comment_count` and clears reports on restore.
+    - Post bodies highlight #tags, and a post's 💬 count links to its comments.
+    - The sidebar badge counts reported posts + comments.
+  - AI usage page: a "Photo doubts" card (vision today/all time, OCR scans today/all time, students in 30 days), and 📷/🔍 badges on recent tutor chats.
+  - Dashboard: a "Threads today" KPI with a link to items to review, a Threads chart metric, and photo-doubt and Threads rows under App content.
+
 ### 2026-12-10 (6)
 - **Release APK fix: Google sign-in and all network calls failed.**
   - The main `AndroidManifest.xml` had no `INTERNET` permission. Flutter adds it only to the debug and profile manifests, so release builds couldn't reach Google, Firebase or the API (pages stayed on loading skeletons). It's added now.
