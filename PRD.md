@@ -360,6 +360,30 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 
 ## 7. Changelog
 
+### 2026-12-10 (5)
+- **AI Tutor → Flashcards tab redesigned** (`ai_generator_screen.dart`, `FlashcardGenerator`):
+  - Everything sits in one rounded "Create flashcards" card: an icon header, a pill toggle (From notes / From a topic), and a filled, outlined input.
+  - Notes mode shows a character counter (40 minimum) with Paste and Clear. Topic mode has a search-style field and "Suggested for <exam>" chips.
+  - The card count is a segmented 10/15/20 picker. The button reads "Generate N flashcards", and the profile hint has an icon.
+  - Before anything is generated, a 3-step "How it works" strip shows. Results show a "N flashcards ready" header with "Save as deck", and each card is its own rounded tile with the answer in an inset box.
+  - The AI deck builder moved to an "Automate" section as "Scheduled decks".
+
+### 2026-12-10 (4)
+- **Photo doubts for handwriting and diagrams.**
+  - `POST /api/ai/solve-photo` (multipart: `image`, `exam`, `chat_id` | `history` JSON, optional `note`). Max 3 MB; JPG, PNG or WebP. Costs **2 chat credits**.
+  - The photo goes to a Groq vision model with the existing key, trying `GROQ_VISION_MODEL` (if set), then `qwen/qwen3.8-27b`, `qwen/qwen3.6-27b` and `llama-4-maverick`.
+    Llama 4 Scout is no longer available to this key. Gemini is the fallback, but the server's `GEMINI_API_KEY` is **invalid** (6.1).
+  - The reply starts with `Question: <transcription>`. The photo isn't stored; the saved chat keeps the transcription, so follow-ups work.
+  - The test account's error replies include the provider errors.
+  - Shared tutor helpers moved to `backend/utils/ai_chat.php` (system prompt, history, saving a turn, `chatTopic`), and `solve_doubt.php` now uses them.
+  - App: the scan screen has a "Handwritten or a diagram? Send photo (2 credits)" button, also shown when no printed text is found. `ScanQuestionScreen` returns a `ScanResult` (text or photo).
+    `DoubtSolverScreenState.askPhoto()` handles it, with Retry. `ApiService.postMultipart` now syncs `ai_quota`.
+- **Incident: API down with "Database connection failed".** Hostinger caps the DB user at **500 connections per hour**, and every PHP request opened one. With no FCM secret, an open app polled `/chat/updates` every 6s (about 600 an hour) and an open chat every 4s, so two devices hit the cap.
+  - `getDB()` now uses `PDO::ATTR_PERSISTENT` to reuse one connection per PHP worker.
+  - Home sync polls every 20s, chat screens every 5s (instead of 4s), and both skip polling while the app is in the background.
+  - Deploy runs all migrations and the test-user seed over **one** `mysql --force` connection instead of about 25.
+  - If it happens again, the cap resets within the hour. Adding `FIREBASE_SERVICE_ACCOUNT_B64` (push instead of polling) is the real long-term fix.
+
 ### 2026-12-10 (3)
 - **Scan a question (photo doubt solving), free.**
   - On-device OCR with Google ML Kit (`google_mlkit_text_recognition`), English plus Hindi (Devanagari).
