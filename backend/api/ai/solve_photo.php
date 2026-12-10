@@ -69,7 +69,9 @@ foreach (['groq', 'gemini'] as $provider) {
 }
 if ($answer === null) {
     error_log('solve-photo failed: ' . implode(' | ', $errors));
-    sendError("Couldn't read this photo right now. Please try again in a minute.", 422);
+    // The test account sees provider errors to make deploy checks debuggable.
+    $detail = $uid === TEST_UID ? ' [' . implode(' | ', $errors) . ']' : '';
+    sendError("Couldn't read this photo right now. Please try again in a minute.$detail", 422);
 }
 
 $display  = mb_substr('📷 ' . ($note !== '' ? $note : 'Photo question'), 0, 300);
