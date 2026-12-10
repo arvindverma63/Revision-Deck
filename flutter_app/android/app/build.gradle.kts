@@ -53,4 +53,6 @@ flutter {
 dependencies {
     // Required by flutter_local_notifications for scheduled notifications.
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // On-device OCR for "Scan a question": Latin comes with the plugin; add Hindi/Marathi (Devanagari).
+    implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
 }

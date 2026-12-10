@@ -360,6 +360,18 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 
 ## 7. Changelog
 
+### 2026-12-10 (3)
+- **Scan a question (photo doubt solving), free.**
+  - On-device OCR with Google ML Kit (`google_mlkit_text_recognition`), English plus Hindi (Devanagari).
+    Only the text goes to the existing Groq AI Tutor; the photo never leaves the phone, so there's no new API key or cost.
+  - Entry points in the AI Tutor: a scanner button in the input, and a "Scan a question" quick action (plus a "Past chats" card).
+  - `ScanQuestionScreen` (`screens/ai/scan_question_screen.dart`):
+    - Shows the photo with detected text blocks outlined. Tap a block to include or skip it (for example, the next question). An English/हिंदी toggle re-reads the photo.
+    - The text is editable, to fix garbled symbols, and capped at 2000 characters.
+    - The prompt tells the AI the text came from OCR, to interpret broken notation, and to state the correct option.
+  - Android: `text-recognition-devanagari` added to `app/build.gradle.kts`. `android/app/proguard-rules.pro` has `-dontwarn` rules for the Chinese, Japanese and Korean models, which aren't shipped.
+  - Limits: maths notation and diagrams are read poorly. A "send photo to a vision model" option (free Gemini key) is the planned follow-up.
+
 ### 2026-12-10 (2)
 - **Threads comments: replies, likes, photos.**
   - Replies are one level deep, like Instagram. Replying to a reply attaches to the same top-level comment, shown indented under it.

@@ -9,7 +9,9 @@ import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
 import '../../widgets/animations.dart';
+import 'package:image_picker/image_picker.dart' show ImageSource;
 import 'chat_history_screen.dart';
+import 'scan_question_screen.dart';
 
 const _kSuggestions = {
   'GATE': ['Explain deadlock with an example', 'TCP vs UDP — key differences', 'What is normalization in DBMS?'],
@@ -237,6 +239,32 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
     );
   }
 
+  /// Photo → on-device OCR → editable text → the same text doubt flow (no image leaves the phone).
+  Future<void> scanQuestion() async {
+    if (_thinking) return;
+    ImageSource? source;
+    await showTgActions(context, title: 'Scan a question', actions: [
+      TgAction(Icons.photo_camera_outlined, 'Take a photo', () => source = ImageSource.camera,
+          subtitle: 'Point at one question in your book or paper'),
+      TgAction(Icons.photo_library_outlined, 'Choose from gallery', () => source = ImageSource.gallery,
+          subtitle: 'A screenshot or saved photo'),
+    ]);
+    if (source == null || !mounted) return;
+    final text = await Navigator.of(context, rootNavigator: true).push<String>(
+      MaterialPageRoute(builder: (_) => ScanQuestionScreen(source: source!)),
+    );
+    if (text == null || text.trim().isEmpty || !mounted) return;
+    final shown = text.length > 280 ? '${text.substring(0, 277)}…' : text;
+    ask(
+      'This question was scanned from a photo with OCR, so some symbols may be garbled '
+          '(powers, fractions, subscripts, Greek letters, options running together). Interpret them sensibly '
+          'and briefly say what you assumed if something was unclear. Solve it step by step for ${widget.exam}, '
+          'and if options are given, state the correct option. End with the final answer on its own line.\n\n'
+          'Question:\n$text',
+      '📷 $shown',
+    );
+  }
+
   Future<String?> _pickSubject(String title) async {
     final options = _subjects;
     if (options.isEmpty) {
@@ -262,6 +290,11 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
             onSend: ask,
             enabled: !_thinking,
             hint: 'Ask a doubt…',
+            leading: IconButton(
+              icon: Icon(Icons.document_scanner_outlined, color: context.tg.sub),
+              tooltip: 'Scan a question',
+              onPressed: _thinking ? null : scanQuestion,
+            ),
           ),
         ],
       ),
@@ -284,6 +317,9 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
       (Icons.quiz_outlined, 'Quiz me', '5 quick MCQs', const [Color(0xFFFFCD6A), Color(0xFFFFA85C)], _quiz),
       (Icons.lightbulb_outline, 'Explain', 'Any topic', const [Color(0xFFA0DE7E), Color(0xFF54CB68)], _explain),
       (Icons.route_outlined, 'Revision plan', 'Next 2 weeks', const [Color(0xFF82B1FF), Color(0xFF665FFF)], _strategy),
+      (Icons.document_scanner_outlined, 'Scan a question', 'Photo to answer',
+          const [Color(0xFFFF9AA2), Color(0xFFE5484D)], scanQuestion),
+      (Icons.history, 'Past chats', 'Pick up again', const [Color(0xFFB0BEC5), Color(0xFF607D8B)], showAllChats),
     ];
 
     return ListView(

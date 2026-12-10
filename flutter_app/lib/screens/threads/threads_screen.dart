@@ -201,7 +201,8 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
 
   List<Widget> _content(double bottomPad) {
     if (_loading && _posts.isEmpty) {
-      return [const SliverFillRemaining(hasScrollBody: false, child: TgSkeletonList(count: 4))];
+      // hasScrollBody: true: the skeleton is a ListView, which can't report an intrinsic height.
+      return [const SliverFillRemaining(child: TgSkeletonList(count: 4))];
     }
     if (_error != null && _posts.isEmpty) {
       return [
