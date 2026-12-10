@@ -382,6 +382,7 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
   - `getDB()` now uses `PDO::ATTR_PERSISTENT` to reuse one connection per PHP worker.
   - Home sync polls every 20s, chat screens every 5s (instead of 4s), and both skip polling while the app is in the background.
   - Deploy runs all migrations and the test-user seed over **one** `mysql --force` connection instead of about 25.
+  - Deploy now tests `mysql -h localhost` on the server. It works, so `.env` gets `DB_HOST=localhost` (local socket, no network hop); otherwise it falls back to `srv2109.hstgr.io`. The hourly cap is per DB user, so the hostname doesn't change it.
   - If it happens again, the cap resets within the hour. Adding `FIREBASE_SERVICE_ACCOUNT_B64` (push instead of polling) is the real long-term fix.
 
 ### 2026-12-10 (3)
