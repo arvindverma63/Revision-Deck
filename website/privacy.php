@@ -26,7 +26,7 @@ page_start(['title' => 'Privacy policy', 'desc' => 'How RevisionDeck collects, u
     <h3>Messages to us</h3>
     <p>If you use the contact form on this website, we keep your name, email, topic and message so we can reply, plus a one-way hash of your IP address to block spam.</p>
     <h3>Payments</h3>
-    <p>If you buy Monthly Standard, payment is handled by Razorpay. We receive the order and payment IDs, amount and status. We never see or store your card, UPI or bank details.</p>
+    <p>If you buy Pro, payment is handled by Razorpay. We receive the order and payment IDs, amount and status. We never see or store your card, UPI or bank details.</p>
 
     <h2>2. How we use your information</h2>
     <ul>

@@ -8,6 +8,7 @@ import '../../models/history_model.dart';
 import '../../models/schedule_model.dart' show timeAgo;
 import '../../services/api_service.dart';
 import '../../app_theme.dart';
+import '../../widgets/voice_doubt_sheet.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
 import '../../widgets/animations.dart';
@@ -275,7 +276,16 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
     );
   }
 
-  /// Sends the photo itself to the vision tutor (handwriting, diagrams, maths). Costs 2 chat credits.
+  /// Pro: speak the doubt (Hindi/English); the transcript goes through the normal text flow.
+  Future<void> askByVoice() async {
+    if (_thinking) return;
+    final text = await showVoiceDoubtSheet(context);
+    if (text == null || text.trim().isEmpty || !mounted) return;
+    final shown = text.length > 280 ? '${text.substring(0, 277)}…' : text;
+    ask(text, '🎤 $shown');
+  }
+
+  /// Sends the photo itself to the vision tutor (handwriting, diagrams, maths). Uses the photo-doubt allowance.
   Future<void> askPhoto(String path) async {
     if (_thinking) return;
     const shown = '📷 Photo question';
@@ -338,11 +348,18 @@ class DoubtSolverScreenState extends State<DoubtSolverScreen> with AutomaticKeep
             onSend: ask,
             enabled: !_thinking,
             hint: 'Ask a doubt…',
-            leading: IconButton(
-              icon: Icon(Icons.document_scanner_outlined, color: context.tg.sub),
-              tooltip: 'Scan a question',
-              onPressed: _thinking ? null : scanQuestion,
-            ),
+            leading: Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton(
+                icon: Icon(Icons.document_scanner_outlined, color: context.tg.sub),
+                tooltip: 'Scan a question',
+                onPressed: _thinking ? null : scanQuestion,
+              ),
+              IconButton(
+                icon: Icon(Icons.mic_none_rounded, color: context.tg.sub),
+                tooltip: 'Ask by voice (Pro)',
+                onPressed: _thinking ? null : askByVoice,
+              ),
+            ]),
           ),
         ],
       ),

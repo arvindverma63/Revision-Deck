@@ -143,6 +143,7 @@ class TgListRow extends StatelessWidget {
   final Widget leading;
   final String title;
   final IconData? titleIcon;
+  final Widget? titleBadge;
   final String? subtitle;
   final Widget? subtitleWidget;
   final String? meta;
@@ -158,6 +159,7 @@ class TgListRow extends StatelessWidget {
     required this.leading,
     required this.title,
     this.titleIcon,
+    this.titleBadge,
     this.subtitle,
     this.subtitleWidget,
     this.meta,
@@ -207,7 +209,7 @@ class TgListRow extends StatelessWidget {
                                   Icon(titleIcon, size: 16, color: c.text),
                                   const SizedBox(width: 4),
                                 ],
-                                Expanded(
+                                Flexible(
                                   child: Text(
                                     title,
                                     maxLines: 1,
@@ -215,6 +217,8 @@ class TgListRow extends StatelessWidget {
                                     style: tgStyle(16, w: FontWeight.w500, color: c.text),
                                   ),
                                 ),
+                                if (titleBadge != null) ...[const SizedBox(width: 6), titleBadge!],
+                                const Spacer(),
                                 if (meta != null) ...[
                                   const SizedBox(width: 8),
                                   Text(meta!, style: tgStyle(13, color: metaColor ?? c.sub)),

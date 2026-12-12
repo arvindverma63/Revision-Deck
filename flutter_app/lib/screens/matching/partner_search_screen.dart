@@ -5,6 +5,7 @@ import '../../app_theme.dart';
 import '../../models/user_model.dart';
 import '../../services/api_service.dart';
 import '../../services/chat_service.dart';
+import '../../widgets/pro_widgets.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/tg_widgets.dart';
 import 'direct_chat_screen.dart';
@@ -354,6 +355,7 @@ class _PartnerSearchScreenState extends State<PartnerSearchScreen> {
           child: TgListRow(
             leading: TgAvatar(name: u.name.isNotEmpty ? u.name : '?', imageUrl: u.avatarUrl),
             title: u.name.isNotEmpty ? u.name : 'Student',
+            titleBadge: u.isPro ? const ProBadge(size: 9) : null,
             meta: item.sameField ? 'Same field' : null,
             metaColor: kPrimary,
             subtitle: sub,

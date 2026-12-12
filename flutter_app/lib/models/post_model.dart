@@ -37,6 +37,8 @@ class PostModel {
   final bool liked;
   final bool isMine;
   final DateTime createdAt;
+  final bool userIsPro;
+  final bool isBoosted;
 
   const PostModel({
     required this.id,
@@ -52,6 +54,8 @@ class PostModel {
     this.liked = false,
     this.isMine = false,
     required this.createdAt,
+    this.userIsPro = false,
+    this.isBoosted = false,
   });
 
   factory PostModel.fromJson(Map<String, dynamic> j) {
@@ -72,10 +76,12 @@ class PostModel {
       liked: j['liked'] == true || j['liked'] == 1 || j['liked'] == '1',
       isMine: j['is_mine'] == true,
       createdAt: _parseTime(j['created_at']),
+      userIsPro: j['user_is_pro'] == true,
+      isBoosted: j['is_boosted'] == true,
     );
   }
 
-  PostModel copyWith({bool? liked, int? likeCount, int? commentCount}) => PostModel(
+  PostModel copyWith({bool? liked, int? likeCount, int? commentCount, bool? isBoosted}) => PostModel(
         id: id,
         userId: userId,
         userName: userName,
@@ -89,6 +95,8 @@ class PostModel {
         liked: liked ?? this.liked,
         isMine: isMine,
         createdAt: createdAt,
+        userIsPro: userIsPro,
+        isBoosted: isBoosted ?? this.isBoosted,
       );
 }
 
@@ -109,6 +117,7 @@ class PostComment {
   final bool canDelete;
   final DateTime createdAt;
   final bool pending;
+  final bool userIsPro;
 
   const PostComment({
     required this.id,
@@ -127,6 +136,7 @@ class PostComment {
     this.canDelete = false,
     required this.createdAt,
     this.pending = false,
+    this.userIsPro = false,
   });
 
   factory PostComment.fromJson(Map<String, dynamic> j) {
@@ -149,6 +159,7 @@ class PostComment {
       isAuthor: j['is_author'] == true,
       canDelete: j['can_delete'] == true,
       createdAt: _parseTime(j['created_at']),
+      userIsPro: j['user_is_pro'] == true,
     );
   }
 
@@ -169,6 +180,7 @@ class PostComment {
         canDelete: canDelete,
         createdAt: createdAt,
         pending: pending,
+        userIsPro: userIsPro,
       );
 }
 

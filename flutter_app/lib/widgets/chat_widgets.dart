@@ -11,6 +11,7 @@ import '../models/ai_quota.dart';
 import '../models/group_message_model.dart' show MessageReply;
 import '../models/social_models.dart' show kUrlRegex;
 import '../services/api_service.dart';
+import 'pro_widgets.dart';
 import 'tg_widgets.dart';
 
 const _kMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -1104,14 +1105,14 @@ Future<void> showAiQuotaSheet(BuildContext context) async {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                isPro ? 'Monthly Standard Plan' : 'Free Tier · Daily AI Limits',
+                                isPro ? '${q?.planName ?? 'Pro'} plan' : 'Free Tier · Daily AI Limits',
                                 style: tgStyle(17, w: FontWeight.w600),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 isPro
                                     ? expText
-                                    : '5 quizzes · 5 cards/decks · 10 AI chats per day',
+                                    : 'Basics stay free. Pro unlocks bigger limits.',
                                 style: tgStyle(13.5, color: c.sub),
                               ),
                             ],
@@ -1140,31 +1141,29 @@ Future<void> showAiQuotaSheet(BuildContext context) async {
                       used: q?.chatUsed ?? 0,
                       limit: q?.chatLimit ?? (isPro ? 50 : 10),
                     ),
-                    const SizedBox(height: 14),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: c.bg,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            isPro ? 'Monthly Standard benefits' : 'Upgrade to Monthly Standard (₹50/mo)',
-                            style: tgStyle(13.5, w: FontWeight.w600, color: c.text),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '• 30 AI group quiz questions per day\n'
-                            '• 30 flashcard & deck generations per day\n'
-                            '• 50 AI Tutor doubt chats per day\n'
-                            '• Up to 10 scheduled decks (Free: 3)',
-                            style: tgStyle(12.5, color: c.sub, height: 1.45),
-                          ),
-                        ],
-                      ),
+                    const SizedBox(height: 12),
+                    _QuotaBarRow(
+                      icon: Icons.photo_camera_outlined,
+                      label: 'Photo Doubts',
+                      used: q?.photoUsed ?? 0,
+                      limit: q?.photoLimit ?? (isPro ? 15 : 2),
                     ),
+                    const SizedBox(height: 12),
+                    _QuotaBarRow(
+                      icon: Icons.document_scanner_outlined,
+                      label: 'Notes/PDF → Flashcards',
+                      used: q?.notesUsed ?? 0,
+                      limit: q?.notesLimit ?? (isPro ? 10 : 1),
+                    ),
+                    const SizedBox(height: 12),
+                    _QuotaBarRow(
+                      icon: Icons.timer_outlined,
+                      label: isPro ? 'Mock Tests (per day)' : 'Mock Tests (per week)',
+                      used: q?.mockUsed ?? 0,
+                      limit: q?.mockLimit ?? (isPro ? 5 : 1),
+                    ),
+                    const SizedBox(height: 14),
+                    ProPerksCard(isPro: isPro),
                     const SizedBox(height: 8),
                     Text(
                       'Daily usage resets every day at 00:00 UTC.',
@@ -1172,10 +1171,14 @@ Future<void> showAiQuotaSheet(BuildContext context) async {
                     ),
                     if (!isPro) ...[
                       const SizedBox(height: 14),
-                      _UpgradeProButton(onUpgraded: () {
-                        Navigator.pop(ctx);
-                        showTgSnack(context, 'Welcome to Monthly Standard! Daily limits upgraded.');
-                      }),
+                      FilledButton.icon(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          showProSheet(context);
+                        },
+                        icon: const Icon(Icons.workspace_premium_outlined, size: 19),
+                        label: const Text('See Pro plans · from ₹33/month'),
+                      ),
                     ],
                   ],
                 ),
@@ -1239,15 +1242,17 @@ class _QuotaBarRow extends StatelessWidget {
   }
 }
 
-class _UpgradeProButton extends StatefulWidget {
+class UpgradeProButton extends StatefulWidget {
   final VoidCallback onUpgraded;
-  const _UpgradeProButton({required this.onUpgraded});
+  final String plan; // monthly | yearly
+  final String? label;
+  const UpgradeProButton({super.key, required this.onUpgraded, this.plan = 'monthly', this.label});
 
   @override
-  State<_UpgradeProButton> createState() => _UpgradeProButtonState();
+  State<UpgradeProButton> createState() => _UpgradeProButtonState();
 }
 
-class _UpgradeProButtonState extends State<_UpgradeProButton> {
+class _UpgradeProButtonState extends State<UpgradeProButton> {
   bool _busy = false;
   Razorpay? _razorpay;
   String _pendingOrderId = '';
@@ -1302,7 +1307,7 @@ class _UpgradeProButtonState extends State<_UpgradeProButton> {
     setState(() => _busy = true);
     final api = Provider.of<ApiService>(context, listen: false);
     try {
-      final res = await api.post('/payments/create-order', {});
+      final res = await api.post('/payments/create-order', {'plan': widget.plan});
       final data = Map<String, dynamic>.from(res.data['data'] as Map);
       if (data['already_pro'] == true) {
         await api.me(refresh: true);
@@ -1333,9 +1338,9 @@ class _UpgradeProButtonState extends State<_UpgradeProButton> {
           'currency': currency,
           'order_id': orderId,
           'name': 'RevisionDeck Pro',
-          'description': 'Unlimited AI Tutor, Decks & Group Quizzes',
+          'description': widget.plan == 'yearly' ? 'Yearly Pro · 365 days' : 'Monthly Standard · 30 days',
           if (prefill.isNotEmpty) 'prefill': prefill,
-          'theme': {'color': '#3390EC'},
+          'theme': {'color': '#2563EB'},
         });
         return;
       }
@@ -1401,7 +1406,7 @@ class _UpgradeProButtonState extends State<_UpgradeProButton> {
                   child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                 )
               : const Icon(Icons.workspace_premium_outlined, size: 19),
-          label: const Text('Upgrade to Monthly Standard · ₹50'),
+          label: Text(widget.label ?? (widget.plan == 'yearly' ? 'Get Yearly Pro · ₹399' : 'Get Monthly Pro · ₹50')),
         ),
       ),
     );
@@ -1473,7 +1478,7 @@ class _PaymentVerifyDialogState extends State<_PaymentVerifyDialog> {
             ),
           Text(
             _statusMsg ??
-                'Finish the ₹50 payment in Razorpay, then return here — Pro status updates automatically.',
+                'Finish the payment in Razorpay, then return here. Pro status updates automatically.',
             style: tgStyle(14, color: context.tg.sub, height: 1.4),
           ),
         ],

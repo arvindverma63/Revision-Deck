@@ -32,7 +32,7 @@ page_start(['title' => 'Terms of service', 'desc' => 'The terms that apply when 
     <h2>5. Plans and payments</h2>
     <ul>
       <li>The Free plan costs nothing and includes daily AI limits shown in the app.</li>
-      <li>Monthly Standard costs ₹50 (including applicable taxes) and gives 30 days of higher AI limits from the time of payment. It does not renew automatically.</li>
+      <li>Pro costs ₹50 for 30 days or ₹399 for 365 days (including applicable taxes), counted from the time of payment. It unlocks Pro features and higher AI limits and does not renew automatically. Buying again adds the new days to any time you have left.</li>
       <li>Payments are processed by Razorpay. Prices and limits may change. Changes won't affect a period you've already paid for.</li>
       <li>Refunds are covered by our <a href="/refund">refund &amp; cancellation policy</a>.</li>
     </ul>

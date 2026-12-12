@@ -8,6 +8,7 @@ import '../../models/schedule_model.dart' show timeAgo;
 import '../../models/social_models.dart' show kUrlRegex;
 import '../../services/api_service.dart';
 import '../../services/post_service.dart';
+import '../../widgets/pro_widgets.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/user_profile_sheet.dart';
 import '../groups/group_info_screen.dart' show openChatLink;
@@ -83,6 +84,21 @@ class _PostCardState extends State<PostCard> with SingleTickerProviderStateMixin
     }
   }
 
+  Future<void> _boost() async {
+    if (!isProUser) {
+      showProSheet(context, reason: 'Boosting pins your post to the top of Threads for 24 hours. Pro includes 3 boosts a month.');
+      return;
+    }
+    try {
+      final res = await context.read<ApiService>().post('/posts/boost', {'post_id': _post.id});
+      if (!mounted) return;
+      setState(() => _post = _post.copyWith(isBoosted: true));
+      showTgSnack(context, 'Boosted for 24 hours · ${res.data['data']['boosts_left']} boosts left this month');
+    } catch (e) {
+      if (mounted && !await handleProError(context, e) && mounted) showTgSnack(context, apiErrorMessage(e));
+    }
+  }
+
   void _menu() {
     final svc = PostService(context.read<ApiService>());
     showTgActions(context, title: 'Post', actions: [
@@ -94,6 +110,8 @@ class _PostCardState extends State<PostCard> with SingleTickerProviderStateMixin
       if (!_post.isMine)
         TgAction(Icons.person_outline, 'View ${_post.userName.split(' ').first}\'s profile',
             () => UserProfileSheet.show(context, userId: _post.userId)),
+      if (_post.isMine && !_post.isBoosted)
+        TgAction(Icons.rocket_launch_outlined, isProUser ? 'Boost to top for 24h' : 'Boost to top for 24h  (Pro)', _boost),
       if (_post.isMine)
         TgAction(Icons.delete_outline, 'Delete post', () async {
           final ok = await confirmTg(context,
@@ -151,6 +169,7 @@ class _PostCardState extends State<PostCard> with SingleTickerProviderStateMixin
                     child: Text(p.userName,
                         maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(15, w: FontWeight.w700, color: c.text)),
                   ),
+                  if (p.userIsPro) ...[const SizedBox(width: 6), const ProBadge(size: 9.5)],
                   if (p.isMine) ...[
                     const SizedBox(width: 6),
                     Text('· You', style: tgStyle(13, color: c.hint)),
@@ -158,6 +177,15 @@ class _PostCardState extends State<PostCard> with SingleTickerProviderStateMixin
                 ],
               ),
               const SizedBox(height: 1),
+              if (p.isBoosted)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 1),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.rocket_launch_rounded, size: 12.5, color: kProGold),
+                    const SizedBox(width: 3),
+                    Text('Boosted', style: tgStyle(12, w: FontWeight.w700, color: kProGold)),
+                  ]),
+                ),
               Text(
                 [if (p.exam.isNotEmpty) p.exam, timeAgo(p.createdAt) == 'now' ? 'just now' : '${timeAgo(p.createdAt)} ago']
                     .join(' · '),

@@ -93,6 +93,7 @@ class GroupMemberInfo {
   final int streak;
   final bool isCreator;
   final bool hasStory;
+  final bool isPro;
 
   const GroupMemberInfo({
     required this.id,
@@ -107,6 +108,7 @@ class GroupMemberInfo {
     this.streak = 0,
     this.isCreator = false,
     this.hasStory = false,
+    this.isPro = false,
   });
 
   factory GroupMemberInfo.fromJson(Map<String, dynamic> json) {
@@ -124,6 +126,7 @@ class GroupMemberInfo {
       streak: (json['streak'] as num?)?.toInt() ?? 0,
       isCreator: json['is_creator'] == true,
       hasStory: json['has_story'] == true,
+      isPro: json['is_pro'] == true,
     );
   }
 }
@@ -213,6 +216,8 @@ class GroupInfoData {
   final List<GroupMediaItem> media;
   final List<GroupLinkItem> links;
   final List<GroupPollItem> polls;
+  final int maxMembers;
+  final bool creatorIsPro;
 
   const GroupInfoData({
     this.group,
@@ -223,6 +228,8 @@ class GroupInfoData {
     required this.media,
     required this.links,
     required this.polls,
+    this.maxMembers = 15,
+    this.creatorIsPro = false,
   });
 
   factory GroupInfoData.fromJson(Map<String, dynamic> json) {
@@ -233,6 +240,8 @@ class GroupInfoData {
       isCreator: gMap?['is_creator'] == true,
       inviteCode: (gMap?['invite_code'] ?? '').toString(),
       inviteLink: (gMap?['invite_link'] ?? '').toString(),
+      maxMembers: (gMap?['max_members'] as num?)?.toInt() ?? 15,
+      creatorIsPro: gMap?['creator_is_pro'] == true,
       members: ((json['members'] as List?) ?? const [])
           .map((e) => GroupMemberInfo.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(),

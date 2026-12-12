@@ -11,6 +11,7 @@ import '../../models/schedule_model.dart' show timeAgo;
 import '../../services/api_service.dart';
 import '../../services/post_service.dart';
 import '../../utils/image_presets.dart';
+import '../../widgets/pro_widgets.dart';
 import '../../widgets/chat_widgets.dart' show TgChatInput, AttachmentPreviewBar;
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/user_profile_sheet.dart';
@@ -470,6 +471,7 @@ class _CommentTile extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: tgStyle(14, w: FontWeight.w600, color: c.text)),
                         ),
+                        if (cm.userIsPro) ...[const SizedBox(width: 5), const ProBadge(size: 8.5)],
                         if (cm.isAuthor) ...[
                           const SizedBox(width: 6),
                           Container(

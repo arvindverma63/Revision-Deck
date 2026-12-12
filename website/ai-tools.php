@@ -121,12 +121,12 @@ page_hero('AI tools', 'An AI study partner that\'s <span class="grad">always awa
       <div class="section-head reveal">
         <span class="kicker">Daily limits</span>
         <h2>Generous free AI, more when you need it</h2>
-        <p>AI use resets every day. The free plan covers most students; Monthly Standard is for heavy daily use.</p>
+        <p>AI use resets every day. The free plan covers most students; Pro is for heavy daily use.</p>
       </div>
       <div class="mini-grid" style="grid-template-columns:repeat(3,1fr)">
-        <div class="mini reveal"><div class="ic t-violet"><?= ic('chat') ?></div><h3>AI tutor chats</h3><p><b>10</b> a day free · <b>50</b> with Standard</p></div>
-        <div class="mini reveal"><div class="ic t-amber"><?= ic('spark') ?></div><h3>AI decks &amp; quizzes</h3><p><b>5 + 5</b> a day free · <b>30 + 30</b> with Standard</p></div>
-        <div class="mini reveal"><div class="ic t-blue"><?= ic('clock') ?></div><h3>Scheduled decks</h3><p><b>3</b> free · <b>10</b> with Standard</p></div>
+        <div class="mini reveal"><div class="ic t-violet"><?= ic('chat') ?></div><h3>AI tutor chats</h3><p><b>10</b> a day free · <b>50</b> with Pro</p></div>
+        <div class="mini reveal"><div class="ic t-amber"><?= ic('spark') ?></div><h3>AI decks &amp; quizzes</h3><p><b>5 + 5</b> a day free · <b>30 + 30</b> with Pro</p></div>
+        <div class="mini reveal"><div class="ic t-blue"><?= ic('clock') ?></div><h3>Scheduled decks</h3><p><b>3</b> free · <b>10</b> with Pro</p></div>
       </div>
       <p class="fine">AI can make mistakes. Check important facts against your textbook. <a href="/pricing">Compare plans</a></p>
     </div>

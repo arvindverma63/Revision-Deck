@@ -3,6 +3,10 @@ import 'package:provider/provider.dart';
 import '../../services/api_service.dart';
 import '../../models/deck_model.dart';
 import '../../app_theme.dart';
+import '../../services/deck_pdf.dart';
+import '../../widgets/pro_widgets.dart';
+import '../prep/notes_to_deck_screen.dart';
+import '../prep/prep_widgets.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/profile_button.dart';
 import '../../widgets/animations.dart';
@@ -120,6 +124,11 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
     showTgActions(context, title: 'Create new', actions: [
       TgAction(Icons.auto_awesome, 'Generate with AI', _openAiBuilder,
           subtitle: 'From a topic or your notes. Once, daily or weekly'),
+      TgAction(Icons.document_scanner_outlined, 'From photo or PDF notes', () async {
+        await Navigator.of(context, rootNavigator: true)
+            .push(MaterialPageRoute(builder: (_) => const NotesToDeckScreen()));
+        _load();
+      }, subtitle: 'Snap your notes and AI writes the cards'),
       TgAction(Icons.edit_note, 'New deck', _newDeck, subtitle: 'Write your own questions and answers'),
       TgAction(Icons.create_new_folder_outlined, 'New subject box', _newBox,
           subtitle: 'A shareable folder to group related decks'),
@@ -153,6 +162,8 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
         (deck.boxName ?? '').isNotEmpty ? 'Box: ${deck.boxName} (Move)' : 'Put in a box (folder)',
         () => _moveToBox(deck),
       ),
+      TgAction(Icons.picture_as_pdf_outlined, isProUser ? 'Export as PDF' : 'Export as PDF  (Pro)',
+          () => exportDeckPdf(context, deck.id)),
       TgAction(Icons.history, 'Practice history', () {
         Navigator.of(context, rootNavigator: true).push(
           MaterialPageRoute(builder: (_) => PracticeHistoryScreen(deck: deck)),
@@ -285,6 +296,11 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
         onSearch: (q) => setState(() => _query = q.trim()),
         actions: [
           IconButton(
+            icon: const Icon(Icons.school_outlined),
+            tooltip: 'Exam prep',
+            onPressed: () => openPrepTool(context, () => const PrepHubScreen()),
+          ),
+          IconButton(
             icon: const Icon(Icons.history),
             tooltip: 'Practice history',
             onPressed: () => Navigator.of(context, rootNavigator: true).push(
@@ -344,12 +360,18 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
     } else if (allDecks.isEmpty && allBoxes.isEmpty) {
       content = TgScrollFill(
         child: mine
-            ? TgEmptyState(
-                icon: Icons.style_outlined,
-                title: 'No decks or boxes yet',
-                message: 'Create a subject Box to group decks, add cards (up to $kMaxCardsPerDeck/deck), or generate with AI.',
-                actionLabel: 'Create',
-                onAction: _showNewDeckOptions,
+            ? Column(
+                children: [
+                  const PrepStrip(),
+                  const SizedBox(height: 48),
+                  TgEmptyState(
+                    icon: Icons.style_outlined,
+                    title: 'No decks or boxes yet',
+                    message: 'Create a subject Box to group decks, add cards (up to $kMaxCardsPerDeck/deck), or generate with AI.',
+                    actionLabel: 'Create',
+                    onAction: _showNewDeckOptions,
+                  ),
+                ],
               )
             : const TgEmptyState(
                 icon: Icons.public,
@@ -367,6 +389,7 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.only(bottom: 92 + MediaQuery.paddingOf(context).bottom),
           children: [
+            if (mine && _query.isEmpty) const PrepStrip(),
             if (mine && _query.isEmpty && allDecks.isNotEmpty) _overview(allDecks),
             if (boxItems.isNotEmpty) ...[
               Padding(

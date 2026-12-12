@@ -5,6 +5,7 @@ import '../../models/schedule_model.dart' show timeAgo;
 import '../../models/user_model.dart';
 import '../../services/api_service.dart';
 import '../../services/chat_service.dart';
+import '../../widgets/pro_widgets.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/profile_button.dart';
@@ -182,6 +183,7 @@ class _MatchScreenState extends State<MatchScreen> {
         onTap: () => UserProfileSheet.show(context, userId: u.id),
       ),
       title: u.name.isNotEmpty ? u.name : 'Student',
+      titleBadge: u.isPro ? const ProBadge(size: 9) : null,
       subtitle: sub.isEmpty ? 'Wants to connect with you' : '$sub · Wants to connect',
       showDivider: !last,
       onTap: () => UserProfileSheet.show(context, userId: u.id),
@@ -253,6 +255,7 @@ class _MatchScreenState extends State<MatchScreen> {
         onTap: () => UserProfileSheet.show(context, userId: u.id),
       ),
       title: u.name.isNotEmpty ? u.name : 'Student',
+      titleBadge: u.isPro ? const ProBadge(size: 9) : null,
       titleIcon: item.isMuted ? Icons.notifications_off : null,
       meta: meta,
       metaColor: metaColor,

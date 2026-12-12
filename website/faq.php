@@ -21,7 +21,7 @@ $groups = [
         ['How accurate are AI-generated cards?', 'They\'re written to match your exam and level and are usually very good, but AI can make mistakes. Every card can be edited or deleted, so check anything that looks off.'],
         ['Can AI make cards from my own notes?', 'Yes. Paste your notes into the AI deck builder and it turns them into cards. You choose the number of cards (5 to 30) and the difficulty.'],
         ['What are scheduled decks?', 'Set a topic once and choose daily or weekly. RevisionDeck creates a fresh deck at your chosen time and sends a reminder.'],
-        ['Why did AI stop working for today?', 'You\'ve reached your daily AI limit. It resets the next day. Monthly Standard raises the limits. Everything else keeps working.'],
+        ['Why did AI stop working for today?', 'You\'ve reached your daily AI limit. It resets the next day. Pro raises the limits. Everything else keeps working.'],
     ]],
     'social' => ['Groups &amp; partners', [
         ['How do I join a study group?', 'Ask a member for the group\'s invite link, or create your own group and share its link with friends.'],
@@ -30,7 +30,8 @@ $groups = [
         ['Can I edit or delete messages?', 'Yes, in private chats you can edit or delete your own messages, and you can mute notifications for any chat.'],
     ]],
     'billing' => ['Plans &amp; payments', [
-        ['How much is Monthly Standard?', '₹50 for 30 days, including applicable taxes. You pay through Razorpay with UPI, cards or net banking.'],
+        ['How much is Pro?', '₹50 for 30 days or ₹399 for a year (about ₹33 a month), including applicable taxes. You pay once through Razorpay with UPI, cards or net banking. Nothing renews automatically.'],
+        ['What do I get with Pro?', 'Timed mock tests of up to 100 questions with a per-topic report, a weak-topic report, a weekly AI study plan, notes and PDFs to flashcards, voice doubts in Hindi or English, the full daily current-affairs quiz, higher AI limits, groups of up to 50 members with quiz battles, post boosts, deck PDF export and a Pro badge. The basics stay free.'],
         ['Does it renew automatically?', 'No. It\'s a one-time payment. When the 30 days end you return to the free plan unless you choose to buy again.'],
         ['Can I get a refund?', 'In some cases, such as a duplicate charge or an upgrade that didn\'t apply. See the <a href="/refund">refund policy</a>.'],
     ]],

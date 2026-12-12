@@ -32,6 +32,7 @@ _Last updated: 2026-12-09_
 | Group chat (MySQL + FCM realtime) | ⏳ Written, tested (18 tests) & APK built; **awaiting push/deploy** to Hostinger (and optional `FIREBASE_SERVICE_ACCOUNT_B64` secret for instant FCM push) |
 | Admin console (`/backend/admin/`) | ✅ Live, sidebar + 10 pages (incl. Inbox); password is the `ADMIN_PASSWORD` GitHub secret (see 4.8) |
 | Marketing website (`https://revision.fakepicker.com/`) | ✅ Multi-page: Home, Features, AI tools, Exams, Pricing, FAQ, Download, Contact, legal (see 4.9). **Set the download link and support email in `website/_inc/config.php`** |
+| Pro plan (₹50/month, ₹399/year) + Exam Prep (mock tests, daily quiz, weak topics, study plan, notes → cards, voice doubts) | ✅ Backend live; app built and verified on emulator (2026-12-12). Rebuild the phone APK to get it |
 | UI (compact Telegram style + animations) | ✅ analyze clean, 8 tests pass, APK builds |
 | CI/CD deploy | ✅ Works on push, but push currently blocked (6.0) |
 
@@ -64,6 +65,7 @@ isolation, struggle to find serious study partners, and lack India-focused revis
 | F8 | Group chat | Firestore real-time messages | ⚠️ |
 | F9 | Streaks | User/group streaks | Partial |
 | F10 | Threads | Public feed: posts by topic and exam, photos, likes, comments, report and moderation | ✅ (2026-12-10) |
+| F11 | Pro plan | ₹50/30 days or ₹399/year (Razorpay, no auto-renew). Mock tests + report, weak topics, weekly AI study plan, notes/PDF → cards, voice + photo doubts, daily current-affairs quiz, Pro badge, priority matching, 50-member groups, leaderboards + quiz battles, post boosts, deck PDF export | ✅ (2026-12-12) |
 
 ### 2.2 Phase 2 (not started)
 - Razorpay payments / premium tier
@@ -205,6 +207,7 @@ Schema changes after the first import are **not** applied automatically. Add a m
 - The app's onboarding screen has a **"Test Login (Dev mode)"** button. It sets `ApiService.testMode = true`.
 - In test mode the app sends `Bearer RD_TEST_BYPASS_2026`. The backend maps this to `test_user_rd_2026` without Firebase.
 - ⚠️ **Security:** this bypass is live in production. Remove it (or gate it by env flag) before public launch.
+- Sending `X-Test-Pro: 1` alongside the test token makes **only** `test_user_rd_2026` act as Pro (`getUserPlanInfo` in `utils/ai_quota.php`), so Pro paths can be tested without paying. Real accounts ignore the header.
 
 ### 4.7 Scheduled decks: how they run
 - **App side:** `NotificationService` (`flutter_local_notifications`) schedules a repeating local reminder per active schedule
@@ -359,6 +362,49 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 ---
 
 ## 7. Changelog
+
+### 2026-12-12 (7)
+- **Pro plan with 12 paid features; the basics stay free.**
+- **Plans:**
+  - Monthly ₹50 for 30 days, or Yearly ₹399 for 365 days ("₹33/month, save 33%").
+  - `utils/razorpay.php` adds `PRO_PLANS` and `users.pro_plan`. `create-order` takes `{plan}`. Days stack on any time left.
+  - `markOrderPaid` now extends Pro only once per order.
+- **Migration `025_pro_features.sql`:**
+  - New `ai_usage_daily` columns: `notes_used`, `photo_used`, `mock_used`.
+  - New column `posts.boosted_until`.
+  - New tables: `post_boosts`, `mock_tests`, `study_plans`, `daily_quizzes`.
+- **Limits** (`utils/ai_quota.php`, Free → Pro):
+  - Notes → cards: 1 → 10 a day.
+  - Photo doubts: 2 → 15 a day, with their own quota instead of chat credits.
+  - Mock tests: 1 a week of up to 10 questions → 5 a day of up to 100 questions.
+  - Groups: up to 15 members → up to 50 when the creator is Pro.
+  - Boosts: 3 per 30 days.
+  - `requirePro()` returns 402. The app shows the Pro sheet for any 402.
+- **New endpoints:**
+  - `ai/notes-to-deck`: photo, or PDF pages for Pro. Vision OCR, then cards.
+  - `ai/transcribe`: Groq Whisper, Hindi or English.
+  - `mock/create|submit|get|list`: parallel Groq batches in `utils/mcq.php`. Reports come from `utils/mock.php`.
+  - `insights/report`, `insights/plan`: weak topics from mocks and practice, plus a weekly adaptive plan (`utils/insights.php`).
+  - `quiz/daily`: national news feeds → AI picks exam-relevant items → 10 MCQs, cached per IST day and exam.
+  - `decks/export`, `posts/boost`, `groups/leaderboard`, `groups/battle`.
+  - `is_pro` is now returned on profiles, posts, comments, partner suggestions and group members.
+- **App:**
+  - **Exam Prep hub** (graduation-cap button on Decks, a strip on My decks, Settings row):
+    - Mock test home, timed test (palette, mark for review, auto-submit, resumes after restart) and report.
+    - Daily quiz, weak topics, study plan, notes → cards.
+  - **Pro sheet** with a Yearly/Monthly picker, plus upsell cards.
+  - **Mic button** in AI Tutor for voice doubts (`RECORD_AUDIO` permission).
+  - **Deck "Export as PDF"** (`pdf` + `printing`; Devanagari font fallback).
+  - **PRO badges** on posts, comments, profile, partner lists and group members. Group info shows "x of max members".
+  - **Post "Boost to top for 24h"** and a "Boosted" label.
+  - **Group chat trophy button:** weekly leaderboard and "Start a quiz battle".
+  - New packages: `pdf`, `printing`, `pdfx`, `file_picker`, `record`, `path_provider`.
+- **Website:** pricing has 3 plans (Free / Pro Monthly / Pro Yearly) and a full Free-vs-Pro table. FAQ, home JSON-LD, terms, refund, privacy and AI-tools pages are updated.
+- **Verified:**
+  - **Live API with the test account:** gating returns 402/429; a 100-question mock is generated in about 2 s; Free and Pro reports; study plan; transcription; notes → 10-card deck; quiz battle → leaderboard points; yearly order of 39900 paise; daily UPSC quiz quality.
+  - **Emulator:** Exam Prep hub, Pro sheet, a full Free mock test → report, with no layout overflow.
+  - `flutter analyze` is clean.
+- ⚠️ **Behaviour change:** groups whose creator isn't Pro can't take new members once they reach 15. Existing members stay.
 
 ### 2026-12-12 (6)
 - **Pricing: Monthly Standard is now ₹50 per 30 days** (was ₹199). The limits are unchanged.

@@ -7,6 +7,7 @@ import '../screens/matching/direct_chat_screen.dart';
 import '../services/api_service.dart';
 import '../services/chat_service.dart';
 import 'story_widgets.dart';
+import 'pro_widgets.dart';
 import 'tg_widgets.dart';
 
 String _cap(String? s) => (s == null || s.isEmpty) ? '' : '${s[0].toUpperCase()}${s.substring(1)}';
@@ -152,7 +153,10 @@ class _UserProfileSheetState extends State<UserProfileSheet> {
                           : (u.avatarUrl != null ? () => _zoomAvatar(u.avatarUrl!) : null),
                     ),
                     const SizedBox(height: 10),
-                    Text(u.name, style: tgStyle(20, w: FontWeight.w600)),
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      Flexible(child: Text(u.name, style: tgStyle(20, w: FontWeight.w600))),
+                      if (u.isPro) ...[const SizedBox(width: 8), const ProBadge(size: 11)],
+                    ]),
                     const SizedBox(height: 3),
                     Text(
                       [

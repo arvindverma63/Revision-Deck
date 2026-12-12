@@ -7,6 +7,8 @@ import '../../services/auth_service.dart';
 import '../../services/chat_service.dart';
 import '../../utils/image_presets.dart';
 import '../../app_theme.dart';
+import '../prep/prep_widgets.dart';
+import '../../widgets/pro_widgets.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
 import '../../widgets/story_widgets.dart';
@@ -345,6 +347,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ],
             const SizedBox(height: 12),
+            ValueListenableBuilder<AiQuota?>(
+              valueListenable: ApiService.aiQuota,
+              builder: (ctx, q, _) => q?.isPro == true
+                  ? const SizedBox.shrink()
+                  : const ProUpsellCard(
+                      title: 'RevisionDeck Pro · from ₹33/month',
+                      body: 'Mock tests with reports, AI study plan, voice doubts, PDFs and more. Tap to see plans.',
+                      margin: EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    ),
+            ),
             TgSection(
               header: 'Study tools',
               children: [
@@ -352,13 +364,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   valueListenable: ApiService.aiQuota,
                   builder: (ctx, q, _) => TgSettingsRow(
                     icon: q?.isPro == true ? Icons.workspace_premium_outlined : Icons.auto_awesome_outlined,
-                    title: q?.isPro == true ? 'Monthly Standard Plan' : 'Daily AI limits & Plan',
+                    title: q?.isPro == true ? '${q!.planName} · active' : 'Daily AI limits & Plan',
                     subtitle: q == null
                         ? 'View your daily AI limits'
-                        : '${q.planName} · ${q.breakdownSummary}',
+                        : (q.isPro && q.proExpiresAt != null
+                            ? 'Until ${formatDay(q.proExpiresAt!)} · ${q.breakdownSummary}'
+                            : '${q.planName} · ${q.breakdownSummary}'),
                     chevron: true,
                     onTap: () => showAiQuotaSheet(ctx),
                   ),
+                ),
+                TgSettingsRow(
+                  icon: Icons.school_outlined,
+                  title: 'Exam prep',
+                  subtitle: 'Mock tests, daily quiz, weak topics, study plan',
+                  chevron: true,
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PrepHubScreen())),
                 ),
                 TgSettingsRow(
                   icon: Icons.event_repeat,

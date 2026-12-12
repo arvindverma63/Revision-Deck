@@ -11,6 +11,7 @@ import '../../utils/image_presets.dart';
 import '../../models/group_model.dart';
 import '../../models/group_message_model.dart';
 import '../../app_theme.dart';
+import '../../widgets/group_leaderboard_sheet.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
 import '../../widgets/group_poll_widgets.dart';
@@ -418,6 +419,14 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
           ),
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.emoji_events_outlined),
+            tooltip: 'Leaderboard & quiz battles',
+            onPressed: () async {
+              final started = await showGroupLeaderboard(context, groupId: widget.group.id, groupName: widget.group.name);
+              if (started) _syncNew();
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.poll_outlined),
             tooltip: 'New quiz or poll',

@@ -14,6 +14,7 @@ class UserModel {
   final String? studyStyle;
   final int streak;
   final bool isPublic;
+  final bool isPro;
 
   const UserModel({
     required this.id,
@@ -31,6 +32,7 @@ class UserModel {
     this.studyStyle,
     this.streak = 0,
     this.isPublic = true,
+    this.isPro = false,
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) => UserModel(
@@ -53,6 +55,7 @@ class UserModel {
         isPublic: json['is_public'] == null
             ? true
             : (json['is_public'] == true || json['is_public'] == 1),
+        isPro: json['is_pro'] == true || json['is_pro'] == 1,
       );
 
   Map<String, dynamic> toJson() => {
@@ -71,6 +74,7 @@ class UserModel {
         'study_style': studyStyle,
         'streak': streak,
         'is_public': isPublic,
+        'is_pro': isPro,
       };
 
   UserModel copyWith({
@@ -104,5 +108,6 @@ class UserModel {
         studyStyle: studyStyle ?? this.studyStyle,
         streak: streak ?? this.streak,
         isPublic: isPublic ?? this.isPublic,
+        isPro: isPro,
       );
 }

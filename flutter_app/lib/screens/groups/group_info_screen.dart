@@ -11,6 +11,7 @@ import '../../models/social_models.dart';
 import '../../services/api_service.dart';
 import '../../services/chat_service.dart';
 import '../../utils/image_presets.dart';
+import '../../widgets/pro_widgets.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/chat_widgets.dart';
 import '../../widgets/tg_widgets.dart';
@@ -444,7 +445,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> with SingleTickerProv
                               const SizedBox(height: 12),
                             ],
                             TgSection(
-                              header: '${info.members.length} ${info.members.length == 1 ? 'member' : 'members'}',
+                              header: '${info.members.length} of ${info.maxMembers} members',
                               children: [
                                 for (var i = 0; i < info.members.length; i++)
                                   _MemberRow(
@@ -720,6 +721,7 @@ class _MemberRow extends StatelessWidget {
         hasStory: member.hasStory,
       ),
       title: member.name,
+      titleBadge: member.isPro ? const ProBadge(size: 9) : null,
       meta: member.isCreator ? 'admin' : null,
       metaColor: kPrimary,
       subtitle: sub.isEmpty ? 'Tap to view profile' : sub,
