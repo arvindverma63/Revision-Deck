@@ -25,6 +25,7 @@ $examKey = strtolower((string) ($_GET['exam'] ?? 'upsc')) === 'ssc' ? 'ssc' : 'u
 $today   = gmdate('Y-m-d', time() + 19800); // India date (UTC+5:30)
 
 /** Recent headlines + summaries from the feeds (last ~2 days), newest first. */
+$GLOBALS['feedCounts'] = [];
 function fetchNewsItems(): array {
     $mh = curl_multi_init();
     $hs = [];
@@ -53,6 +54,7 @@ function fetchNewsItems(): array {
             $desc  = trim(html_entity_decode(strip_tags((string) $it->description)));
             if ($title === '') continue;
             $taken++;
+            $GLOBALS['feedCounts'][parse_url(curl_getinfo($ch, CURLINFO_EFFECTIVE_URL), PHP_URL_HOST) ?: '?'] = $taken;
             $items[] = ['ts' => $ts, 'text' => $title . ($desc !== '' ? ' — ' . mb_substr($desc, 0, 220) : '')];
         }
     }
@@ -62,7 +64,7 @@ function fetchNewsItems(): array {
 }
 
 $st = $db->prepare('SELECT questions, source, created_at FROM daily_quizzes WHERE quiz_date = ? AND exam_key = ?');
-$cacheKey = "$examKey-v3"; // bump to rebuild today's cached quiz after prompt changes
+$cacheKey = "$examKey-v4"; // bump to rebuild today's cached quiz after prompt changes
 $st->execute([$today, $cacheKey]);
 $row = $st->fetch();
 
@@ -76,7 +78,20 @@ if (!$row) {
     $source = 'news';
     try {
         if (count($news) >= 8) {
-            $notes = "Today's news items (use ONLY facts stated here, do not invent dates or numbers):\n- " . implode("\n- ", $news);
+            // Step 1: keep only items an exam setter would actually ask about.
+            try {
+                $numbered = implode("\n", array_map(fn($t, $i) => "$i. $t", $news, array_keys($news)));
+                $pick = json_decode(groqChat([['role' => 'user', 'content' =>
+                    "You set current-affairs questions for $examName. From these news items pick the 14 most exam-relevant: "
+                    . 'national government schemes, policies and laws, constitutional bodies, RBI and the economy (GDP, inflation, indices), '
+                    . 'international relations and summits, defence, science and space, environment and climate, national awards and sports. '
+                    . 'Reject state-level politics, local events, crime, accidents, party politics and opinion. '
+                    . "Return JSON only: {\"keep\":[item numbers]}\n\n$numbered"]], 400, true, 'low'), true);
+                $keep = array_values(array_filter(array_map('intval', (array) ($pick['keep'] ?? [])), fn($i) => isset($news[$i])));
+                if (count($keep) >= 8) $news = array_map(fn($i) => $news[$i], array_unique($keep));
+            } catch (Throwable $e) {
+                // use all items
+            }            $notes = "Today's news items (use ONLY facts stated here, do not invent dates or numbers):\n- " . implode("\n- ", $news);
             $questions = generateMcqs($profile, $examName, 'Current affairs', $notes, DAILY_QUIZ_SIZE, [],
                 "These are daily current-affairs questions. $style Each question must be answerable from one news item. "
                 . 'Only use items of national or international importance (government schemes and policies, appointments, reports and indices, '
@@ -109,4 +124,4 @@ sendSuccess([
     'questions'    => $visible,
     'locked_count' => count($all) - count($visible),
     'is_pro'       => $pro,
-]);
+] + ($uid === TEST_UID ? ['debug_feeds' => $GLOBALS['feedCounts']] : []));
