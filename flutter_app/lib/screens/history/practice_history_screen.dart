@@ -74,12 +74,12 @@ class _PracticeHistoryScreenState extends State<PracticeHistoryScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Practice history', style: tgStyle(18, w: FontWeight.w500, color: Colors.white)),
+            Text('Practice history', style: tgStyle(18, w: FontWeight.w700, color: context.tg.text)),
             if (widget.deck != null)
               Text(widget.deck!.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: tgStyle(13, color: Colors.white.withValues(alpha: 0.75))),
+                  style: tgStyle(13, color: context.tg.sub)),
           ],
         ),
       ),

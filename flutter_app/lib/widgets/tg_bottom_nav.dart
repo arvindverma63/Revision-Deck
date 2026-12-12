@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../app_theme.dart';
-import 'tg_widgets.dart';
 
 class TgNavItem {
   final IconData icon;
@@ -24,73 +23,31 @@ class TgBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.tg;
-    final count = items.length;
-    final alignX = count <= 1 ? 0.0 : -1.0 + (2.0 * currentIndex / (count - 1));
-
-    return SafeArea(
-      top: false,
-      child: TgGlass(
-        radius: 30,
-        blur: 22,
-        height: 60,
-        margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-        padding: const EdgeInsets.all(4),
-        gradientColors: c.isDark
-            ? [
-                const Color(0xFF1F2B38).withValues(alpha: 0.78),
-                const Color(0xFF141E28).withValues(alpha: 0.72),
-              ]
-            : [
-                Colors.white.withValues(alpha: 0.78),
-                const Color(0xFFF0F7FF).withValues(alpha: 0.68),
-              ],
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: AnimatedAlign(
-                alignment: Alignment(alignX, 0),
-                duration: const Duration(milliseconds: 280),
-                curve: Curves.easeOutCubic,
-                child: FractionallySizedBox(
-                  widthFactor: 1 / count,
-                  heightFactor: 1,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(26),
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: c.isDark
-                            ? [
-                                Colors.white.withValues(alpha: 0.14),
-                                Colors.white.withValues(alpha: 0.06),
-                              ]
-                            : [
-                                kPrimary.withValues(alpha: 0.15),
-                                const Color(0xFF5BB6F5).withValues(alpha: 0.08),
-                              ],
-                      ),
-                    ),
+    // Docked bar: solid surface with a hairline on top, so it never covers content.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.surface,
+        border: Border(top: BorderSide(color: c.divider, width: 0.8)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 66,
+          child: Row(
+            children: [
+              for (var i = 0; i < items.length; i++)
+                Expanded(
+                  child: _NavButton(
+                    item: items[i],
+                    selected: i == currentIndex,
+                    onTap: () {
+                      if (i != currentIndex) HapticFeedback.selectionClick();
+                      onTap(i);
+                    },
                   ),
                 ),
-              ),
-            ),
-            Row(
-              children: [
-                for (var i = 0; i < count; i++)
-                  Expanded(
-                    child: _NavButton(
-                      item: items[i],
-                      selected: i == currentIndex,
-                      onTap: () {
-                        if (i != currentIndex) HapticFeedback.selectionClick();
-                        onTap(i);
-                      },
-                    ),
-                  ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -107,17 +64,18 @@ class _NavButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.tg;
-    final color = selected ? kPrimary : c.text.withValues(alpha: 0.64);
+    final color = selected ? kPrimary : c.sub;
 
-    Widget icon = AnimatedScale(
-      scale: selected ? 1.06 : 1.0,
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOutBack,
-      child: Icon(
-        selected ? item.activeIcon : item.icon,
-        size: 22,
-        color: color,
+    Widget icon = AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      width: 56,
+      height: 30,
+      decoration: BoxDecoration(
+        color: selected ? kPrimary.withValues(alpha: c.isDark ? 0.22 : 0.11) : Colors.transparent,
+        borderRadius: BorderRadius.circular(15),
       ),
+      child: Icon(selected ? item.activeIcon : item.icon, size: 22, color: color),
     );
 
     if (item.badge != null) {
@@ -127,7 +85,7 @@ class _NavButton extends StatelessWidget {
           isLabelVisible: count > 0,
           backgroundColor: kDanger,
           textStyle: tgStyle(9.5, w: FontWeight.w600, color: Colors.white),
-          offset: const Offset(7, -5),
+          offset: const Offset(-8, -2),
           label: Text(count > 99 ? '99+' : '$count'),
           child: child,
         ),
@@ -149,15 +107,15 @@ class _NavButton extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             icon,
-            const SizedBox(height: 2),
+            const SizedBox(height: 4),
             Text(
               item.label,
               maxLines: 1,
               overflow: TextOverflow.fade,
               softWrap: false,
               style: tgStyle(
-                10.5,
-                w: selected ? FontWeight.w600 : FontWeight.w500,
+                11.5,
+                w: selected ? FontWeight.w700 : FontWeight.w500,
                 color: color,
               ),
             ),

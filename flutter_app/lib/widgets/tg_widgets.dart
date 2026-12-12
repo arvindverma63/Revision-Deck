@@ -295,11 +295,15 @@ class TgSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
-        child: Text(title, style: tgStyle(15, w: FontWeight.w500, color: color)),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+        child: Text(
+          title.toUpperCase(),
+          style: tgStyle(12.5, w: FontWeight.w700, color: color == kPrimary ? context.tg.sub : color, letterSpacing: 0.7),
+        ),
       );
 }
 
+/// Grouped settings block: small caps header above a rounded, outlined card.
 class TgSection extends StatelessWidget {
   final List<Widget> children;
   final String? header;
@@ -308,13 +312,26 @@ class TgSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: context.tg.surface,
+    final c = context.tg;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (header != null) TgSectionHeader(header!),
-          ...children,
+          if (header != null) TgSectionHeader(header!) else const SizedBox(height: 10),
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 12),
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: c.divider),
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+            ),
+          ),
         ],
       ),
     );
@@ -360,22 +377,31 @@ class TgSettingsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.tg;
     final color = danger ? kDanger : c.text;
-    final textLeft = icon != null ? 72.0 : 20.0;
+    final textLeft = icon != null ? 64.0 : 16.0;
+    final tint = danger ? kDanger : kPrimary;
     return InkWell(
       onTap: onTap,
       child: Container(
-        constraints: BoxConstraints(minHeight: subtitle != null ? 62 : 50),
+        constraints: BoxConstraints(minHeight: subtitle != null ? 64 : 54),
         child: Stack(
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(icon != null ? 20 : 20, 0, 16, 0),
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
               child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: subtitle != null ? 62 : 50),
+                constraints: BoxConstraints(minHeight: subtitle != null ? 64 : 54),
                 child: Row(
                   children: [
                     if (icon != null) ...[
-                      Icon(icon, size: 24, color: danger ? kDanger : c.sub),
-                      const SizedBox(width: 28),
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: tint.withValues(alpha: c.isDark ? 0.2 : 0.09),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(icon, size: 20, color: tint),
+                      ),
+                      const SizedBox(width: 14),
                     ],
                     Expanded(
                       child: Padding(
@@ -384,10 +410,10 @@ class TgSettingsRow extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(title, style: tgStyle(16, color: color)),
+                            Text(title, style: tgStyle(15.5, w: FontWeight.w500, color: color)),
                             if (subtitle != null) ...[
                               const SizedBox(height: 2),
-                              Text(subtitle!, style: tgStyle(14, color: c.sub)),
+                              Text(subtitle!, style: tgStyle(13.5, color: c.sub)),
                             ],
                           ],
                         ),
@@ -395,7 +421,7 @@ class TgSettingsRow extends StatelessWidget {
                     ),
                     if (value != null) ...[
                       const SizedBox(width: 12),
-                      Text(value!, style: tgStyle(16, color: kPrimary)),
+                      Text(value!, style: tgStyle(15, w: FontWeight.w600, color: kPrimary)),
                     ],
                     if (trailing != null) ...[const SizedBox(width: 12), trailing!],
                     if (chevron) Icon(Icons.chevron_right, color: c.hint, size: 22),
@@ -623,12 +649,12 @@ class _TgSearchAppBarState extends State<TgSearchAppBar> {
             ? TextField(
                 controller: _controller,
                 autofocus: true,
-                cursorColor: Colors.white,
-                style: tgStyle(18, color: Colors.white),
+                style: tgStyle(17, color: context.tg.text),
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
                   hintText: widget.hint,
-                  hintStyle: tgStyle(18, color: Colors.white.withValues(alpha: 0.6)),
+                  hintStyle: tgStyle(17, color: context.tg.hint),
+                  contentPadding: EdgeInsets.zero,
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,

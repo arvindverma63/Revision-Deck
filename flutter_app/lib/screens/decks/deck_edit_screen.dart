@@ -209,7 +209,7 @@ class _DeckEditScreenState extends State<DeckEditScreen> {
                   ? const Padding(
                       padding: EdgeInsets.all(16),
                       child: SizedBox(width: 22, height: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white)),
+                          child: CircularProgressIndicator(strokeWidth: 2.5, color: kPrimary)),
                     )
                   : IconButton(
                       key: ValueKey(_detailsDirty),

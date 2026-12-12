@@ -360,6 +360,20 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 
 ## 7. Changelog
 
+### 2026-12-12 (2)
+- **App-wide modern UI refresh** (design system in `app_theme.dart` + shared widgets, so every screen picks it up).
+  - **Palette:** primary `#2563EB`, slate text `#0F172A` / `#64748B`, page background `#F5F7FB`. Dark mode uses navy `#0B1120` / `#111827`.
+  - **Typography:** Inter instead of Roboto, with bold 22px page titles.
+  - **App bars and tabs:** light app bars (surface colour, dark bold title, hairline bottom border) replace the blue Telegram bar. Tabs use dark labels with a blue indicator.
+  - **Controls:** rounded outlined text fields (12px), buttons with 14px radius and 50px height, a rounded-square FAB, 24px-radius bottom sheets, 20px dialogs, and dark floating snackbars.
+  - **Bottom nav:** the floating glass bar, which covered content, becomes a docked bar with a pill highlight behind the selected icon. `HomeScreen` no longer uses `extendBody`.
+  - **Settings-style lists:** `TgSection` is now a rounded outlined card under a small-caps header. `TgSettingsRow` icons sit in tinted rounded squares.
+  - **Screen updates:**
+    - The Settings and Group info headers are profile cards instead of blue banners.
+    - The chat wallpaper is neutral, and outgoing bubbles are light blue.
+  - **Threads:** posts are rounded cards with spacing, a soft shadow, a divider above the Like/Comment row and a copy button. The app bar has a "+ Post" button, and the composer card reads "What's on your mind?" with a photo shortcut.
+  - **App-bar colours:** text, search fields, progress bars and chips that were hard-coded white for the old blue bar now use theme colours: practice, practice history, group and direct chat titles, partner search, notifications, compose post and `TgAppBarChip`.
+
 ### 2026-12-12
 - **Threads: search bar and filter sheet replace the category and hashtag chip rows.**
   - `GET /api/posts/feed` adds:

@@ -288,8 +288,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> with SingleTickerProv
                         child: Column(
                           children: [
                             Container(
-                              color: c.header,
-                              padding: const EdgeInsets.fromLTRB(20, 6, 20, 20),
+                              margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                              decoration: BoxDecoration(
+                                color: c.surface,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: c.divider),
+                              ),
+                              padding: const EdgeInsets.all(16),
                               child: Row(
                                 children: [
                                   GestureDetector(
@@ -308,7 +313,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> with SingleTickerProv
                                               decoration: BoxDecoration(
                                                 color: kPrimary,
                                                 shape: BoxShape.circle,
-                                                border: Border.all(color: c.header, width: 2),
+                                                border: Border.all(color: c.surface, width: 2),
                                               ),
                                               child: _uploadingAvatar
                                                   ? const Padding(
@@ -327,7 +332,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> with SingleTickerProv
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text(g.name, style: tgStyle(20, w: FontWeight.w600, color: Colors.white)),
+                                        Text(g.name, style: tgStyle(20, w: FontWeight.w700, color: c.text)),
                                         const SizedBox(height: 3),
                                         Text(
                                           [
@@ -335,7 +340,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> with SingleTickerProv
                                             if (g.exam.isNotEmpty) g.exam,
                                             if (g.streak > 0) '${g.streak}-day streak',
                                           ].join(' · '),
-                                          style: tgStyle(14, color: Colors.white.withValues(alpha: 0.78)),
+                                          style: tgStyle(14, color: c.sub),
                                         ),
                                       ],
                                     ),

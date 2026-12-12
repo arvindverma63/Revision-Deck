@@ -193,7 +193,6 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       },
       child: Scaffold(
-        extendBody: true,
         body: FadeIndexedStack(index: _index, children: _pages),
         bottomNavigationBar: TgBottomNav(
           currentIndex: _index,

@@ -123,17 +123,13 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
                 child: FilledButton(
                   onPressed: _canPost ? _post : null,
                   style: FilledButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: kHeader,
-                    disabledBackgroundColor: Colors.white.withValues(alpha: 0.35),
-                    disabledForegroundColor: Colors.white.withValues(alpha: 0.8),
-                    minimumSize: const Size(72, 36),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    shape: const StadiumBorder(),
+                    minimumSize: const Size(72, 38),
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     textStyle: tgStyle(15, w: FontWeight.w600),
                   ),
                   child: _posting
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.2, color: kHeader))
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white))
                       : const Text('Post'),
                 ),
               ),

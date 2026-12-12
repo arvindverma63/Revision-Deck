@@ -150,12 +150,12 @@ class _PracticeScreenState extends State<PracticeScreen> {
             Text(widget.deck.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: tgStyle(18, w: FontWeight.w500, color: Colors.white)),
+                style: tgStyle(17, w: FontWeight.w700, color: c.text)),
             Text(
               inSession
                   ? '${_reviewingMissed ? 'Reviewing missed · ' : ''}Card ${_pos + 1} of ${_session.length}'
                   : (widget.deck.subject.isNotEmpty ? '${widget.deck.exam} · ${widget.deck.subject}' : widget.deck.exam),
-              style: tgStyle(13, color: Colors.white.withValues(alpha: 0.75)),
+              style: tgStyle(13, color: c.sub),
             ),
           ],
         ),
@@ -198,8 +198,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
                   builder: (_, v, __) => LinearProgressIndicator(
                     value: v,
                     minHeight: 3,
-                    backgroundColor: c.headerDark,
-                    valueColor: const AlwaysStoppedAnimation(Colors.white),
+                    backgroundColor: c.divider,
+                    valueColor: const AlwaysStoppedAnimation(kPrimary),
                   ),
                 ),
               )

@@ -779,7 +779,7 @@ class TgAppBarChip extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.fromLTRB(12, 5, 6, 5),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.16),
+              color: kPrimary.withValues(alpha: context.tg.isDark ? 0.2 : 0.08),
               borderRadius: BorderRadius.circular(16),
             ),
             child: Row(
@@ -791,10 +791,10 @@ class TgAppBarChip extends StatelessWidget {
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: tgStyle(14, w: FontWeight.w500, color: Colors.white),
+                    style: tgStyle(14, w: FontWeight.w600, color: kPrimary),
                   ),
                 ),
-                const Icon(Icons.arrow_drop_down, color: Colors.white, size: 20),
+                const Icon(Icons.keyboard_arrow_down_rounded, color: kPrimary, size: 20),
               ],
             ),
           ),

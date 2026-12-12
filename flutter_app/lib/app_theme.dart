@@ -4,23 +4,23 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// ─── Palette (Telegram-inspired) ─────────────────────────────────────────────
-const kPrimary       = Color(0xFF3390EC); // accent: buttons, links, FAB, badges
-const kHeader        = Color(0xFF517DA2); // app bar (light)
-const kHeaderDark    = Color(0xFF426A8C);
-const kBg            = Color(0xFFF0F0F0); // grouped background (light)
+// ─── Palette (modern, light-first) ───────────────────────────────────────────
+const kPrimary       = Color(0xFF2563EB); // accent: buttons, links, FAB, badges
+const kHeader        = Color(0xFF1E40AF); // brand hero blocks (profile covers, practice header)
+const kHeaderDark    = Color(0xFF1E3A8A);
+const kBg            = Color(0xFFF5F7FB); // page background (light)
 const kSurface       = Color(0xFFFFFFFF);
-const kText          = Color(0xFF222222);
-const kSub           = Color(0xFF8A8A8E);
-const kHint          = Color(0xFFA8A8AD);
-const kDivider       = Color(0xFFE7E7E7);
-const kSuccess       = Color(0xFF4FAE4E);
-const kWarning       = Color(0xFFF2A43A);
-const kDanger        = Color(0xFFE53935);
-const kBubbleOut     = Color(0xFFEFFDDE);
-const kBubbleOutMeta = Color(0xFF5DAE5A);
-const kChatBgTop     = Color(0xFFD6E4C4);
-const kChatBgBottom  = Color(0xFFB4D2D6);
+const kText          = Color(0xFF0F172A);
+const kSub           = Color(0xFF64748B);
+const kHint          = Color(0xFF94A3B8);
+const kDivider       = Color(0xFFE6EAF0);
+const kSuccess       = Color(0xFF16A34A);
+const kWarning       = Color(0xFFF59E0B);
+const kDanger        = Color(0xFFDC2626);
+const kBubbleOut     = Color(0xFFDCE8FF);
+const kBubbleOutMeta = Color(0xFF3B6FD8);
+const kChatBgTop     = Color(0xFFF3F6FB);
+const kChatBgBottom  = Color(0xFFE9EFF8);
 
 const kExams = ['JEE', 'GATE', 'UPSC', 'NEET', 'SSC', 'CA', 'Other'];
 
@@ -73,14 +73,14 @@ class TgColors extends ThemeExtension<TgColors> {
   );
 
   static const dark = TgColors(
-    surface: Color(0xFF1E2732),
-    bg: Color(0xFF151D26),
-    text: Color(0xFFEFF2F5),
-    sub: Color(0xFF8B9AA9),
-    hint: Color(0xFF687786),
-    divider: Color(0xFF2B3846),
-    header: Color(0xFF1F2B38),
-    headerDark: Color(0xFF17212B),
+    surface: Color(0xFF111827),
+    bg: Color(0xFF0B1120),
+    text: Color(0xFFF1F5F9),
+    sub: Color(0xFF94A3B8),
+    hint: Color(0xFF64748B),
+    divider: Color(0xFF1F2937),
+    header: Color(0xFF1E3A8A),
+    headerDark: Color(0xFF172554),
     bubbleOut: Color(0xFF2B5278),
     bubbleOutMeta: Color(0xFF8DB9E2),
     chatBgTop: Color(0xFF111B24),
@@ -220,7 +220,7 @@ TextStyle tgStyle(
   double? height,
   double? letterSpacing,
 }) =>
-    GoogleFonts.roboto(
+    GoogleFonts.inter(
       fontSize: size,
       fontWeight: w,
       color: color,
@@ -235,8 +235,10 @@ ThemeData buildDarkTheme() => _buildTheme(TgColors.dark);
 ThemeData _buildTheme(TgColors c) {
   final brightness = c.isDark ? Brightness.dark : Brightness.light;
   final baseText = c.isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme;
-  final text = GoogleFonts.robotoTextTheme(baseText).apply(bodyColor: c.text, displayColor: c.text);
+  final text = GoogleFonts.interTextTheme(baseText).apply(bodyColor: c.text, displayColor: c.text);
   const white = Colors.white;
+  OutlineInputBorder field(Color color, [double w = 1]) =>
+      OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: color, width: w));
 
   return ThemeData(
     useMaterial3: true,
@@ -249,41 +251,63 @@ ThemeData _buildTheme(TgColors c) {
       error: kDanger,
     ),
     textTheme: text,
-    scaffoldBackgroundColor: c.surface,
+    scaffoldBackgroundColor: c.bg,
     splashFactory: InkRipple.splashFactory,
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
       TargetPlatform.android: CupertinoPageTransitionsBuilder(),
       TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
     }),
+    // Clean light top bar: surface colour, bold dark title, hairline divider.
     appBarTheme: AppBarTheme(
-      backgroundColor: c.header,
-      foregroundColor: white,
+      backgroundColor: c.surface,
+      foregroundColor: c.text,
+      surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      toolbarHeight: 56,
-      systemOverlayStyle: const SystemUiOverlayStyle(
+      toolbarHeight: 60,
+      shape: Border(bottom: BorderSide(color: c.divider, width: 0.8)),
+      systemOverlayStyle: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-        statusBarBrightness: Brightness.dark,
+        statusBarIconBrightness: c.isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: c.isDark ? Brightness.dark : Brightness.light,
       ),
-      titleTextStyle: tgStyle(20, w: FontWeight.w500, color: white),
-      iconTheme: const IconThemeData(color: white, size: 24),
-      actionsIconTheme: const IconThemeData(color: white, size: 24),
+      titleTextStyle: tgStyle(22, w: FontWeight.w700, color: c.text, letterSpacing: -0.4),
+      iconTheme: IconThemeData(color: c.text, size: 24),
+      actionsIconTheme: IconThemeData(color: c.text, size: 24),
     ),
+    // Tabs: dark selected label with a short rounded accent bar.
     tabBarTheme: TabBarThemeData(
-      labelColor: white,
-      unselectedLabelColor: white.withValues(alpha: 0.65),
+      labelColor: c.text,
+      unselectedLabelColor: c.sub,
       indicator: const UnderlineTabIndicator(
-        borderSide: BorderSide(color: white, width: 3),
+        borderSide: BorderSide(color: kPrimary, width: 3),
         borderRadius: BorderRadius.vertical(top: Radius.circular(3)),
       ),
       indicatorSize: TabBarIndicatorSize.label,
       dividerColor: Colors.transparent,
-      labelStyle: tgStyle(15, w: FontWeight.w500),
+      labelStyle: tgStyle(15, w: FontWeight.w700),
       unselectedLabelStyle: tgStyle(15, w: FontWeight.w500),
-      overlayColor: WidgetStatePropertyAll(white.withValues(alpha: 0.1)),
+      labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+      overlayColor: WidgetStatePropertyAll(kPrimary.withValues(alpha: 0.06)),
     ),
+    cardTheme: CardThemeData(
+      color: c.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: c.divider),
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      side: BorderSide(color: c.divider),
+      backgroundColor: c.surface,
+      labelStyle: tgStyle(13.5, w: FontWeight.w500, color: c.text),
+    ),
+    badgeTheme: const BadgeThemeData(backgroundColor: kDanger, textColor: white),
     bottomNavigationBarTheme: BottomNavigationBarThemeData(
       backgroundColor: c.surface,
       elevation: 0,
@@ -295,56 +319,59 @@ ThemeData _buildTheme(TgColors c) {
       selectedIconTheme: const IconThemeData(size: 25),
       unselectedIconTheme: const IconThemeData(size: 25),
     ),
+    // Rounded outlined fields (screens that need a bare field set border: InputBorder.none).
     inputDecorationTheme: InputDecorationTheme(
       isDense: true,
-      contentPadding: const EdgeInsets.symmetric(vertical: 10),
-      hintStyle: tgStyle(16, color: c.hint),
-      labelStyle: tgStyle(16, color: c.sub),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      hintStyle: tgStyle(15, color: c.hint),
+      labelStyle: tgStyle(15, color: c.sub),
       floatingLabelStyle: WidgetStateTextStyle.resolveWith((s) => tgStyle(
-            15,
+            14,
+            w: FontWeight.w500,
             color: s.contains(WidgetState.error)
                 ? kDanger
                 : (s.contains(WidgetState.focused) ? kPrimary : c.sub),
           )),
-      border: UnderlineInputBorder(borderSide: BorderSide(color: c.divider)),
-      enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: c.divider)),
-      focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: kPrimary, width: 2)),
-      errorBorder: const UnderlineInputBorder(borderSide: BorderSide(color: kDanger)),
+      border: field(c.divider),
+      enabledBorder: field(c.divider),
+      focusedBorder: field(kPrimary, 1.6),
+      errorBorder: field(kDanger),
+      focusedErrorBorder: field(kDanger, 1.6),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: kPrimary,
         foregroundColor: white,
-        disabledBackgroundColor: kPrimary.withValues(alpha: 0.5),
+        disabledBackgroundColor: kPrimary.withValues(alpha: 0.45),
         disabledForegroundColor: white,
-        minimumSize: const Size(64, 48),
+        minimumSize: const Size(64, 50),
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        textStyle: tgStyle(15, w: FontWeight.w500),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        textStyle: tgStyle(15, w: FontWeight.w600),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: kPrimary,
-        minimumSize: const Size(64, 48),
+        foregroundColor: c.text,
+        minimumSize: const Size(64, 50),
         side: BorderSide(color: c.divider),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        textStyle: tgStyle(15, w: FontWeight.w500),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        textStyle: tgStyle(15, w: FontWeight.w600),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: kPrimary,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        textStyle: tgStyle(15, w: FontWeight.w500),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        textStyle: tgStyle(15, w: FontWeight.w600),
       ),
     ),
-    floatingActionButtonTheme: const FloatingActionButtonThemeData(
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: kPrimary,
       foregroundColor: white,
-      elevation: 3,
-      highlightElevation: 5,
-      shape: CircleBorder(),
+      elevation: 2,
+      highlightElevation: 4,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     ),
     dividerTheme: DividerThemeData(color: c.divider, thickness: 0.7, space: 0.7),
     listTileTheme: ListTileThemeData(
@@ -362,21 +389,22 @@ ThemeData _buildTheme(TgColors c) {
     dialogTheme: DialogThemeData(
       backgroundColor: c.surface,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      titleTextStyle: tgStyle(19, w: FontWeight.w500, color: c.text),
-      contentTextStyle: tgStyle(16, color: c.text),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      titleTextStyle: tgStyle(19, w: FontWeight.w700, color: c.text),
+      contentTextStyle: tgStyle(15.5, color: c.sub, height: 1.4),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: c.surface,
       surfaceTintColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(14))),
+      dragHandleColor: c.divider,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
     ),
     snackBarTheme: SnackBarThemeData(
-      backgroundColor: c.isDark ? const Color(0xFF2B3846) : const Color(0xFF2E2E2E),
-      contentTextStyle: tgStyle(14, color: white),
-      actionTextColor: const Color(0xFF7CC2FF),
+      backgroundColor: c.isDark ? const Color(0xFF1F2937) : const Color(0xFF0F172A),
+      contentTextStyle: tgStyle(14, w: FontWeight.w500, color: white),
+      actionTextColor: const Color(0xFF93C5FD),
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(
       color: kPrimary,

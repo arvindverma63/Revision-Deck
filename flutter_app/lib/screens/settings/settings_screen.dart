@@ -181,8 +181,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             Container(
-              color: context.tg.header,
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+              margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+              decoration: BoxDecoration(
+                color: context.tg.surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: context.tg.divider),
+              ),
+              padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
                   GestureDetector(
@@ -204,7 +209,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             decoration: BoxDecoration(
                               color: kPrimary,
                               shape: BoxShape.circle,
-                              border: Border.all(color: context.tg.header, width: 2),
+                              border: Border.all(color: context.tg.surface, width: 2),
                             ),
                             child: _uploadingAvatar
                                 ? const Padding(
@@ -226,14 +231,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           me == null ? (_error != null ? 'Profile unavailable' : 'Loading…') : (name.isEmpty ? 'Add your name' : name),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: tgStyle(19, w: FontWeight.w500, color: Colors.white),
+                          style: tgStyle(19, w: FontWeight.w700, color: context.tg.text),
                         ),
                         const SizedBox(height: 3),
                         Text(
                           ApiService.testMode
                               ? 'Test account'
                               : (email.isNotEmpty ? email : (phone.isNotEmpty ? phone : 'Online')),
-                          style: tgStyle(14, color: Colors.white.withValues(alpha: 0.75)),
+                          style: tgStyle(14, color: context.tg.sub),
                         ),
                       ],
                     ),

@@ -149,7 +149,7 @@ class _PostCardState extends State<PostCard> with SingleTickerProviderStateMixin
                 children: [
                   Flexible(
                     child: Text(p.userName,
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(15.5, w: FontWeight.w600, color: c.text)),
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(15, w: FontWeight.w700, color: c.text)),
                   ),
                   if (p.isMine) ...[
                     const SizedBox(width: 6),
@@ -161,7 +161,7 @@ class _PostCardState extends State<PostCard> with SingleTickerProviderStateMixin
               Text(
                 [if (p.exam.isNotEmpty) p.exam, timeAgo(p.createdAt) == 'now' ? 'just now' : '${timeAgo(p.createdAt)} ago']
                     .join(' · '),
-                style: tgStyle(13, color: c.sub),
+                style: tgStyle(12.5, w: FontWeight.w500, color: c.sub),
               ),
             ],
           ),
@@ -181,13 +181,28 @@ class _PostCardState extends State<PostCard> with SingleTickerProviderStateMixin
       ],
     );
 
-    final textStyle = tgStyle(15.5, color: c.text, height: 1.42);
-    return Material(
-      color: c.surface,
+    final textStyle = tgStyle(15, color: c.text, height: 1.5);
+    // In lists the post is a rounded card; on the post screen it sits flush.
+    final card = !widget.expanded;
+    final radius = BorderRadius.circular(card ? 18 : 0);
+    return Container(
+      margin: card ? const EdgeInsets.symmetric(horizontal: 12) : EdgeInsets.zero,
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: radius,
+        border: card ? Border.all(color: c.divider) : null,
+        boxShadow: card && !c.isDark
+            ? [BoxShadow(color: const Color(0xFF0F172A).withValues(alpha: 0.04), blurRadius: 12, offset: const Offset(0, 3))]
+            : null,
+      ),
+      child: Material(
+      color: Colors.transparent,
+      borderRadius: radius,
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: widget.onOpen,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 6, 4),
+          padding: const EdgeInsets.fromLTRB(16, 14, 8, 4),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -215,7 +230,12 @@ class _PostCardState extends State<PostCard> with SingleTickerProviderStateMixin
                 const SizedBox(height: 10),
                 Padding(padding: const EdgeInsets.only(right: 8), child: PostImage(url: p.imageUrl!)),
               ],
-              const SizedBox(height: 4),
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Divider(height: 1, color: c.divider),
+              ),
+              const SizedBox(height: 2),
               Row(
                 children: [
                   _ActionButton(
@@ -237,11 +257,23 @@ class _PostCardState extends State<PostCard> with SingleTickerProviderStateMixin
                     semantics: 'Comments',
                   ),
                   const Spacer(),
+                  if (p.body.isNotEmpty)
+                    IconButton(
+                      tooltip: 'Copy text',
+                      iconSize: 19,
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.content_copy_rounded, color: c.hint),
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: p.body));
+                        if (context.mounted) showTgSnack(context, 'Copied');
+                      },
+                    ),
                 ],
               ),
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -296,10 +328,10 @@ class _CategoryChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(top: 2, left: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: cat.color.withValues(alpha: context.tg.isDark ? 0.2 : 0.1),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

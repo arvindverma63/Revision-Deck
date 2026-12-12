@@ -112,8 +112,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 preferredSize: Size.fromHeight(2),
                 child: LinearProgressIndicator(
                   minHeight: 2,
-                  backgroundColor: kHeaderDark,
-                  valueColor: AlwaysStoppedAnimation(Colors.white),
+                  backgroundColor: kDivider,
+                  valueColor: AlwaysStoppedAnimation(kPrimary),
                 ),
               )
             : null,

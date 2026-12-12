@@ -220,7 +220,7 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
   @override
   Widget build(BuildContext context) {
     final c = context.tg;
-    final bottomPad = 96 + MediaQuery.paddingOf(context).bottom;
+    final bottomPad = 24 + MediaQuery.paddingOf(context).bottom;
     return Scaffold(
       backgroundColor: c.bg,
       appBar: AppBar(
@@ -228,8 +228,21 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
         leadingWidth: kProfileLeadingWidth,
         titleSpacing: 4,
         title: const Text('Threads'),
+        shape: const Border(),
         actions: [
-          IconButton(icon: const Icon(Icons.edit_square), tooltip: 'New post', onPressed: _compose),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton.icon(
+              onPressed: _compose,
+              icon: const Icon(Icons.add_rounded, size: 20),
+              label: const Text('Post'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 38),
+                padding: const EdgeInsets.fromLTRB(12, 0, 16, 0),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ),
         ],
         bottom: TabBar(
           controller: _tabs,
@@ -329,7 +342,7 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
     return [
       SliverList.separated(
         itemCount: _posts.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 8),
+        separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (_, i) {
           final p = _posts[i];
           return PostCard(
@@ -368,9 +381,12 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
     final c = context.tg;
     final n = _activeFilters;
     return Container(
-      color: c.surface,
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: BoxDecoration(
+        color: c.surface,
+        border: Border(bottom: BorderSide(color: c.divider, width: 0.8)),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -610,35 +626,45 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
     final c = context.tg;
     final first = _myName.trim().split(' ').first;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       child: Material(
         color: c.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: c.divider)),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: _compose,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
             child: Row(
               children: [
-                TgAvatar(name: _myName.isEmpty ? 'Me' : _myName, imageUrl: _myAvatar, size: 38),
+                TgAvatar(name: _myName.isEmpty ? 'Me' : _myName, imageUrl: _myAvatar, size: 40),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: c.bg,
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(color: c.divider),
-                    ),
-                    child: Text(
-                      first.isEmpty ? 'Share an update, result or doubt…' : 'What\'s on your mind, $first?',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tgStyle(14.5, color: c.hint),
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        first.isEmpty ? 'Start a thread' : 'What\'s on your mind, $first?',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tgStyle(15, w: FontWeight.w600, color: c.text),
+                      ),
+                      const SizedBox(height: 2),
+                      Text('Share an update, result, doubt or resource',
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(13, color: c.sub)),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 10),
-                Icon(Icons.image_outlined, color: c.sub),
+                const SizedBox(width: 8),
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: kPrimary.withValues(alpha: c.isDark ? 0.2 : 0.09),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.add_photo_alternate_outlined, color: kPrimary, size: 21),
+                ),
               ],
             ),
           ),

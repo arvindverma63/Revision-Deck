@@ -253,11 +253,11 @@ class _PartnerSearchScreenState extends State<PartnerSearchScreen> {
           title: TextField(
             controller: _ctrl,
             autofocus: true,
-            cursorColor: Colors.white,
-            style: tgStyle(17, color: Colors.white),
+            cursorColor: kPrimary,
+            style: tgStyle(17, color: context.tg.text),
             decoration: InputDecoration(
               hintText: 'Search name, exam or city...',
-              hintStyle: tgStyle(17, color: Colors.white.withValues(alpha: 0.65)),
+              hintStyle: tgStyle(17, color: context.tg.hint),
               border: InputBorder.none,
               enabledBorder: InputBorder.none,
               focusedBorder: InputBorder.none,
