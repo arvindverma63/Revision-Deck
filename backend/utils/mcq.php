@@ -112,7 +112,7 @@ function generateMcqs(array $aspirant, string $exam, string $topic, string $note
 
     $all = [];
     $seen = [];
-    for ($round = 0; $round < 2 && count($all) < $count; $round++) {
+    for ($round = 0; $round < 3 && count($all) < $count; $round++) {
         $need = $count - count($all);
         $batches = (int) ceil($need / MCQ_BATCH);
         $payloads = [];

@@ -39,11 +39,13 @@ if ($topic === '') {
 
 try {
     $questions = generateMcqs($profile, $exam, $topic !== '' ? $topic : "full $exam syllabus", '', $count, $focus,
-        'Match the real exam difficulty. Mix conceptual, numerical and fact-based questions.');
+        'Match the real exam difficulty. Mix conceptual, numerical and fact-based questions. '
+        . 'For topic, use broad syllabus sections of this exam (at most 8 different names across the test, spelled identically), not narrow sub-topics.');
 } catch (RuntimeException $e) {
     sendError($e->getMessage(), 422);
 }
 if (count($questions) < min(5, $count)) sendError('Could not prepare enough questions. Please try again.', 422);
+if ($minutes <= 0) $duration = count($questions) * MOCK_SECONDS_PER_QUESTION;
 
 $db->prepare(
     'INSERT INTO mock_tests (user_id, exam, topic, questions, question_count, duration_sec, negative_mark, status, created_at)

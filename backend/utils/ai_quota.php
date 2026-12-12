@@ -202,7 +202,7 @@ function assertAiQuota(PDO $db, string $uid, string $kind = 'chat', int $units =
         if ($rem > 0 && $units > 1) {
             sendError("Only $rem $label credit(s) left ($limit per $period on $planLabel). $upgradeHint", 429);
         }
-        sendError("$label limit reached ($limit per $period on $planLabel). " . $upgradeHint, 429);
+        sendError(ucfirst($label) . " limit reached ($limit per $period on $planLabel). " . $upgradeHint, 429);
     }
 
     return $quota;

@@ -57,7 +57,8 @@ function fetchNewsItems(): array {
 }
 
 $st = $db->prepare('SELECT questions, source, created_at FROM daily_quizzes WHERE quiz_date = ? AND exam_key = ?');
-$st->execute([$today, $examKey]);
+$cacheKey = "$examKey-v2"; // bump to rebuild today's cached quiz after prompt changes
+$st->execute([$today, $cacheKey]);
 $row = $st->fetch();
 
 if (!$row) {
@@ -73,6 +74,9 @@ if (!$row) {
             $notes = "Today's news items (use ONLY facts stated here, do not invent dates or numbers):\n- " . implode("\n- ", $news);
             $questions = generateMcqs($profile, $examName, 'Current affairs', $notes, DAILY_QUIZ_SIZE, [],
                 "These are daily current-affairs questions. $style Each question must be answerable from one news item. "
+                . 'Only use items of national or international importance (government schemes and policies, appointments, reports and indices, '
+                . 'summits and bilateral relations, defence, science and space, economy and RBI, environment, national-level sports and awards). '
+                . 'Skip local events, crime, accidents, celebrity news and school or college functions. '
                 . 'Use the topic field for the area: Polity, Economy, International, Science & Tech, Environment, Sports, Awards, Schemes, States.');
         } else {
             // Feeds unreachable: fall back to static GK so the quiz still works, and say so.
@@ -83,8 +87,8 @@ if (!$row) {
         sendError($e->getMessage(), 422);
     }
     $db->prepare('INSERT IGNORE INTO daily_quizzes (quiz_date, exam_key, questions, source, created_at) VALUES (?, ?, ?, ?, UTC_TIMESTAMP())')
-       ->execute([$today, $examKey, json_encode($questions, JSON_UNESCAPED_UNICODE), $source]);
-    $st->execute([$today, $examKey]);
+       ->execute([$today, $cacheKey, json_encode($questions, JSON_UNESCAPED_UNICODE), $source]);
+    $st->execute([$today, $cacheKey]);
     $row = $st->fetch();
 }
 

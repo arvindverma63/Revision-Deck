@@ -86,7 +86,7 @@ function mockReport(array $row, bool $pro): array {
         $topics = json_decode((string) $row['topic_stats'], true) ?: [];
         $out['topics'] = $topics;
         $out['revise'] = array_values(array_map(fn($t) => $t['topic'],
-            array_filter($topics, fn($t) => $t['attempted'] === 0 || $t['accuracy'] < 60)));
+            array_slice(array_filter($topics, fn($t) => $t['attempted'] === 0 || $t['accuracy'] < 60), 0, 6)));
         $times = array_map(fn($r) => $r['time_sec'], $review);
         $out['avg_time_sec'] = $times ? (int) round(array_sum($times) / count($times)) : 0;
         arsort($times);
