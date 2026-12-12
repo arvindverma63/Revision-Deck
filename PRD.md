@@ -360,6 +360,13 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 
 ## 7. Changelog
 
+### 2026-12-12 (4)
+- **Fix: "BOTTOM OVERFLOWED" on Group info.**
+  - **Cause:** the Media / Links / Polls tabs show an empty state in the short space left under the header, and the empty state was a fixed-height column.
+  - **Fix:** `TgEmptyState` now wraps its content in `Center > SingleChildScrollView`. When space is short it scrolls instead of overflowing. This keeps intrinsic sizing, so it still works inside `SliverFillRemaining(hasScrollBody: false)`, and it covers every empty and error state in the app.
+  - **Text size:** `main.dart` caps the system text scale between 0.85× and 1.3× through `MaterialApp.builder`, so very large phone font settings can't break layouts.
+  - **Sweep:** checked at 1.3× font across Decks, Community, Groups, Partners, Threads, AI Tutor (Ask and Flashcards), Notifications, Settings and Group info. No overflow errors in the debug log.
+
 ### 2026-12-12 (3)
 - **Fix: connect requests now appear in Notifications.**
   - **Cause:** `POST /api/match/request` only wrote to `matches`. The `notifications` table was only used for AI-deck notifications.
