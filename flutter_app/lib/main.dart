@@ -49,6 +49,14 @@ class RevisionDeckApp extends StatelessWidget {
           theme: buildAppTheme(),
           darkTheme: buildDarkTheme(),
           themeMode: themeMode,
+          // Respect the phone's font size, but cap it so very large settings can't break layouts.
+          builder: (context, child) {
+            final mq = MediaQuery.of(context);
+            return MediaQuery(
+              data: mq.copyWith(textScaler: mq.textScaler.clamp(minScaleFactor: 0.85, maxScaleFactor: 1.3)),
+              child: child!,
+            );
+          },
           home: const SplashScreen(),
         ),
       ),

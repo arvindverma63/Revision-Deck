@@ -487,7 +487,10 @@ class TgEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Scrolls instead of overflowing when the space is short (e.g. a tab under a tall header).
+    // SingleChildScrollView keeps intrinsic sizing, so this also works inside SliverFillRemaining.
     return Center(
+      child: SingleChildScrollView(
       child: FadeSlideIn(
         child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
@@ -520,6 +523,7 @@ class TgEmptyState extends StatelessWidget {
           ],
         ),
         ),
+      ),
       ),
     );
   }
