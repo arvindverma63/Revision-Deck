@@ -207,5 +207,7 @@ class PostFeedPage {
   final List<PostModel> posts;
   final bool hasMore;
   final int? beforeId;
-  const PostFeedPage(this.posts, this.hasMore, this.beforeId);
+  /// Next page for sort=top (offset paging); null otherwise.
+  final int? nextOffset;
+  const PostFeedPage(this.posts, this.hasMore, this.beforeId, [this.nextOffset]);
 }

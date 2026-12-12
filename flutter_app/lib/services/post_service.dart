@@ -20,11 +20,19 @@ class PostService {
     bool mine = false,
     String? userId,
     int? beforeId,
+    String? query,
+    bool withImages = false,
+    bool top = false,
+    int? offset,
   }) async {
     final res = await api.get('/posts/feed', params: {
       if (exam != null && exam.isNotEmpty) 'exam': exam,
       if (category != null && category.isNotEmpty) 'category': category,
       if (tag != null && tag.isNotEmpty) 'tag': tag,
+      if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
+      if (withImages) 'has_image': 1,
+      if (top) 'sort': 'top',
+      if (top && offset != null && offset > 0) 'offset': offset,
       if (mine) 'mine': 1,
       if (userId != null && userId.isNotEmpty) 'user_id': userId,
       if (beforeId != null && beforeId > 0) 'before_id': beforeId,
@@ -33,7 +41,8 @@ class PostService {
     final posts = ((d['posts'] as List?) ?? const [])
         .map((e) => PostModel.fromJson(Map<String, dynamic>.from(e as Map)))
         .toList();
-    return PostFeedPage(posts, d['has_more'] == true, int.tryParse('${d['before_id'] ?? ''}'));
+    return PostFeedPage(posts, d['has_more'] == true, int.tryParse('${d['before_id'] ?? ''}'),
+        int.tryParse('${d['next_offset'] ?? ''}'));
   }
 
   Future<(PostModel, List<PostComment>)> get(int postId) async {

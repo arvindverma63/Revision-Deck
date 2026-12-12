@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../app_theme.dart';
@@ -30,11 +31,19 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
   String _category = '';
   List<TrendingTag> _tags = [];
 
+  // Search + filters.
+  final _search = TextEditingController();
+  Timer? _debounce;
+  String _query = '';
+  bool _withImages = false;
+  bool _top = false;
+
   List<PostModel> _posts = [];
   bool _loading = true;
   bool _loadingMore = false;
   bool _hasMore = false;
   int? _beforeId;
+  int? _nextOffset;
   String? _error;
   int _requestSeq = 0;
 
@@ -86,6 +95,7 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
         _posts = page.posts;
         _hasMore = page.hasMore;
         _beforeId = page.beforeId;
+        _nextOffset = page.nextOffset;
         _loading = false;
       });
     } catch (e) {
@@ -97,12 +107,59 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
     }
   }
 
-  Future<PostFeedPage> _fetch({int? beforeId}) => PostService(context.read<ApiService>()).feed(
-        exam: _scope == _Scope.myExam ? _myExam : null,
-        mine: _scope == _Scope.mine,
-        category: _category,
-        beforeId: beforeId,
-      );
+  /// "#tag" searches that hashtag exactly; anything else is a text search over posts and author names.
+  Future<PostFeedPage> _fetch({int? beforeId, int? offset}) {
+    final q = _query.trim();
+    final isTag = q.startsWith('#') && !q.contains(' ');
+    return PostService(context.read<ApiService>()).feed(
+      exam: _scope == _Scope.myExam ? _myExam : null,
+      mine: _scope == _Scope.mine,
+      category: _category,
+      tag: isTag ? q.substring(1) : null,
+      query: isTag ? null : q,
+      withImages: _withImages,
+      top: _top,
+      offset: offset,
+      beforeId: _top ? null : beforeId,
+    );
+  }
+
+  int get _activeFilters => (_category.isNotEmpty ? 1 : 0) + (_withImages ? 1 : 0) + (_top ? 1 : 0);
+  bool get _filtering => _activeFilters > 0 || _query.trim().isNotEmpty;
+
+  void _onSearchChanged(String v) {
+    _debounce?.cancel();
+    setState(() {}); // shows/hides the clear button
+    _debounce = Timer(const Duration(milliseconds: 400), () {
+      if (!mounted || v.trim() == _query.trim()) return;
+      _query = v;
+      _reload(reset: true);
+    });
+  }
+
+  void _clearSearch() {
+    _debounce?.cancel();
+    _search.clear();
+    if (_query.isEmpty) return setState(() {});
+    _query = '';
+    _reload(reset: true);
+  }
+
+  void _searchTag(String tag) {
+    _debounce?.cancel();
+    _search.text = '#$tag';
+    _query = '#$tag';
+    _reload(reset: true);
+  }
+
+  void _resetFilters() {
+    setState(() {
+      _category = '';
+      _withImages = false;
+      _top = false;
+    });
+    _reload(reset: true);
+  }
 
   Future<void> _maybeLoadMore() async {
     if (_loadingMore || !_hasMore || _loading) return;
@@ -110,13 +167,14 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
     final seq = _requestSeq;
     setState(() => _loadingMore = true);
     try {
-      final page = await _fetch(beforeId: _beforeId);
+      final page = await _fetch(beforeId: _beforeId, offset: _nextOffset);
       if (!mounted || seq != _requestSeq) return;
       setState(() {
         final seen = _posts.map((p) => p.id).toSet();
         _posts = [..._posts, ...page.posts.where((p) => !seen.contains(p.id))];
         _hasMore = page.hasMore;
         _beforeId = page.beforeId;
+        _nextOffset = page.nextOffset;
       });
     } catch (_) {
       // Keep what we have; scrolling again retries.
@@ -152,6 +210,8 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
   @override
   void dispose() {
     PostService.changed.removeListener(_onExternalChange);
+    _debounce?.cancel();
+    _search.dispose();
     _tabs.dispose();
     _scroll.dispose();
     super.dispose();
@@ -189,9 +249,9 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
           controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            SliverToBoxAdapter(child: _categoryBar()),
-            if (_tags.isNotEmpty && _scope != _Scope.mine) SliverToBoxAdapter(child: _tagBar()),
-            if (_scope != _Scope.mine || _posts.isNotEmpty) SliverToBoxAdapter(child: _composerPrompt()),
+            SliverToBoxAdapter(child: _searchHeader()),
+            if (!_filtering && (_scope != _Scope.mine || _posts.isNotEmpty))
+              SliverToBoxAdapter(child: _composerPrompt()),
             ..._content(bottomPad),
           ],
         ),
@@ -214,6 +274,28 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
             message: _error,
             actionLabel: 'Try again',
             onAction: _reload,
+          ),
+        ),
+      ];
+    }
+    if (_posts.isEmpty && _filtering) {
+      final q = _query.trim();
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Padding(
+            padding: EdgeInsets.only(bottom: bottomPad),
+            child: TgEmptyState(
+              icon: Icons.search_off,
+              title: q.isEmpty ? 'No posts match these filters' : 'No results for "$q"',
+              message: 'Try other words, or clear the filters.',
+              actionLabel: 'Clear search & filters',
+              onAction: () {
+                _search.clear();
+                _query = '';
+                _resetFilters();
+              },
+            ),
           ),
         ),
       ];
@@ -281,76 +363,247 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
     } catch (_) {}
   }
 
-  Widget _tagBar() {
+  /// Search field + filter button, then the active filters as removable chips (only when set).
+  Widget _searchHeader() {
     final c = context.tg;
-    return SizedBox(
-      height: 40,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(12, 0, 4, 6),
+    final n = _activeFilters;
+    return Container(
+      color: c.surface,
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(right: 6, top: 6),
-            child: Icon(Icons.trending_up, size: 18, color: c.sub),
-          ),
-          for (final t in _tags)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () => openTagFeed(context, t.tag),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: kPrimary.withValues(alpha: c.isDark ? 0.18 : 0.08),
-                    borderRadius: BorderRadius.circular(16),
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 42,
+                  child: TextField(
+                    controller: _search,
+                    onChanged: _onSearchChanged,
+                    onSubmitted: (v) {
+                      _debounce?.cancel();
+                      _query = v;
+                      _reload(reset: true);
+                    },
+                    textInputAction: TextInputAction.search,
+                    style: tgStyle(15),
+                    decoration: InputDecoration(
+                      hintText: 'Search posts, people or #tags',
+                      hintStyle: tgStyle(14.5, color: c.hint),
+                      prefixIcon: Icon(Icons.search, size: 21, color: c.hint),
+                      suffixIcon: _search.text.isEmpty
+                          ? null
+                          : IconButton(
+                              icon: Icon(Icons.cancel, size: 18, color: c.hint),
+                              tooltip: 'Clear search',
+                              onPressed: _clearSearch,
+                            ),
+                      filled: true,
+                      fillColor: c.bg,
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                      focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: kPrimary, width: 1.4)),
+                    ),
                   ),
-                  child: Text('#${t.tag}', style: tgStyle(13, w: FontWeight.w600, color: kPrimary)),
                 ),
               ),
+              const SizedBox(width: 8),
+              SizedBox(
+                height: 42,
+                child: OutlinedButton.icon(
+                  onPressed: _openFilters,
+                  icon: Badge(
+                    isLabelVisible: n > 0,
+                    label: Text('$n'),
+                    backgroundColor: kPrimary,
+                    child: Icon(Icons.tune, size: 19, color: n > 0 ? kPrimary : c.sub),
+                  ),
+                  label: Text('Filter', style: tgStyle(14, w: FontWeight.w600, color: n > 0 ? kPrimary : c.text)),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    side: BorderSide(color: n > 0 ? kPrimary : c.divider),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (n > 0) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (_top) _activeChip('Top this month', () => setState(() => _top = false)),
+                if (_category.isNotEmpty)
+                  _activeChip(postCategory(_category).label, () => setState(() => _category = '')),
+                if (_withImages) _activeChip('With photos', () => setState(() => _withImages = false)),
+                TextButton(
+                  onPressed: _resetFilters,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    textStyle: tgStyle(13, w: FontWeight.w600),
+                  ),
+                  child: const Text('Clear all'),
+                ),
+              ],
             ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _categoryBar() {
+  Widget _activeChip(String label, VoidCallback onRemove) {
     final c = context.tg;
-    Widget chip(String id, String label, IconData? icon, Color color) {
-      final sel = _category == id;
-      return Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: ChoiceChip(
-          selected: sel,
-          showCheckmark: false,
-          avatar: icon == null ? null : Icon(icon, size: 16, color: sel ? Colors.white : color),
-          label: Text(label),
-          labelStyle: tgStyle(13.5, w: FontWeight.w500, color: sel ? Colors.white : c.text),
-          selectedColor: sel && id.isEmpty ? kPrimary : color,
-          backgroundColor: c.surface,
-          side: BorderSide(color: sel ? Colors.transparent : c.divider),
-          shape: const StadiumBorder(),
-          visualDensity: VisualDensity.compact,
-          onSelected: (_) {
-            if (_category == id) return;
-            setState(() => _category = id);
-            _reload(reset: true);
-          },
-        ),
-      );
-    }
-
-    return SizedBox(
-      height: 52,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(12, 10, 4, 6),
-        children: [
-          chip('', 'All', null, kPrimary),
-          for (final cat in kPostCategories) chip(cat.id, cat.label, cat.icon, cat.color),
-        ],
-      ),
+    return InputChip(
+      label: Text(label),
+      labelStyle: tgStyle(12.5, w: FontWeight.w600, color: kPrimary),
+      backgroundColor: kPrimary.withValues(alpha: c.isDark ? 0.18 : 0.08),
+      side: BorderSide.none,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      deleteIcon: const Icon(Icons.close, size: 15, color: kPrimary),
+      onDeleted: () {
+        onRemove();
+        _reload(reset: true);
+      },
     );
+  }
+
+  /// Bottom sheet with sort, category, photos-only and trending hashtags. Applies on "Show results".
+  Future<void> _openFilters() async {
+    FocusScope.of(context).unfocus();
+    var top = _top, category = _category, images = _withImages;
+    final applied = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: context.tg.surface,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setSheet) {
+        final c = ctx.tg;
+        Widget label(String t) => Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+              child: Text(t.toUpperCase(),
+                  style: tgStyle(12, w: FontWeight.w600, color: c.sub).copyWith(letterSpacing: 0.8)),
+            );
+        Widget option(String text, bool on, VoidCallback onTap, {IconData? icon, Color? color}) => ChoiceChip(
+              selected: on,
+              showCheckmark: false,
+              avatar: icon == null ? null : Icon(icon, size: 16, color: on ? kPrimary : (color ?? c.sub)),
+              label: Text(text),
+              labelStyle: tgStyle(13.5, w: FontWeight.w500, color: on ? kPrimary : c.text),
+              selectedColor: kPrimary.withValues(alpha: 0.12),
+              backgroundColor: c.surface,
+              side: BorderSide(color: on ? kPrimary : c.divider),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              onSelected: (_) => setSheet(onTap),
+            );
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.85),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 12, 0),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text('Filter posts', style: tgStyle(18, w: FontWeight.w600))),
+                        TextButton(
+                          onPressed: () => setSheet(() {
+                            top = false;
+                            category = '';
+                            images = false;
+                          }),
+                          child: const Text('Reset'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  label('Sort by'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Wrap(spacing: 8, runSpacing: 8, children: [
+                      option('Newest', !top, () => top = false, icon: Icons.schedule),
+                      option('Top this month', top, () => top = true, icon: Icons.trending_up),
+                    ]),
+                  ),
+                  label('Category'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Wrap(spacing: 8, runSpacing: 8, children: [
+                      option('All', category.isEmpty, () => category = ''),
+                      for (final cat in kPostCategories)
+                        option(cat.label, category == cat.id, () => category = cat.id, icon: cat.icon, color: cat.color),
+                    ]),
+                  ),
+                  label('Content'),
+                  SwitchListTile(
+                    value: images,
+                    onChanged: (v) => setSheet(() => images = v),
+                    activeThumbColor: kPrimary,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                    title: Text('Only posts with photos', style: tgStyle(15)),
+                  ),
+                  if (_tags.isNotEmpty && _scope != _Scope.mine) ...[
+                    label('Trending hashtags'),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Wrap(spacing: 8, runSpacing: 8, children: [
+                        for (final t in _tags)
+                          ActionChip(
+                            label: Text('#${t.tag}'),
+                            labelStyle: tgStyle(13, w: FontWeight.w600, color: kPrimary),
+                            backgroundColor: kPrimary.withValues(alpha: c.isDark ? 0.18 : 0.08),
+                            side: BorderSide.none,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              _searchTag(t.tag);
+                            },
+                          ),
+                      ]),
+                    ),
+                  ],
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                    child: SizedBox(
+                      height: 48,
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: kPrimary,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          textStyle: tgStyle(15, w: FontWeight.w600),
+                        ),
+                        child: const Text('Show results'),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }),
+    );
+    if (applied != true || !mounted) return;
+    if (top == _top && category == _category && images == _withImages) return;
+    setState(() {
+      _top = top;
+      _category = category;
+      _withImages = images;
+    });
+    _reload(reset: true);
   }
 
   Widget _composerPrompt() {

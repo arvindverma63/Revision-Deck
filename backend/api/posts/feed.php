@@ -1,6 +1,7 @@
 <?php
-// GET /api/posts/feed?exam=&category=&tag=&mine=1&user_id=&before_id=
-// Newest first, 20 per page. Posts the viewer reported are left out.
+// GET /api/posts/feed?exam=&category=&tag=&q=&has_image=1&sort=new|top&mine=1&user_id=&before_id=&offset=
+// 20 per page: newest first (before_id paging) or top of the last 30 days (offset paging).
+// Posts the viewer reported are left out.
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
@@ -28,9 +29,30 @@ if ($tag !== '') {
     $params[] = '%#' . $tag . '%';
     $params[] = '#' . $tag . '([^[:alnum:]_]|$)';
 }
-if ($beforeId > 0)    { $where[] = 'p.id < ?';       $params[] = $beforeId; }
+// Free-text search over the post and the author's name (each word must match somewhere).
+$q = trim(preg_replace('/\s+/u', ' ', (string) ($_GET['q'] ?? '')));
+if ($q !== '') {
+    foreach (array_slice(explode(' ', mb_substr($q, 0, 80)), 0, 5) as $word) {
+        $like = '%' . addcslashes($word, '%_\\') . '%';
+        $where[]  = '(p.body LIKE ? OR u.name LIKE ?)';
+        $params[] = $like;
+        $params[] = $like;
+    }
+}
+if (!empty($_GET['has_image'])) $where[] = "p.image_url IS NOT NULL AND p.image_url <> ''";
 
-$st = $db->prepare(postSelectSql() . ' WHERE ' . implode(' AND ', $where) . ' ORDER BY p.id DESC LIMIT ' . ($limit + 1));
+// sort=top: most liked/discussed in the last 30 days, paged by offset. Default: newest, paged by before_id.
+$top    = ($_GET['sort'] ?? '') === 'top';
+$offset = max(0, min(500, (int) ($_GET['offset'] ?? 0)));
+if ($top) {
+    $where[] = 'p.created_at > UTC_TIMESTAMP() - INTERVAL 30 DAY';
+    $order   = ' ORDER BY (p.like_count + 2 * p.comment_count) DESC, p.id DESC LIMIT ' . ($limit + 1) . " OFFSET $offset";
+} else {
+    if ($beforeId > 0) { $where[] = 'p.id < ?'; $params[] = $beforeId; }
+    $order = ' ORDER BY p.id DESC LIMIT ' . ($limit + 1);
+}
+
+$st = $db->prepare(postSelectSql() . ' WHERE ' . implode(' AND ', $where) . $order);
 $st->execute($params);
 $rows = $st->fetchAll();
 
@@ -39,7 +61,8 @@ $rows    = array_slice($rows, 0, $limit);
 $posts   = array_map(fn($r) => formatPostRow($r, $uid), $rows);
 
 sendSuccess([
-    'posts'     => $posts,
-    'has_more'  => $hasMore,
-    'before_id' => $hasMore && $posts ? end($posts)['id'] : null,
+    'posts'       => $posts,
+    'has_more'    => $hasMore,
+    'before_id'   => !$top && $hasMore && $posts ? end($posts)['id'] : null,
+    'next_offset' => $top && $hasMore ? $offset + $limit : null,
 ]);
