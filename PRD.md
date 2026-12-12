@@ -360,6 +360,19 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 
 ## 7. Changelog
 
+### 2026-12-12
+- **Threads: search bar and filter sheet replace the category and hashtag chip rows.**
+  - `GET /api/posts/feed` adds:
+    - `q`: up to 5 words, each must match the post body or the author's name.
+    - `has_image=1`.
+    - `sort=top`: last 30 days, ordered by `like_count + 2 × comment_count`, paged by `offset` and returning `next_offset`. The default sort is still newest, paged by `before_id`.
+  - App (`threads_screen.dart`):
+    - A search field ("Search posts, people or #tags", 400 ms debounce). A query starting with `#` searches that exact hashtag.
+    - A **Filter** button with a badge for the number of active filters opens a bottom sheet: sort (Newest / Top this month), category, "Only posts with photos" and trending hashtags. It applies on "Show results" and has Reset.
+    - Active filters show as removable chips plus "Clear all", and only when set.
+    - With a search or filter active, the "What's on your mind" composer hides, and an empty result shows "Clear search & filters".
+  - `PostFeedPage` gains `nextOffset`, and `PostService.feed()` adds `query`, `withImages`, `top` and `offset`.
+
 ### 2026-12-10 (7)
 - **Admin console shows the new features.**
   - `/admin/stats` returns `threads` (posts, comments, replies, photo comments, likes, reported/hidden counts, posters in 7 days, top 12 hashtags over 30 days) and `photo_doubts`.
