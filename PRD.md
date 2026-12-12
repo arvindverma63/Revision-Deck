@@ -360,6 +360,17 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 
 ## 7. Changelog
 
+### 2026-12-12 (6)
+- **Pricing: Monthly Standard is now ₹50 per 30 days** (was ₹199). The limits are unchanged.
+  - **Server:** `utils/razorpay.php` sets `PRO_PLAN_AMOUNT_PAISE = 5000`.
+  - **Checkout page:** `payments/checkout.php` now prints the price from the order's `amount_paise` instead of hard-coded text. Orders created before the change keep their original amount.
+  - **App** (`chat_widgets.dart`): the upgrade labels, the payment hint and the fallback amount (5000) are updated.
+  - **Website:** pricing, FAQ, home (including the JSON-LD offer), refund and terms pages are updated.
+  - **Verified live:**
+    - `create-order` returns `amount 5000 INR`.
+    - The checkout page shows "Pay ₹50 with Razorpay".
+    - `/pricing` shows ₹50.
+
 ### 2026-12-12 (5)
 - **Fix: AI flashcards returned fewer cards than requested** (for example, 18 of 20).
   - **Cause:** `generateCards()` (`utils/deckgen.php`) accepted whatever the model returned and only cut extras.
