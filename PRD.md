@@ -360,6 +360,16 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 
 ## 7. Changelog
 
+### 2026-12-12 (5)
+- **Fix: AI flashcards returned fewer cards than requested** (for example, 18 of 20).
+  - **Cause:** `generateCards()` (`utils/deckgen.php`) accepted whatever the model returned and only cut extras.
+  - **Fix:**
+    - The prompt now says "You MUST return exactly N cards".
+    - Duplicate questions are dropped by `uniqueCards()`, which ignores case and punctuation.
+    - If cards are still missing, up to 2 top-up calls ask for exactly the missing number and list the existing questions so they aren't repeated.
+  - **Scope:** applies to the Flashcards tab, Generate deck and Scheduled decks, which all share `generateCards()`.
+  - **Verified live:** 20 → 20, 20 → 20 and 15 → 15, all unique, in 2–5 s.
+
 ### 2026-12-12 (4)
 - **Fix: "BOTTOM OVERFLOWED" on Group info.**
   - **Cause:** the Media / Links / Polls tabs show an empty state in the short space left under the header, and the empty state was a fixed-height column.
