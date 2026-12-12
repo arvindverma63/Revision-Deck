@@ -48,23 +48,53 @@ function generateCards(array $profile, string $exam, string $topic, string $note
         . 'plain text only (no markdown, HTML or LaTeX). '
         . 'Return ONLY JSON in this exact shape: {"cards": [{"question": "...", "answer": "..."}]}';
 
-    $error = 'AI did not return valid flashcards. Try a more specific topic.';
-    try {
-        $cards = parseFlashcards(groqChat([
-            ['role' => 'system', 'content' => 'You output only valid JSON.'],
-            ['role' => 'user', 'content' => $prompt],
-        ], 6000, true, $level === 'easy' ? 'low' : 'medium'));
-        if ($cards) return array_slice($cards, 0, $quantity);
-    } catch (RuntimeException $e) {
-        $error = $e->getMessage();
+    $prompt .= "\nYou MUST return exactly $quantity cards.";
+    $effort = $level === 'easy' ? 'low' : 'medium';
+    $err = null;
+    $ask = function (string $p) use ($effort, &$err): array {
+        try {
+            $cards = parseFlashcards(groqChat([
+                ['role' => 'system', 'content' => 'You output only valid JSON.'],
+                ['role' => 'user', 'content' => $p],
+            ], 6000, true, $effort));
+            if ($cards) return $cards;
+        } catch (RuntimeException $e) {
+            $err = $e->getMessage();
+        }
+        try {
+            return parseFlashcards(geminiText($p));
+        } catch (RuntimeException $e) {
+            return []; // keep the Groq error: it is the primary provider
+        }
+    };
+
+    $cards = uniqueCards($ask($prompt));
+    if (!$cards) {
+        throw new RuntimeException($err ?? 'AI did not return valid flashcards. Try a more specific topic.');
     }
-    try {
-        $cards = parseFlashcards(geminiText($prompt));
-        if ($cards) return array_slice($cards, 0, $quantity);
-    } catch (RuntimeException $e) {
-        // Keep the Groq error: it is the primary provider.
+
+    // Models often stop a few short (e.g. 18 of 20) or repeat a question: top up the missing ones.
+    for ($round = 0; $round < 2 && count($cards) < $quantity; $round++) {
+        $missing = $quantity - count($cards);
+        $have = implode("\n", array_map(fn($c) => '- ' . $c['question'], $cards));
+        $more = $ask($prompt . "\n\nThese questions already exist, do NOT repeat or rephrase them:\n$have\n"
+            . "Now return exactly $missing NEW cards in the same JSON shape.");
+        $cards = uniqueCards(array_merge($cards, $more));
     }
-    throw new RuntimeException($error);
+    return array_slice($cards, 0, $quantity);
+}
+
+/** Drops cards whose question repeats an earlier one (case/punctuation-insensitive). */
+function uniqueCards(array $cards): array {
+    $seen = [];
+    $out  = [];
+    foreach ($cards as $c) {
+        $key = preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower($c['question'], 'UTF-8'));
+        if ($key === '' || isset($seen[$key])) continue;
+        $seen[$key] = true;
+        $out[] = $c;
+    }
+    return $out;
 }
 
 function createDeckWithCards(PDO $db, string $uid, string $title, string $exam, string $subject, array $cards, string $level): int {
