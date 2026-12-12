@@ -40,6 +40,10 @@ function proActiveSql(string $alias = 'u'): string {
 }
 
 function getUserPlanInfo(PDO $db, string $uid): array {
+    // Deploy checks: the test-bypass account (only) can act as Pro with "X-Test-Pro: 1". Real users are unaffected.
+    if (defined('TEST_UID') && $uid === TEST_UID && ($_SERVER['HTTP_X_TEST_PRO'] ?? '') === '1') {
+        return ['is_pro' => true, 'plan' => 'standard', 'billing' => 'monthly', 'plan_name' => 'Monthly Standard', 'pro_expires_at' => null];
+    }
     try {
         try {
             $stmt = $db->prepare('SELECT is_pro, pro_expires_at, pro_plan FROM users WHERE id = ?');
