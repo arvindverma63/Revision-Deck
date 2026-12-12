@@ -360,6 +360,27 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 
 ## 7. Changelog
 
+### 2026-12-12 (3)
+- **Fix: connect requests now appear in Notifications.**
+  - **Cause:** `POST /api/match/request` only wrote to `matches`. The `notifications` table was only used for AI-deck notifications.
+  - **Backend:**
+    - New `utils/notify.php`:
+      - `notifyUser($db, $to, $type, $title, $body, $actorId, $replace)` inserts the in-app notification and sends a best-effort FCM push to the user's token. It never throws.
+      - `markConnectRequestRead()` and `notifyUserLabel()`.
+    - `match/request` sends `connect_request` ("X wants to connect"). Re-sending replaces the earlier one instead of stacking.
+    - When both users request each other, it auto-accepts and sends `connect_accepted` to the other person.
+    - `match/respond` marks the request notification read and, on accept, sends `connect_accepted` ("X accepted your request").
+  - **Migration `024_notification_actor.sql`:** adds `notifications.actor_id` and backfills a notification for every connect request that was already pending.
+  - **`notifications/list`:** now returns `actor {id, name, avatar_url, exam}` and `request_status` (the live status from `matches`).
+  - **App (`notifications_screen.dart`):**
+    - Request rows show the sender's photo with inline **Accept / Decline**. After answering, the row shows "✓ Accepted · you are study partners" or "Declined".
+    - Tapping a connect notification opens the sender's profile.
+    - New empty-state text.
+    - The model is `AppNotification.actor` / `requestStatus` / `copyWith`.
+  - **Verified live:**
+    - Test token sent a request to the emulator account ("test arvind"). It appeared with Accept/Decline.
+    - Accept connected them, and the sender received "test arvind accepted your request".
+
 ### 2026-12-12 (2)
 - **App-wide modern UI refresh** (design system in `app_theme.dart` + shared widgets, so every screen picks it up).
   - **Palette:** primary `#2563EB`, slate text `#0F172A` / `#64748B`, page background `#F5F7FB`. Dark mode uses navy `#0B1120` / `#111827`.
