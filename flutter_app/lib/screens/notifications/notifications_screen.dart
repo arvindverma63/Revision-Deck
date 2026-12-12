@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import '../../models/schedule_model.dart';
 import '../../services/api_service.dart';
 import '../../services/notification_service.dart';
+import '../../services/chat_service.dart';
+import '../../widgets/user_profile_sheet.dart';
 import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
@@ -82,10 +84,37 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
+  final _busy = <int>{};
+
+  /// Accept / decline a connect request right from the notification.
+  Future<void> _respond(AppNotification n, String action) async {
+    final actor = n.actor;
+    if (actor == null || _busy.contains(n.id)) return;
+    setState(() => _busy.add(n.id));
+    try {
+      final status = await ChatService().respondToMatch(context.read<ApiService>(), userId: actor.id, action: action);
+      if (!mounted) return;
+      setState(() => _items = [
+            for (final x in _items) x.id == n.id ? x.copyWith(isRead: true, requestStatus: status) : x,
+          ]);
+      if (!n.isRead) {
+        final svc = NotificationService.instance;
+        svc.unread.value = (svc.unread.value - 1).clamp(0, 999);
+      }
+      showTgSnack(context, status == 'accepted' ? 'You and ${actor.name} are now study partners' : 'Request declined');
+    } catch (e) {
+      if (mounted) showTgSnack(context, apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _busy.remove(n.id));
+    }
+  }
+
   void _open(AppNotification n) {
     _markRead(n);
     final deck = n.deck;
-    if (deck != null) {
+    if (n.actor != null && (n.type == 'connect_request' || n.type == 'connect_accepted')) {
+      UserProfileSheet.show(context, userId: n.actor!.id);
+    } else if (deck != null) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => PracticeScreen(deck: deck, canEdit: true)));
     } else if (n.type == 'error') {
       Navigator.push(context, MaterialPageRoute(builder: (_) => const DeckBuilderScreen()));
@@ -151,7 +180,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         child: TgEmptyState(
           icon: Icons.notifications_none,
           title: 'No notifications yet',
-          message: 'Schedule a daily or weekly AI deck and we will remind you here when it is ready to solve.',
+          message: 'Connect requests, new partners and your scheduled AI decks will show up here.',
           actionLabel: 'Schedule a deck',
           onAction: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DeckBuilderScreen())),
         ),
@@ -179,6 +208,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           n: n,
           showDivider: next != null && formatDay(next.createdAt) == day,
           onTap: () => _open(n),
+          busy: _busy.contains(n.id),
+          onAccept: () => _respond(n, 'accept'),
+          onDecline: () => _respond(n, 'decline'),
         ),
       ));
     }
@@ -190,8 +222,18 @@ class _NotificationRow extends StatelessWidget {
   final AppNotification n;
   final bool showDivider;
   final VoidCallback onTap;
+  final VoidCallback onAccept;
+  final VoidCallback onDecline;
+  final bool busy;
 
-  const _NotificationRow({required this.n, required this.showDivider, required this.onTap});
+  const _NotificationRow({
+    required this.n,
+    required this.showDivider,
+    required this.onTap,
+    required this.onAccept,
+    required this.onDecline,
+    this.busy = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -199,8 +241,14 @@ class _NotificationRow extends StatelessWidget {
     final (IconData icon, List<Color> colors) = switch (n.type) {
       'deck_ready' => (Icons.style, const [Color(0xFF72D5FD), Color(0xFF2A9EF1)]),
       'error' => (Icons.error_outline, const [Color(0xFFFF885E), Color(0xFFFF516A)]),
+      'connect_request' => (Icons.person_add_alt_1, const [Color(0xFF82B1FF), Color(0xFF665FFF)]),
+      'connect_accepted' => (Icons.handshake_outlined, const [Color(0xFFA0DE7E), Color(0xFF54CB68)]),
       _ => (Icons.notifications_none, const [Color(0xFFFFCD6A), Color(0xFFFFA85C)]),
     };
+    final actor = n.actor;
+    final avatar = actor != null
+        ? TgAvatar(name: actor.name, size: 48, imageUrl: actor.avatarUrl)
+        : TgAvatar(name: n.title, size: 48, icon: icon, colors: colors);
     return Material(
       color: n.isRead ? c.surface : kPrimary.withValues(alpha: c.isDark ? 0.12 : 0.05),
       child: InkWell(
@@ -212,7 +260,7 @@ class _NotificationRow extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: TgAvatar(name: n.title, size: 48, icon: icon, colors: colors),
+                child: avatar,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -255,6 +303,52 @@ class _NotificationRow extends StatelessWidget {
                           ],
                         ],
                       ),
+                      if (n.isPendingRequest) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: SizedBox(
+                                height: 38,
+                                child: FilledButton(
+                                  onPressed: busy ? null : onAccept,
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(0, 38),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                    textStyle: tgStyle(14, w: FontWeight.w600),
+                                  ),
+                                  child: busy
+                                      ? const SizedBox(
+                                          width: 16, height: 16,
+                                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                      : const Text('Accept'),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: SizedBox(
+                                height: 38,
+                                child: OutlinedButton(
+                                  onPressed: busy ? null : onDecline,
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 38),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                    textStyle: tgStyle(14, w: FontWeight.w600),
+                                  ),
+                                  child: const Text('Decline'),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ] else if (n.type == 'connect_request' && n.requestStatus != null) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          n.requestStatus == 'accepted' ? '✓ Accepted · you are study partners' : 'Declined',
+                          style: tgStyle(13, w: FontWeight.w600, color: n.requestStatus == 'accepted' ? kSuccess : c.sub),
+                        ),
+                      ],
                       if (n.deck != null) ...[
                         const SizedBox(height: 8),
                         Container(

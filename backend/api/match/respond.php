@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
+require_once __DIR__ . '/../../utils/notify.php';
 
 $uid      = authenticate();
 $input    = json_decode(file_get_contents('php://input'), true);
@@ -27,5 +28,12 @@ if (!$row) {
 
 $newStatus = $action === 'accept' ? 'accepted' : 'rejected';
 $db->prepare('UPDATE matches SET status = ? WHERE id = ?')->execute([$newStatus, $row['id']]);
+
+markConnectRequestRead($db, $uid, $fromUid);
+if ($action === 'accept' && $row['status'] !== 'accepted') {
+    [$myName] = notifyUserLabel($db, $uid);
+    notifyUser($db, $fromUid, 'connect_accepted', "$myName accepted your request",
+        'You are now study partners. Say hi!', $uid, true);
+}
 
 sendSuccess(['status' => $newStatus], $action === 'accept' ? 'Connected!' : 'Request declined');

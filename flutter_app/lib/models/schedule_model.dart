@@ -114,6 +114,8 @@ class AppNotification {
   final bool isRead;
   final DateTime createdAt;
   final DeckModel? deck;
+  final NotificationActor? actor; // who caused it (connect requests)
+  final String? requestStatus; // connect_request: pending | accepted | rejected
 
   const AppNotification({
     required this.id,
@@ -123,7 +125,11 @@ class AppNotification {
     required this.isRead,
     required this.createdAt,
     this.deck,
+    this.actor,
+    this.requestStatus,
   });
+
+  bool get isPendingRequest => type == 'connect_request' && requestStatus == 'pending' && actor != null;
 
   factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(
         id: (j['id'] as num).toInt(),
@@ -133,10 +139,39 @@ class AppNotification {
         isRead: j['is_read'] == true || j['is_read'] == 1,
         createdAt: DateTime.tryParse((j['created_at'] ?? '') as String)?.toLocal() ?? DateTime.now(),
         deck: j['deck'] is Map ? DeckModel.fromJson(Map<String, dynamic>.from(j['deck'] as Map)) : null,
+        actor: j['actor'] is Map ? NotificationActor.fromJson(Map<String, dynamic>.from(j['actor'] as Map)) : null,
+        requestStatus: j['request_status'] as String?,
       );
 
-  AppNotification markRead() => AppNotification(
-        id: id, type: type, title: title, body: body, isRead: true, createdAt: createdAt, deck: deck);
+  AppNotification copyWith({bool? isRead, String? requestStatus}) => AppNotification(
+        id: id,
+        type: type,
+        title: title,
+        body: body,
+        isRead: isRead ?? this.isRead,
+        createdAt: createdAt,
+        deck: deck,
+        actor: actor,
+        requestStatus: requestStatus ?? this.requestStatus,
+      );
+
+  AppNotification markRead() => copyWith(isRead: true);
+}
+
+class NotificationActor {
+  final String id;
+  final String name;
+  final String? avatarUrl;
+  final String exam;
+
+  const NotificationActor({required this.id, required this.name, this.avatarUrl, this.exam = ''});
+
+  factory NotificationActor.fromJson(Map<String, dynamic> j) => NotificationActor(
+        id: '${j['id']}',
+        name: (j['name'] ?? 'Student') as String,
+        avatarUrl: (j['avatar_url'] as String?)?.isEmpty == true ? null : j['avatar_url'] as String?,
+        exam: (j['exam'] ?? '') as String,
+      );
 }
 
 String timeAgo(DateTime t, {DateTime? now}) {
