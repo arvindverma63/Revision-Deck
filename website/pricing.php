@@ -2,7 +2,7 @@
 require __DIR__ . '/_inc/layout.php';
 page_start([
     'title' => 'Pricing',
-    'desc'  => 'RevisionDeck is free to use. Monthly Standard is ₹199 for 30 days of higher daily AI limits, paid once with UPI, cards or net banking. No auto-renewal.',
+    'desc'  => 'RevisionDeck is free to use. Monthly Standard is ₹50 for 30 days of higher daily AI limits, paid once with UPI, cards or net banking. No auto-renewal.',
     'path'  => '/pricing',
 ]);
 page_hero('Pricing', 'Simple pricing. <span class="grad">Start free.</span>',
@@ -29,7 +29,7 @@ $y = ic('check', 'yes'); $n = ic('x', 'no');
           <span class="badge">Most popular</span>
           <h3>Monthly Standard</h3>
           <p class="desc">For serious aspirants who use AI every day.</p>
-          <div class="price"><b>₹199</b><span>/ 30 days</span></div>
+          <div class="price"><b>₹50</b><span>/ 30 days</span></div>
           <ul>
             <li><?= ic('check') ?>Everything in Free</li>
             <li><?= ic('check') ?><span><strong>50</strong> AI tutor chats a day</span></li>
@@ -60,7 +60,7 @@ $y = ic('check', 'yes'); $n = ic('x', 'no');
             <tr><td>Study partners &amp; private chat</td><td><?= $y ?></td><td><?= $y ?></td></tr>
             <tr><td>Stories</td><td><?= $y ?></td><td><?= $y ?></td></tr>
             <tr><td class="group" colspan="3">Billing</td></tr>
-            <tr><td>Price</td><td>₹0</td><td>₹199 per 30 days</td></tr>
+            <tr><td>Price</td><td>₹0</td><td>₹50 per 30 days</td></tr>
             <tr><td>Auto-renewal</td><td>—</td><td><?= $n ?> Never</td></tr>
           </tbody>
         </table>

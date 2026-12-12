@@ -30,7 +30,7 @@ $groups = [
         ['Can I edit or delete messages?', 'Yes, in private chats you can edit or delete your own messages, and you can mute notifications for any chat.'],
     ]],
     'billing' => ['Plans &amp; payments', [
-        ['How much is Monthly Standard?', '₹199 for 30 days, including applicable taxes. You pay through Razorpay with UPI, cards or net banking.'],
+        ['How much is Monthly Standard?', '₹50 for 30 days, including applicable taxes. You pay through Razorpay with UPI, cards or net banking.'],
         ['Does it renew automatically?', 'No. It\'s a one-time payment. When the 30 days end you return to the free plan unless you choose to buy again.'],
         ['Can I get a refund?', 'In some cases, such as a duplicate charge or an upgrade that didn\'t apply. See the <a href="/refund">refund policy</a>.'],
     ]],

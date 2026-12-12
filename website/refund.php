@@ -4,7 +4,7 @@ page_start(['title' => 'Refund & cancellation policy', 'desc' => 'Refund and can
 ?>
   <div class="page-hero"><div class="wrap"><h1>Refund &amp; cancellation policy</h1><p>Last updated: 9 December 2026</p></div></div>
   <article class="doc">
-    <div class="note"><b>In short:</b> Monthly Standard is a one-time payment of ₹199 for 30 days. Nothing renews automatically, so there is nothing to cancel. If you were charged by mistake or the upgrade didn't work, we'll refund you.</div>
+    <div class="note"><b>In short:</b> Monthly Standard is a one-time payment of ₹50 for 30 days. Nothing renews automatically, so there is nothing to cancel. If you were charged by mistake or the upgrade didn't work, we'll refund you.</div>
 
     <h2>1. What you're paying for</h2>
     <p>Monthly Standard raises your daily AI limits for 30 days from the moment your payment succeeds. It is a digital service that starts immediately. The Free plan stays available at no cost.</p>

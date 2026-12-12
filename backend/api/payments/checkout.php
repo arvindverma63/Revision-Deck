@@ -49,8 +49,10 @@ $cfg         = json_encode([
         'email'   => $row['email'] ?: '',
         'contact' => $row['phone'] ?: '',
     ],
-    'theme'        => ['color' => '#3390EC'],
+    'theme'        => ['color' => '#2563EB'],
 ]);
+$paise      = (int) $row['amount_paise'];
+$priceLabel = '₹' . number_format($paise / 100, $paise % 100 ? 2 : 0);
 ?>
 <!doctype html>
 <html>
@@ -71,8 +73,8 @@ $cfg         = json_encode([
 <body>
   <div class="card">
     <h2 style="margin-top:0;">RevisionDeck Pro</h2>
-    <p class="sub">₹199 · Unlock unlimited daily AI doubts, flashcards, deck scheduling, and group AI quizzes.</p>
-    <button id="pay-btn" class="btn">Pay ₹199 with Razorpay</button>
+    <p class="sub"><?= htmlspecialchars($priceLabel) ?> · Unlock unlimited daily AI doubts, flashcards, deck scheduling, and group AI quizzes.</p>
+    <button id="pay-btn" class="btn">Pay <?= htmlspecialchars($priceLabel) ?> with Razorpay</button>
   </div>
   <script>
     var options = <?= $cfg ?>;

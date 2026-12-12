@@ -1151,7 +1151,7 @@ Future<void> showAiQuotaSheet(BuildContext context) async {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            isPro ? 'Monthly Standard benefits' : 'Upgrade to Monthly Standard (₹199/mo)',
+                            isPro ? 'Monthly Standard benefits' : 'Upgrade to Monthly Standard (₹50/mo)',
                             style: tgStyle(13.5, w: FontWeight.w600, color: c.text),
                           ),
                           const SizedBox(height: 4),
@@ -1312,7 +1312,7 @@ class _UpgradeProButtonState extends State<_UpgradeProButton> {
 
       final keyId = (data['key_id'] ?? '').toString();
       final orderId = (data['order_id'] ?? '').toString();
-      final amount = (data['amount'] as num?)?.toInt() ?? 19900;
+      final amount = (data['amount'] as num?)?.toInt() ?? 5000;
       final currency = (data['currency'] ?? 'INR').toString();
       _pendingOrderId = orderId;
 
@@ -1401,7 +1401,7 @@ class _UpgradeProButtonState extends State<_UpgradeProButton> {
                   child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                 )
               : const Icon(Icons.workspace_premium_outlined, size: 19),
-          label: const Text('Upgrade to Monthly Standard · ₹199'),
+          label: const Text('Upgrade to Monthly Standard · ₹50'),
         ),
       ),
     );
@@ -1473,7 +1473,7 @@ class _PaymentVerifyDialogState extends State<_PaymentVerifyDialog> {
             ),
           Text(
             _statusMsg ??
-                'Finish the ₹199 payment in Razorpay, then return here — Pro status updates automatically.',
+                'Finish the ₹50 payment in Razorpay, then return here — Pro status updates automatically.',
             style: tgStyle(14, color: context.tg.sub, height: 1.4),
           ),
         ],

@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/response.php';
 
-const PRO_PLAN_AMOUNT_PAISE = 19900; // ₹199
+const PRO_PLAN_AMOUNT_PAISE = 5000; // ₹50
 const PRO_PLAN_CURRENCY     = 'INR';
 
 function razorpayKeys(): array {
