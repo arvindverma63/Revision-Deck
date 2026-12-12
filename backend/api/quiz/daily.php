@@ -9,12 +9,14 @@ require_once __DIR__ . '/../../utils/mcq.php';
 
 const DAILY_QUIZ_SIZE = 10;
 const DAILY_QUIZ_FREE = 3;
-const NEWS_FEEDS = [
-    'https://www.thehindu.com/news/national/feeder/default.rss',
-    'https://indianexpress.com/section/india/feed/',
-    'https://www.thehindu.com/business/Economy/feeder/default.rss',
+const NEWS_FEEDS = [ // national policy, economy, international, science (each capped so no feed dominates)
+    'https://economictimes.indiatimes.com/news/economy/policy/rssfeeds/1106944246.cms',
+    'https://www.livemint.com/rss/economy',
+    'https://www.thehindu.com/news/international/feeder/default.rss',
     'https://www.thehindu.com/sci-tech/science/feeder/default.rss',
+    'https://www.thehindu.com/news/national/feeder/default.rss',
 ];
+const NEWS_PER_FEED = 12;
 
 @set_time_limit(120);
 $uid = authenticate();
@@ -42,22 +44,25 @@ function fetchNewsItems(): array {
         curl_multi_remove_handle($mh, $ch);
         curl_close($ch);
         if (!$xml || !isset($xml->channel->item)) continue;
+        $taken = 0;
         foreach ($xml->channel->item as $it) {
+            if ($taken >= NEWS_PER_FEED) break;
             $ts = strtotime((string) $it->pubDate) ?: time();
             if ($ts < time() - 3 * 86400) continue;
             $title = trim(html_entity_decode(strip_tags((string) $it->title)));
             $desc  = trim(html_entity_decode(strip_tags((string) $it->description)));
             if ($title === '') continue;
+            $taken++;
             $items[] = ['ts' => $ts, 'text' => $title . ($desc !== '' ? ' — ' . mb_substr($desc, 0, 220) : '')];
         }
     }
     curl_multi_close($mh);
     usort($items, fn($a, $b) => $b['ts'] <=> $a['ts']);
-    return array_slice(array_map(fn($i) => $i['text'], $items), 0, 40);
+    return array_slice(array_map(fn($i) => $i['text'], $items), 0, 60);
 }
 
 $st = $db->prepare('SELECT questions, source, created_at FROM daily_quizzes WHERE quiz_date = ? AND exam_key = ?');
-$cacheKey = "$examKey-v2"; // bump to rebuild today's cached quiz after prompt changes
+$cacheKey = "$examKey-v3"; // bump to rebuild today's cached quiz after prompt changes
 $st->execute([$today, $cacheKey]);
 $row = $st->fetch();
 
