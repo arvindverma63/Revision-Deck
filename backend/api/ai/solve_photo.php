@@ -9,7 +9,7 @@ require_once __DIR__ . '/../../utils/ai.php';
 require_once __DIR__ . '/../../utils/ai_chat.php';
 require_once __DIR__ . '/../../utils/ai_quota.php';
 
-const PHOTO_DOUBT_CREDITS = 2;          // an image costs the AI more than a text question
+// Photo doubts have their own daily allowance ('photo': Free 2, Pro 15) separate from text chats.
 const PHOTO_DOUBT_MAX_BYTES = 3 * 1024 * 1024; // Groq caps base64 images at 4 MB
 
 $uid = authenticate();
@@ -35,7 +35,7 @@ $chatId  = (int) ($_POST['chat_id'] ?? 0);
 $clientHistory = json_decode((string) ($_POST['history'] ?? ''), true);
 
 $db      = getDB();
-assertAiQuota($db, $uid, 'chat', PHOTO_DOUBT_CREDITS);
+assertAiQuota($db, $uid, 'photo');
 $profile = loadAspirant($db, $uid);
 $exam    = trim((string) ($_POST['exam'] ?? '')) ?: ($profile['exam'] ?? 'General');
 
@@ -87,5 +87,5 @@ if ($hasChats) {
     [$chatId, $topic] = saveTutorTurn($db, $uid, $chatId, $exam, $question, $display, $answer, $topicSource);
 }
 
-$quota = recordAiUsage($db, $uid, 'chat', PHOTO_DOUBT_CREDITS);
+$quota = recordAiUsage($db, $uid, 'photo');
 sendSuccess(['answer' => $answer, 'chat_id' => $chatId ?: null, 'topic' => $topic, 'ai_quota' => $quota], 'Doubt solved');

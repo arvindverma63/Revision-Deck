@@ -58,6 +58,22 @@ $rows = $st->fetchAll();
 
 $hasMore = count($rows) > $limit;
 $rows    = array_slice($rows, 0, $limit);
+
+// Pro boosts: on the first page of the default feed, live boosted posts that match the filters are pinned on top.
+if (!$top && $beforeId === 0 && $authorId === '') {
+    try {
+        $bs = $db->prepare(postSelectSql() . ' WHERE ' . implode(' AND ', $where)
+            . ' AND p.boosted_until > UTC_TIMESTAMP() ORDER BY p.boosted_until DESC LIMIT 3');
+        $bs->execute($params);
+        $boosted = $bs->fetchAll();
+        if ($boosted) {
+            $ids  = array_map(fn($r) => (int) $r['id'], $boosted);
+            $rows = array_merge($boosted, array_values(array_filter($rows, fn($r) => !in_array((int) $r['id'], $ids, true))));
+        }
+    } catch (PDOException $e) {
+        // boosted_until not migrated yet.
+    }
+}
 $posts   = array_map(fn($r) => formatPostRow($r, $uid), $rows);
 
 sendSuccess([

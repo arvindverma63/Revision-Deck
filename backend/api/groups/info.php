@@ -26,6 +26,7 @@ $inviteCode = ensureGroupInviteCode($db, $groupId, $group['invite_code'] ?? null
 $mStmt = $db->prepare(
     "SELECT u.id, u.name, u.avatar_url, u.exam, u.target_year, u.city, u.level,
             u.study_time, u.study_style, u.streak,
+            (u.is_pro = 1 AND (u.pro_expires_at IS NULL OR u.pro_expires_at > UTC_TIMESTAMP())) AS is_pro,
             DATE_FORMAT(gm.joined_at, '%Y-%m-%dT%H:%i:%sZ') AS joined_at,
             EXISTS(SELECT 1 FROM user_stories s WHERE s.user_id = u.id AND s.expires_at > UTC_TIMESTAMP()) AS has_story
      FROM group_members gm
@@ -46,6 +47,7 @@ $members = array_map(fn($m) => [
     'study_style' => $m['study_style'] ?: null,
     'streak'      => (int) ($m['streak'] ?? 0),
     'is_creator'  => $m['id'] === ($group['creator_id'] ?? ''),
+    'is_pro'      => (bool) $m['is_pro'],
     'has_story'   => (bool) $m['has_story'],
     'joined_at'   => $m['joined_at'],
 ], $mStmt->fetchAll());
@@ -135,6 +137,8 @@ foreach ($pollMsgRows as $r) {
     }
 }
 
+[$maxMembers, , $creatorPro] = groupCapacity($db, $groupId);
+
 sendSuccess([
     'group'   => [
         'id'           => (int) $group['id'],
@@ -147,6 +151,8 @@ sendSuccess([
         'invite_link'  => groupInviteUrl($inviteCode),
         'streak'       => (int) ($group['streak'] ?? 0),
         'member_count' => (int) ($group['member_count'] ?? count($members)),
+        'max_members'  => $maxMembers,
+        'creator_is_pro' => $creatorPro,
         'created_at'   => $group['created_at'],
     ],
     'members' => $members,

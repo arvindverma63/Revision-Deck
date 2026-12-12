@@ -1,0 +1,103 @@
+<?php
+// GET /api/quiz/daily?exam=upsc|ssc  — today's current-affairs quiz (10 MCQs), built once per day (IST) from
+// the latest national news headlines and cached for everyone. Free sees the first 3 questions; Pro sees all.
+require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../middleware/auth.php';
+require_once __DIR__ . '/../../utils/response.php';
+require_once __DIR__ . '/../../utils/ai_quota.php';
+require_once __DIR__ . '/../../utils/mcq.php';
+
+const DAILY_QUIZ_SIZE = 10;
+const DAILY_QUIZ_FREE = 3;
+const NEWS_FEEDS = [
+    'https://www.thehindu.com/news/national/feeder/default.rss',
+    'https://indianexpress.com/section/india/feed/',
+    'https://www.thehindu.com/business/Economy/feeder/default.rss',
+    'https://www.thehindu.com/sci-tech/science/feeder/default.rss',
+];
+
+@set_time_limit(120);
+$uid = authenticate();
+$db  = getDB();
+$examKey = strtolower((string) ($_GET['exam'] ?? 'upsc')) === 'ssc' ? 'ssc' : 'upsc';
+$today   = gmdate('Y-m-d', time() + 19800); // India date (UTC+5:30)
+
+/** Recent headlines + summaries from the feeds (last ~2 days), newest first. */
+function fetchNewsItems(): array {
+    $mh = curl_multi_init();
+    $hs = [];
+    foreach (NEWS_FEEDS as $url) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 12,
+            CURLOPT_USERAGENT => 'Mozilla/5.0 (compatible; RevisionDeckQuiz/1.0)',
+        ]);
+        curl_multi_add_handle($mh, $ch);
+        $hs[] = $ch;
+    }
+    do { curl_multi_exec($mh, $running); if ($running) curl_multi_select($mh, 1.0); } while ($running);
+    $items = [];
+    foreach ($hs as $ch) {
+        $xml = @simplexml_load_string((string) curl_multi_getcontent($ch), 'SimpleXMLElement', LIBXML_NOCDATA);
+        curl_multi_remove_handle($mh, $ch);
+        curl_close($ch);
+        if (!$xml || !isset($xml->channel->item)) continue;
+        foreach ($xml->channel->item as $it) {
+            $ts = strtotime((string) $it->pubDate) ?: time();
+            if ($ts < time() - 3 * 86400) continue;
+            $title = trim(html_entity_decode(strip_tags((string) $it->title)));
+            $desc  = trim(html_entity_decode(strip_tags((string) $it->description)));
+            if ($title === '') continue;
+            $items[] = ['ts' => $ts, 'text' => $title . ($desc !== '' ? ' — ' . mb_substr($desc, 0, 220) : '')];
+        }
+    }
+    curl_multi_close($mh);
+    usort($items, fn($a, $b) => $b['ts'] <=> $a['ts']);
+    return array_slice(array_map(fn($i) => $i['text'], $items), 0, 40);
+}
+
+$st = $db->prepare('SELECT questions, source, created_at FROM daily_quizzes WHERE quiz_date = ? AND exam_key = ?');
+$st->execute([$today, $examKey]);
+$row = $st->fetch();
+
+if (!$row) {
+    $news = fetchNewsItems();
+    $examName = $examKey === 'ssc' ? 'SSC CGL/CHSL' : 'UPSC Civil Services Prelims';
+    $style = $examKey === 'ssc'
+        ? 'SSC style: short factual one-liners (who, where, which scheme, which ministry, awards, sports, appointments).'
+        : 'UPSC style: test understanding of the issue, related constitutional bodies, schemes, places, science or economy concepts behind the news.';
+    $profile = ['exam' => $examName, 'language' => 'english'];
+    $source = 'news';
+    try {
+        if (count($news) >= 8) {
+            $notes = "Today's news items (use ONLY facts stated here, do not invent dates or numbers):\n- " . implode("\n- ", $news);
+            $questions = generateMcqs($profile, $examName, 'Current affairs', $notes, DAILY_QUIZ_SIZE, [],
+                "These are daily current-affairs questions. $style Each question must be answerable from one news item. "
+                . 'Use the topic field for the area: Polity, Economy, International, Science & Tech, Environment, Sports, Awards, Schemes, States.');
+        } else {
+            // Feeds unreachable: fall back to static GK so the quiz still works, and say so.
+            $source = 'gk';
+            $questions = generateMcqs($profile, $examName, 'Static general knowledge and general studies', '', DAILY_QUIZ_SIZE, [], $style);
+        }
+    } catch (RuntimeException $e) {
+        sendError($e->getMessage(), 422);
+    }
+    $db->prepare('INSERT IGNORE INTO daily_quizzes (quiz_date, exam_key, questions, source, created_at) VALUES (?, ?, ?, ?, UTC_TIMESTAMP())')
+       ->execute([$today, $examKey, json_encode($questions, JSON_UNESCAPED_UNICODE), $source]);
+    $st->execute([$today, $examKey]);
+    $row = $st->fetch();
+}
+
+$pro = isUserPro($db, $uid);
+$all = json_decode($row['questions'], true) ?: [];
+$visible = $pro ? $all : array_slice($all, 0, DAILY_QUIZ_FREE);
+
+sendSuccess([
+    'date'         => $today,
+    'exam'         => $examKey,
+    'source'       => $row['source'],
+    'total'        => count($all),
+    'questions'    => $visible,
+    'locked_count' => count($all) - count($visible),
+    'is_pro'       => $pro,
+]);

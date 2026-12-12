@@ -17,6 +17,8 @@ function postIsoTime(?string $ts): ?string {
 function postSelectSql(): string {
     return "SELECT p.id, p.user_id, p.exam, p.category, p.body, p.image_url, p.like_count, p.comment_count,
                    p.status, p.created_at, COALESCE(u.name, '') AS user_name, u.avatar_url AS user_avatar,
+                   (u.is_pro = 1 AND (u.pro_expires_at IS NULL OR u.pro_expires_at > UTC_TIMESTAMP())) AS user_is_pro,
+                   (p.boosted_until IS NOT NULL AND p.boosted_until > UTC_TIMESTAMP()) AS is_boosted, p.boosted_until,
                    EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked
             FROM posts p LEFT JOIN users u ON u.id = p.user_id";
 }
@@ -30,6 +32,9 @@ function formatPostRow(array $r, string $viewerUid): array {
         'user_id'       => (string) $r['user_id'],
         'user_name'     => $name !== '' ? $name : 'Student',
         'user_avatar'   => $av !== '' ? $av : null,
+        'user_is_pro'   => (bool) ($r['user_is_pro'] ?? false),
+        'is_boosted'    => (bool) ($r['is_boosted'] ?? false),
+        'boosted_until' => !empty($r['is_boosted']) ? postIsoTime($r['boosted_until']) : null,
         'exam'          => (string) $r['exam'],
         'category'      => (string) $r['category'],
         'body'          => (string) $r['body'],
@@ -46,6 +51,7 @@ function formatPostRow(array $r, string $viewerUid): array {
 function commentSelectSql(): string {
     return "SELECT c.id, c.post_id, c.parent_id, c.user_id, c.body, c.image_url, c.like_count, c.created_at,
                    COALESCE(u.name, '') AS user_name, u.avatar_url AS user_avatar,
+                   (u.is_pro = 1 AND (u.pro_expires_at IS NULL OR u.pro_expires_at > UTC_TIMESTAMP())) AS user_is_pro,
                    EXISTS(SELECT 1 FROM post_comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?) AS liked
             FROM post_comments c LEFT JOIN users u ON u.id = c.user_id";
 }
@@ -62,6 +68,7 @@ function formatCommentRow(array $r, string $viewerUid, string $postOwnerId): arr
         'user_id'     => (string) $r['user_id'],
         'user_name'   => $name !== '' ? $name : 'Student',
         'user_avatar' => $av !== '' ? $av : null,
+        'user_is_pro' => (bool) ($r['user_is_pro'] ?? false),
         'body'        => (string) $r['body'],
         'image_url'   => $img !== '' ? $img : null,
         'like_count'  => (int) ($r['like_count'] ?? 0),

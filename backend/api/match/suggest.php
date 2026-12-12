@@ -15,6 +15,7 @@ if (!$me) {
 $stmt = $db->prepare(
     "SELECT u.id, u.name, u.avatar_url, u.exam, u.target_year, u.city, u.area,
             u.lat, u.lng, u.level, u.study_time, u.study_style, u.streak, u.is_public, u.last_active,
+            (u.is_pro = 1 AND (u.pro_expires_at IS NULL OR u.pro_expires_at > UTC_TIMESTAMP())) AS is_pro,
             ap.branch AS aspirant_branch,
             (SELECT m.status FROM matches m
              WHERE (m.user_id = ? AND m.matched_user_id = u.id)

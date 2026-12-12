@@ -222,3 +222,27 @@ function resolveSenderName(PDO $db, string $uid, string $fallback = ''): string 
     $fb = trim($fallback);
     return $fb !== '' ? $fb : 'Student';
 }
+
+/**
+ * Member cap: groups created by a Pro member hold up to PRO_GROUP_MAX_MEMBERS, others FREE_GROUP_MAX_MEMBERS.
+ * Returns [cap, current count, creator is Pro].
+ */
+function groupCapacity(PDO $db, int $groupId): array {
+    require_once __DIR__ . '/ai_quota.php';
+    $st = $db->prepare('SELECT creator_id FROM study_groups WHERE id = ?');
+    $st->execute([$groupId]);
+    $creator = (string) ($st->fetchColumn() ?: '');
+    $pro = $creator !== '' && isUserPro($db, $creator);
+    $st = $db->prepare('SELECT COUNT(*) FROM group_members WHERE group_id = ?');
+    $st->execute([$groupId]);
+    return [$pro ? PRO_GROUP_MAX_MEMBERS : FREE_GROUP_MAX_MEMBERS, (int) $st->fetchColumn(), $pro];
+}
+
+function assertGroupHasRoom(PDO $db, int $groupId): void {
+    [$cap, $count, $pro] = groupCapacity($db, $groupId);
+    if ($count >= $cap) {
+        sendError($pro
+            ? "Group is full (max $cap members)"
+            : "Group is full ($cap members). When the group creator has Pro, groups hold up to " . PRO_GROUP_MAX_MEMBERS . ' members.');
+    }
+}

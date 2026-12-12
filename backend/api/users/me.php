@@ -18,6 +18,6 @@ if (!$user) {
 }
 
 $user['is_public'] = (bool) ($user['is_public'] ?? 1);
-$user['is_pro']    = (bool) ($user['is_pro'] ?? 0);
 $user['ai_quota']  = getAiQuotaStatus($db, $uid);
+$user['is_pro']    = $user['ai_quota']['is_pro']; // expired plans read as free
 sendSuccess($user);

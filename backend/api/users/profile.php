@@ -12,7 +12,8 @@ if ($targetId === '') {
 
 $db = getDB();
 $stmt = $db->prepare(
-    'SELECT id, name, avatar_url, exam, target_year, city, level, study_time, study_style, streak, is_public
+    'SELECT id, name, avatar_url, exam, target_year, city, level, study_time, study_style, streak, is_public,
+            (is_pro = 1 AND (pro_expires_at IS NULL OR pro_expires_at > UTC_TIMESTAMP())) AS is_pro
      FROM users WHERE id = ?'
 );
 $stmt->execute([$targetId]);
@@ -78,6 +79,7 @@ sendSuccess([
         'study_style' => $user['study_style'] ?: null,
         'streak'      => (int) ($user['streak'] ?? 0),
         'is_public'   => (bool) ($user['is_public'] ?? 1),
+        'is_pro'      => (bool) ($user['is_pro'] ?? 0),
     ],
     'aspirant' => $aspirant,
     'stories'  => $stories,

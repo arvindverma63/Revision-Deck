@@ -73,6 +73,7 @@ function formatScoredCandidates(array $me, array $candidates, string $uid): arra
         $initiator = $c['match_initiator'] ?? null;
         $direction = $status ? ($initiator === $uid ? 'outgoing' : 'incoming') : null;
         $c['is_public'] = (bool) ($c['is_public'] ?? 1);
+        $c['is_pro']    = (bool) ($c['is_pro'] ?? 0);
         unset($c['match_status'], $c['match_initiator'], $c['aspirant_branch']);
         return [
             'user'            => $c,
@@ -90,6 +91,10 @@ function formatScoredCandidates(array $me, array $candidates, string $uid): arra
 
         $fieldCmp = ((int) $b['same_field']) <=> ((int) $a['same_field']);
         if ($fieldCmp !== 0) return $fieldCmp;
+
+        // Pro members get priority placement in partner lists.
+        $proCmp = ((int) $b['user']['is_pro']) <=> ((int) $a['user']['is_pro']);
+        if ($proCmp !== 0) return $proCmp;
 
         $scoreCmp = $b['score'] <=> $a['score'];
         if ($scoreCmp !== 0) return $scoreCmp;

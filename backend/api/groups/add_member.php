@@ -32,11 +32,7 @@ if ($chk->fetch()) {
     sendError('User is already a member of this group');
 }
 
-$cnt = $db->prepare('SELECT COUNT(*) FROM group_members WHERE group_id = ?');
-$cnt->execute([$groupId]);
-if ((int) $cnt->fetchColumn() >= 50) {
-    sendError('Group is full (max 50 members)');
-}
+assertGroupHasRoom($db, $groupId);
 
 $db->prepare('INSERT INTO group_members (group_id, user_id) VALUES (?, ?)')->execute([$groupId, $targetId]);
 
