@@ -2,15 +2,15 @@
 require __DIR__ . '/_inc/layout.php';
 page_start([
     'title' => 'Features',
-    'desc'  => 'Swipe flashcards, subject boxes, study groups with polls, study partners, private chats, stories and progress tracking. Everything RevisionDeck does.',
+    'desc'  => 'Swipe flashcards, timed mock tests with score reports, a daily current-affairs quiz, study groups with leaderboards and quiz battles, study partners, Threads, stories and progress tracking. Everything RevisionDeck does.',
     'path'  => '/features',
 ]);
 page_hero('Features', 'Everything you need to <span class="grad">revise, together</span>',
     'Flashcards and practice for the hours you study alone, and groups and partners for the hours you need a push.');
 ?>
   <nav class="anchor-nav" aria-label="On this page"><div class="wrap">
-    <a href="#flashcards">Flashcards</a><a href="#boxes">Subject boxes</a><a href="#groups">Study groups</a>
-    <a href="#partners">Study partners</a><a href="#progress">Progress</a><a href="#more">And more</a>
+    <a href="#flashcards">Flashcards</a><a href="#exam-prep">Exam prep</a><a href="#boxes">Subject boxes</a><a href="#groups">Study groups</a>
+    <a href="#partners">Study partners</a><a href="#threads">Threads</a><a href="#progress">Progress</a><a href="#more">And more</a>
   </div></nav>
 
   <section class="tight">
@@ -35,7 +35,29 @@ page_hero('Features', 'Everything you need to <span class="grad">revise, togethe
         </div>
       </div>
 
-      <div class="split rev reveal" id="boxes">
+      <div class="split rev reveal" id="exam-prep">
+        <div>
+          <span class="kicker">Exam prep</span>
+          <h3>Timed mock tests that tell you what to fix</h3>
+          <p>Sit a real-feel test on any topic or the full syllabus, with a timer, negative marking and a question palette. The report shows your score, accuracy and time, then lists the topics to revise first.</p>
+          <?= ticks(['10 to 100 questions, with optional −¼, −⅓ or −½ negative marking', 'Mark for review, jump between questions, auto-submit when time is up', 'Per-topic accuracy and time per question in the report (Pro)', 'Weak-topic report and a weekly AI study plan that adapts to your progress (Pro)', 'Daily current-affairs quiz for UPSC and SSC, built from the day\'s national news']) ?>
+        </div>
+        <div class="split-art panel">
+          <div class="mock">
+            <div class="mock-head">Mock test report</div>
+            <div class="kv"><div><b>38/50</b><span>score</span></div><div><b>81%</b><span>accuracy</span></div><div><b>41m</b><span>time</span></div></div>
+            <div class="poll">
+              <div class="meta">Accuracy by topic</div>
+              <div class="opt right"><i style="width:92%"></i><span>Indian Polity</span><b>92%</b></div>
+              <div class="opt"><i style="width:74%"></i><span>Modern History</span><b>74%</b></div>
+              <div class="opt"><i style="width:48%"></i><span>Economy</span><b>48%</b></div>
+              <div class="meta">Revise first: Economy · Geography</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="split reveal" id="boxes">
         <div>
           <span class="kicker">Subject boxes</span>
           <h3>Keep every subject in its own box</h3>
@@ -54,12 +76,12 @@ page_hero('Features', 'Everything you need to <span class="grad">revise, togethe
         </div>
       </div>
 
-      <div class="split reveal" id="groups">
+      <div class="split rev reveal" id="groups">
         <div>
           <span class="kicker">Study groups</span>
           <h3>Your batch, in one chat</h3>
           <p>Create a group for coaching friends or classmates and invite them with a link. Discuss doubts, share photos of notes and run polls, or let AI write quiz questions on today's topic.</p>
-          <?= ticks(['Group chat with photos, links and invite links', 'Polls and AI-generated quiz questions with explanations', 'Group info with members, media, links and polls', 'Group streaks to keep everyone showing up']) ?>
+          <?= ticks(['Group chat with photos, links and invite links', 'Polls and AI-generated quiz questions with explanations', 'Weekly leaderboard for quiz answers, check-ins and cards learnt', 'Quiz battles: 5 or 10 AI questions for the whole group (Pro)', 'Group streaks to keep everyone showing up']) ?>
         </div>
         <div class="split-art panel">
           <div class="mock">
@@ -78,7 +100,7 @@ page_hero('Features', 'Everything you need to <span class="grad">revise, togethe
         </div>
       </div>
 
-      <div class="split rev reveal" id="partners">
+      <div class="split reveal" id="partners">
         <div>
           <span class="kicker">Study partners</span>
           <h3>Find someone preparing for the same exam</h3>
@@ -92,6 +114,24 @@ page_hero('Features', 'Everything you need to <span class="grad">revise, togethe
               <div><span class="av" style="background:linear-gradient(135deg,#f59e0b,#ef4444)">AK</span><div class="grow"><b>Aman K.</b><small>GATE CSE 2027 · Pune</small></div><span class="tag-btn">Connect</span></div>
               <div><span class="av" style="background:linear-gradient(135deg,#06b6d4,#3b82f6)">SP</span><div class="grow"><b>Sneha P.</b><small>GATE CSE 2027 · Delhi</small></div><span class="tag-btn">Connect</span></div>
               <div><span class="av" style="background:linear-gradient(135deg,#8b5cf6,#ec4899)">RV</span><div class="grow"><b>Rahul V.</b><small>GATE CSE 2026 · Jaipur</small></div><span class="tag-btn ghost">Requested</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="split rev reveal" id="threads">
+        <div>
+          <span class="kicker">Threads</span>
+          <h3>A feed made only for aspirants</h3>
+          <p>Post a doubt, a strategy or a photo of your notes, and filter the feed by topic and exam. Like, comment and learn from people a few months ahead of you.</p>
+          <?= ticks(['Posts by topic and exam, with photos', 'Likes, comments and replies', 'Report anything that breaks the rules', 'Boost your post to the top for 24 hours (Pro)']) ?>
+        </div>
+        <div class="split-art panel">
+          <div class="mock">
+            <div class="mock-head">Threads · UPSC</div>
+            <div class="rows">
+              <div><span class="av" style="background:linear-gradient(135deg,#f59e0b,#ef4444)">NK</span><div class="grow"><b>Neha K.</b><small>How I revise Polity in 20 minutes a day</small></div><span class="tag-btn ghost">♥ 86</span></div>
+              <div><span class="av" style="background:linear-gradient(135deg,#06b6d4,#3b82f6)">AS</span><div class="grow"><b>Arjun S.</b><small>Best source for Economy current affairs?</small></div><span class="tag-btn ghost">24 replies</span></div>
             </div>
           </div>
         </div>
@@ -128,6 +168,8 @@ page_hero('Features', 'Everything you need to <span class="grad">revise, togethe
             ['image', 't-cyan', 'Photo sharing', 'Snap your notes and share them in groups.'],
             ['link', 't-rose', 'Invite links', 'Bring friends into a group with one link.'],
             ['pencil', 't-blue', 'Edit anything', 'Fix or delete any card, deck or message.'],
+            ['file', 't-amber', 'Export to PDF', 'Print any deck or keep it offline as a PDF (Pro).'],
+            ['trophy', 't-violet', 'Pro badge', 'Pro members get a badge and come first in partner suggestions.'],
             ['target', 't-green', 'Personal profile', 'Your exam, hours and weak subjects shape the AI.'],
         ] as [$i, $t, $h, $p]): ?>
           <div class="mini reveal"><div class="ic <?= $t ?>"><?= ic($i) ?></div><h3><?= $h ?></h3><p><?= $p ?></p></div>
@@ -136,4 +178,4 @@ page_hero('Features', 'Everything you need to <span class="grad">revise, togethe
     </div>
   </section>
 
-<?php cta_band('Try every feature free', 'Decks, practice, groups and partners cost nothing. Upgrade only for more daily AI.'); page_end();
+<?php cta_band('Try every feature free', 'Decks, practice, groups and partners cost nothing. Go Pro for full mock tests, a study plan and more daily AI.'); page_end();

@@ -2,7 +2,7 @@
 require __DIR__ . '/_inc/layout.php';
 page_start([
     'title' => 'AI tools',
-    'desc'  => 'An AI tutor that answers in English, Hinglish or Hindi, an AI flashcard generator, scheduled daily decks and AI quizzes for study groups, personalised to your exam.',
+    'desc'  => 'An AI tutor you can ask by typing, by photo or by voice in English, Hinglish or Hindi; flashcards from a topic, your notes or a PDF; scheduled daily decks; AI quizzes for groups; and a weekly AI study plan, personalised to your exam.',
     'path'  => '/ai-tools',
 ]);
 page_hero('AI tools', 'An AI study partner that\'s <span class="grad">always awake</span>',
@@ -20,7 +20,7 @@ page_hero('AI tools', 'An AI study partner that\'s <span class="grad">always awa
           <span class="kicker">AI tutor</span>
           <h3>Doubts cleared in seconds, in your language</h3>
           <p>Ask like you'd ask a senior. The tutor explains step by step, remembers the conversation, and saves every chat by topic so you can come back to it before the exam.</p>
-          <?= ticks(['Answers in English, Hinglish or हिंदी', '"Explain simpler", "Give an example" and "Quiz me" follow-ups', 'Turn any answer into flashcards with one tap', 'Chats saved by topic: rename or delete them any time']) ?>
+          <?= ticks(['Answers in English, Hinglish or हिंदी', 'Snap a photo of a question and get a worked solution', 'Ask by voice in Hindi or English (Pro)', '"Explain simpler", "Give an example" and "Quiz me" follow-ups', 'Turn any answer into flashcards with one tap', 'Chats saved by topic: rename or delete them any time']) ?>
         </div>
         <div class="split-art panel">
           <div class="mock">
@@ -38,9 +38,9 @@ page_hero('AI tools', 'An AI study partner that\'s <span class="grad">always awa
       <div class="split rev reveal" id="decks">
         <div>
           <span class="kicker">AI deck builder</span>
-          <h3>A full deck from a topic or your notes</h3>
-          <p>Type a topic like "Mughal administration" or paste a page of your notes. Choose how many cards and how hard, and the deck is ready in seconds, saved and ready to practise.</p>
-          <?= ticks(['5 to 30 cards per deck', 'Easy, Medium, Hard or Mixed. Hard means real exam-style numericals and traps', 'Choose the language for each deck', 'Every card stays editable']) ?>
+          <h3>A full deck from a topic, your notes or a PDF</h3>
+          <p>Type a topic like "Mughal administration", paste a page of your notes, or take a photo of your handwritten notes. Choose how many cards and how hard, and the deck is ready in seconds, saved and ready to practise.</p>
+          <?= ticks(['Photo of your notes to flashcards; up to 8 pages and PDFs with Pro', '5 to 30 cards per deck', 'Easy, Medium, Hard or Mixed. Hard means real exam-style numericals and traps', 'Choose the language for each deck', 'Every card stays editable']) ?>
         </div>
         <div class="split-art panel">
           <div class="mock">
@@ -99,8 +99,8 @@ page_hero('AI tools', 'An AI study partner that\'s <span class="grad">always awa
         <div>
           <span class="kicker">Personalisation</span>
           <h3>Answers that fit you, not everyone</h3>
-          <p>Your aspirant profile tells the AI what you're preparing for: your branch, attempt, daily hours, preparation stage, strong and weak subjects, goal and language. It also builds a daily study plan around them.</p>
-          <?= ticks(['More practice on your weak subjects', 'Explanations pitched at your stage', 'A daily plan that fits your study hours']) ?>
+          <p>Your aspirant profile tells the AI what you're preparing for: your branch, attempt, daily hours, preparation stage, strong and weak subjects, goal and language. It also finds your weak topics from your mock tests and practice, and with Pro builds a 7-day study plan that adapts each week.</p>
+          <?= ticks(['More practice on your weak subjects', 'Explanations pitched at your stage', 'Weak-topic report from your mock tests and practice', 'A weekly AI study plan with daily tasks to tick off (Pro)']) ?>
         </div>
         <div class="split-art panel">
           <div class="mock">
@@ -121,12 +121,15 @@ page_hero('AI tools', 'An AI study partner that\'s <span class="grad">always awa
       <div class="section-head reveal">
         <span class="kicker">Daily limits</span>
         <h2>Generous free AI, more when you need it</h2>
-        <p>AI use resets every day. The free plan covers most students; Pro is for heavy daily use.</p>
+        <p>AI use resets every day (mock tests weekly on Free). The free plan covers most students; Pro is for heavy daily use.</p>
       </div>
       <div class="mini-grid" style="grid-template-columns:repeat(3,1fr)">
         <div class="mini reveal"><div class="ic t-violet"><?= ic('chat') ?></div><h3>AI tutor chats</h3><p><b>10</b> a day free · <b>50</b> with Pro</p></div>
         <div class="mini reveal"><div class="ic t-amber"><?= ic('spark') ?></div><h3>AI decks &amp; quizzes</h3><p><b>5 + 5</b> a day free · <b>30 + 30</b> with Pro</p></div>
         <div class="mini reveal"><div class="ic t-blue"><?= ic('clock') ?></div><h3>Scheduled decks</h3><p><b>3</b> free · <b>10</b> with Pro</p></div>
+        <div class="mini reveal"><div class="ic t-cyan"><?= ic('image') ?></div><h3>Photo doubts</h3><p><b>2</b> a day free · <b>15</b> with Pro</p></div>
+        <div class="mini reveal"><div class="ic t-green"><?= ic('file') ?></div><h3>Notes → flashcards</h3><p><b>1</b> a day free · <b>10</b> with Pro, plus PDFs</p></div>
+        <div class="mini reveal"><div class="ic t-rose"><?= ic('target') ?></div><h3>Mock tests</h3><p><b>1</b> a week free · <b>5</b> a day with Pro</p></div>
       </div>
       <p class="fine">AI can make mistakes. Check important facts against your textbook. <a href="/pricing">Compare plans</a></p>
     </div>

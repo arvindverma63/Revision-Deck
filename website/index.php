@@ -63,7 +63,7 @@ page_start([
       <div class="section-head reveal">
         <span class="kicker">Everything in one app</span>
         <h2>Your whole revision routine, finally in one place</h2>
-        <p>Make cards, practise them, ask doubts and study with others, without switching between five apps.</p>
+        <p>Make cards, take mock tests, ask doubts and study with others, without switching between five apps.</p>
       </div>
       <div class="features">
         <?php foreach ([
@@ -71,8 +71,11 @@ page_start([
             ['spark', 't-amber', 'AI deck builder', 'Type a topic or paste notes and get 5–30 exam-style cards at the level you choose.', '/ai-tools#decks'],
             ['chat', 't-violet', 'AI tutor that knows you', 'Step-by-step answers tuned to your exam, weak subjects and language.', '/ai-tools#tutor'],
             ['users', 't-green', 'Study groups', 'Chat with your batch, share photos and run polls and AI quizzes.', '/features#groups'],
+            ['book', 't-violet', 'Threads', 'A feed just for aspirants: strategies, doubts and notes, filtered by exam and topic.', '/features#threads'],
             ['partner', 't-cyan', 'Study partners', 'Find aspirants preparing for the same exam and keep each other accountable.', '/features#partners'],
-            ['chart', 't-rose', 'Progress you can see', 'Every session saved with score and time. Track streaks and accuracy.', '/features#progress'],
+            ['clock', 't-rose', 'Timed mock tests', 'Real-feel tests with negative marking and a report that shows what to revise.', '/features#exam-prep'],
+            ['news', 't-blue', 'Daily current-affairs quiz', 'Ten fresh UPSC and SSC questions every day from national news.', '/features#exam-prep'],
+            ['chart', 't-amber', 'Progress you can see', 'Every session saved with score and time. Track streaks and accuracy.', '/features#progress'],
         ] as [$icon, $tone, $h, $p, $href]): ?>
         <a class="feature reveal" href="<?= $href ?>">
           <div class="ic <?= $tone ?>"><?= ic($icon) ?></div>
@@ -105,7 +108,7 @@ page_start([
         <div>
           <span class="kicker">AI tools</span>
           <h3>A study partner that never sleeps</h3>
-          <p>Ask doubts in Hinglish at 2 AM, get a fresh deck every morning, or drop an AI quiz into your group chat. All of it is personalised to your exam and weak subjects.</p>
+          <p>Ask doubts in Hinglish at 2 AM, by photo or by voice, turn your notes into flashcards, get a fresh deck every morning, or drop an AI quiz into your group chat. All of it is personalised to your exam and weak subjects.</p>
           <a class="more" href="/ai-tools">See all AI tools <?= ic('arrow') ?></a>
         </div>
         <div class="split-art panel">

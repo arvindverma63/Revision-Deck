@@ -363,6 +363,14 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 
 ## 7. Changelog
 
+### 2026-12-15 (2)
+- **Website restored after a 403.** Both domains showed 403 on `/` and 404 on root pages after the 10:56 UTC deploy, though its log listed all files. The API kept working. Re-running `deploy.yml` restored them. Same cause as 6.8 (hPanel Git deployment re-syncing the webroot); disable it in hPanel to stop repeats.
+- **Website now covers the app's current features:**
+  - **Features:** new Exam prep section (mock tests, report, weak topics, study plan, daily current-affairs quiz) and Threads section (including boosts). Groups list leaderboards and quiz battles. "And more" adds PDF export and the Pro badge.
+  - **AI tools:** photo and voice doubts, notes/PDF → flashcards, weak-topic report and weekly study plan. The limits grid adds photo doubts, notes → cards and mock tests.
+  - **Home:** feature grid adds Threads, Timed mock tests and Daily current-affairs quiz (9 cards).
+  - New icons in `_inc/layout.php`: `mic`, `trophy`, `file`, `news`.
+
 ### 2026-12-15
 - **Play Console Reviewer / Demo Sign-in & Dart 3.11.3 compatibility:**
   - Added `backend/utils/demo_auth.php` (HMAC-SHA256 `rd_demo.` token signer/verifier), `POST /api/auth/demo-login` (`backend/api/auth/demo_login.php` seeding `reviewer_play_2026` with Pro access, hidden from public search via `is_public = 0`, aspirant profile, and sample deck), and updated `backend/middleware/auth.php` & `backend/index.php`.
