@@ -17,6 +17,9 @@ flutter_app/pubspec.lock
 flutter_app/android/app/google-services.json
 flutter_app/android/.gradle/
 flutter_app/android/local.properties
+flutter_app/android/key.properties
+*.jks
+*.keystore
 
 # IDE
 .idea/
