@@ -2,6 +2,11 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 class AuthService {
+  /// Web OAuth 2.0 client ID (`client_type: 3`) from `google-services.json`.
+  /// Passed explicitly so R8 / resource shrinking in release builds never drops `default_web_client_id`.
+  static const String _webClientId =
+      '396847405371-b3d0oh6pfn6vq6784cj68tj5123ativ5.apps.googleusercontent.com';
+
   final FirebaseAuth _auth = FirebaseAuth.instance;
   static bool _googleReady = false;
 
@@ -10,7 +15,7 @@ class AuthService {
 
   Future<void> _initGoogle() async {
     if (_googleReady) return;
-    await GoogleSignIn.instance.initialize();
+    await GoogleSignIn.instance.initialize(serverClientId: _webClientId);
     _googleReady = true;
   }
 
