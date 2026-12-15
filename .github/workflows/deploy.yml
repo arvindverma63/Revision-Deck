@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Deploy all backend files and configure server
+      - name: Deploy all backend and website files to Hostinger
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: 145.79.212.78
@@ -19,21 +19,6 @@ jobs:
           password: ${{ secrets.SSH_PASSWORD }}
           envs: DB_PASS,GEMINI_API_KEY,GROQ_API_KEY,JWT_SECRET,FIREBASE_SERVICE_ACCOUNT_B64,IMGBB_API_KEY,RAZORPAY_KEY_ID,RAZORPAY_KEY_SECRET,ADMIN_PASSWORD
           script: |
-            WEBROOT="$HOME/domains/fakepicker.com/public_html/revision"
-            BACKEND="$WEBROOT/backend"
-
-            # Download and extract the full repo into the webroot
-            cd "$WEBROOT"
-            curl -sL https://github.com/arvindverma63/Revision-Deck/archive/refs/heads/main.tar.gz \
-              | tar -xz --strip-components=1
-            echo "==> repo extracted"
-
-            # Marketing website lives in website/ and is served from the domain root
-            rm -f "$WEBROOT"/{index,contact,privacy,terms,refund,404}.html   # single-page version, now PHP pages
-            if cp -rf "$WEBROOT/website/." "$WEBROOT/"; then echo "==> website published"; else echo "==> WEBSITE COPY FAILED"; fi
-            echo "==> webroot: $WEBROOT"; ls -la "$WEBROOT" | head -40
-            echo "==> website/: $(ls "$WEBROOT/website" 2>&1 | tr '\n' ' ')"
-
             # Prefer the local MySQL socket (no network hop) when MySQL runs on this machine;
             # otherwise keep the remote hostname. One test connection.
             DB_HOST=srv2109.hstgr.io
@@ -42,31 +27,58 @@ jobs:
             fi
             echo "==> DB_HOST=$DB_HOST"
 
-            # Write .env (not in git so must be created here)
-            printf "DB_HOST=$DB_HOST\nDB_PORT=3306\nDB_NAME=u527601478_revision\nDB_USER=u527601478_revision\nDB_PASS=$DB_PASS\nFIREBASE_PROJECT_ID=revision-8f4f9\nGEMINI_API_KEY=$GEMINI_API_KEY\nGROQ_API_KEY=$GROQ_API_KEY\nAPP_URL=https://revision.fakepicker.com\nJWT_SECRET=$JWT_SECRET\nFIREBASE_SERVICE_ACCOUNT_B64=$FIREBASE_SERVICE_ACCOUNT_B64\nIMGBB_API_KEY=$IMGBB_API_KEY\nRAZORPAY_KEY_ID=$RAZORPAY_KEY_ID\nRAZORPAY_KEY_SECRET=$RAZORPAY_KEY_SECRET\nADMIN_PASSWORD=$ADMIN_PASSWORD\n" > "$BACKEND/.env"
-            echo "==> .env written"
+            TMP_TAR="/tmp/revision-main.tar.gz"
+            curl -sL https://github.com/arvindverma63/Revision-Deck/archive/refs/heads/main.tar.gz -o "$TMP_TAR"
 
-            # Import schema if the database is empty
-            MYSQL="mysql -h $DB_HOST -u u527601478_revision -p$DB_PASS u527601478_revision"
-            COUNT=$($MYSQL -N -s -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='u527601478_revision';")
-            echo "==> existing tables: $COUNT"
-            if [ "$COUNT" -eq 0 ]; then
-              $MYSQL < "$WEBROOT/schema.sql" && echo "==> schema imported"
-            else
-              echo "==> schema already present, skipping import"
-            fi
+            MIGRATED=0
+            deploy_target() {
+              local WEBROOT="$1"
+              local APP_URL="$2"
+              local BACKEND="$WEBROOT/backend"
 
-            # Apply idempotent migrations and seed the test user over ONE connection
-            # (the DB user is capped at 500 connections/hour, shared with live app traffic).
-            # --force keeps going past a failing statement, like the old one-file-per-connection loop.
-            {
-              cat "$BACKEND"/migrations/*.sql
-              echo "INSERT IGNORE INTO users (id, name, phone, exam, target_year, city) VALUES ('test_user_rd_2026', 'Test User Dev', '+919999999999', 'GATE', 2027, 'Mumbai');"
-            } | $MYSQL --force && echo "==> migrations applied: $(ls "$BACKEND"/migrations/*.sql | wc -l) files; test user seeded"
+              if [ ! -d "$WEBROOT" ]; then
+                echo "==> skipping missing webroot: $WEBROOT"
+                return
+              fi
 
-            # Verify deployment
-            echo "==> backend files:"
-            find "$BACKEND/api" -name "*.php" | head -20
+              cd "$WEBROOT"
+              tar -xzf "$TMP_TAR" --strip-components=1
+              echo "==> extracted to $WEBROOT"
+
+              # Marketing website lives in website/ and is served from the domain root
+              rm -f "$WEBROOT"/{index,contact,privacy,terms,refund,404}.html
+              if cp -rf "$WEBROOT/website/." "$WEBROOT/"; then
+                echo "==> website published to $WEBROOT"
+              else
+                echo "==> WEBSITE COPY FAILED for $WEBROOT"
+              fi
+
+              # Write .env (not in git so must be created here)
+              printf "DB_HOST=$DB_HOST\nDB_PORT=3306\nDB_NAME=u527601478_revision\nDB_USER=u527601478_revision\nDB_PASS=$DB_PASS\nFIREBASE_PROJECT_ID=revision-8f4f9\nGEMINI_API_KEY=$GEMINI_API_KEY\nGROQ_API_KEY=$GROQ_API_KEY\nAPP_URL=$APP_URL\nJWT_SECRET=$JWT_SECRET\nFIREBASE_SERVICE_ACCOUNT_B64=$FIREBASE_SERVICE_ACCOUNT_B64\nIMGBB_API_KEY=$IMGBB_API_KEY\nRAZORPAY_KEY_ID=$RAZORPAY_KEY_ID\nRAZORPAY_KEY_SECRET=$RAZORPAY_KEY_SECRET\nADMIN_PASSWORD=$ADMIN_PASSWORD\n" > "$BACKEND/.env"
+              echo "==> .env written for $APP_URL"
+
+              if [ "$MIGRATED" -eq 0 ]; then
+                MIGRATED=1
+                MYSQL="mysql -h $DB_HOST -u u527601478_revision -p$DB_PASS u527601478_revision"
+                COUNT=$($MYSQL -N -s -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='u527601478_revision';")
+                echo "==> existing tables: $COUNT"
+                if [ "$COUNT" -eq 0 ]; then
+                  $MYSQL < "$WEBROOT/schema.sql" && echo "==> schema imported"
+                else
+                  echo "==> schema already present, skipping import"
+                fi
+                {
+                  cat "$BACKEND"/migrations/*.sql
+                  echo "INSERT IGNORE INTO users (id, name, phone, exam, target_year, city) VALUES ('test_user_rd_2026', 'Test User Dev', '+919999999999', 'GATE', 2027, 'Mumbai');"
+                } | $MYSQL --force && echo "==> migrations applied: $(ls "$BACKEND"/migrations/*.sql | wc -l) files; test user seeded"
+              fi
+
+              echo "==> $WEBROOT root check:"; ls -la "$WEBROOT" | head -20
+            }
+
+            deploy_target "$HOME/domains/revisiondeck.in/public_html" "https://revisiondeck.in"
+            deploy_target "$HOME/domains/fakepicker.com/public_html/revision" "https://revision.fakepicker.com"
+            rm -f "$TMP_TAR"
         env:
           DB_PASS: ${{ secrets.DB_PASS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
