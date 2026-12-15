@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:revision_deck/services/api_service.dart';
+import 'package:revision_deck/services/app_update_service.dart';
 import 'package:revision_deck/app_theme.dart';
 import 'package:revision_deck/widgets/chat_widgets.dart';
 import 'package:revision_deck/models/ai_quota.dart';
@@ -743,6 +744,13 @@ void main() {
 
       await ApiService.setDemoSession(null);
       expect(ApiService.currentUid, isNull);
+    });
+
+    test('AppUpdateService safely no-ops when Play Store channel is unavailable', () async {
+      AppUpdateService.resetForTest();
+      final status = await AppUpdateService.checkForPlayUpdate();
+      expect(['unsupported', 'unavailable'].contains(status), isTrue);
+      expect(await AppUpdateService.completeUpdate(), isFalse);
     });
   });
 }

@@ -75,4 +75,6 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // On-device OCR for "Scan a question": Latin comes with the plugin; add Hindi/Marathi (Devanagari).
     implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
+    // Google Play In-App Updates so Closed Testing & Production users update inside the app.
+    implementation("com.google.android.play:app-update:2.1.0")
 }

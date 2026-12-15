@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../models/group_model.dart';
 import '../../models/user_model.dart';
 import '../../services/api_service.dart';
+import '../../services/app_update_service.dart';
 import '../../services/notification_service.dart';
 import '../../widgets/tg_bottom_nav.dart';
 import '../ai/ai_generator_screen.dart';
@@ -68,6 +69,7 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       _initPushAndSync();
       _catchUp();
+      AppUpdateService.checkAndPrompt(context);
     });
   }
 

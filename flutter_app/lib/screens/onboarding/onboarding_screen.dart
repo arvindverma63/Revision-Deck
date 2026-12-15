@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/api_service.dart';
+import '../../services/app_update_service.dart';
 import '../../app_theme.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
@@ -37,6 +38,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final _city = TextEditingController();
   String _exam = 'GATE';
   int _targetYear = DateTime.now().year + 1;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) AppUpdateService.checkAndPrompt(context);
+    });
+  }
 
   void _goTo(int page) {
     FocusScope.of(context).unfocus();

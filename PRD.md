@@ -368,6 +368,7 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
   - Added `backend/utils/demo_auth.php` (HMAC-SHA256 `rd_demo.` token signer/verifier), `POST /api/auth/demo-login` (`backend/api/auth/demo_login.php` seeding `reviewer_play_2026` with Pro access, hidden from public search via `is_public = 0`, aspirant profile, and sample deck), and updated `backend/middleware/auth.php` & `backend/index.php`.
   - Updated `ApiService` (`setDemoSession`, `demoLogin`, `isSignedIn`), `SplashScreen`, `SettingsScreen` (`_logout`), and `OnboardingScreen` (`Reviewer / Demo sign in` modal sheet) so Google Play reviewers can access all free and Pro features cleanly without Gmail account hurdles.
   - Resolved Dart `3.11.3` pub constraints in `pubspec.yaml` (`record`, `printing`, `pdf`, `google_mlkit_text_recognition`, `image` override), fixed non-const `pw.FontWeight.bold` in `deck_pdf.dart`, and removed unused import in `app_theme.dart`.
+  - Added native **Google Play In-App Updates** (`com.google.android.play:app-update:2.1.0` via `MainActivity.kt` `com.revisiondeck.app/update` channel + `AppUpdateService`, wired into `HomeScreen` and `OnboardingScreen`) so Closed Testing & Production users get prompted to update automatically inside the app.
 
 ### 2026-12-12 (7)
 - **Pro plan with 12 paid features; the basics stay free.**
