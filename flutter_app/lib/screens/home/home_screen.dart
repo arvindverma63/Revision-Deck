@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../models/group_model.dart';
 import '../../models/user_model.dart';
@@ -30,6 +29,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
   final _decksNavKey = GlobalKey<NavigatorState>();
+  final _decksCanPop = ValueNotifier<bool>(false);
+  late final _decksNavObserver = _NestedCanPopObserver(_decksCanPop);
   StreamSubscription<String?>? _tapSub;
   StreamSubscription<RemoteMessage>? _fcmTapSub;
   Timer? _chatSyncTimer;
@@ -38,6 +39,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late final List<Widget> _pages = [
     Navigator(
       key: _decksNavKey,
+      observers: [_decksNavObserver],
       onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => const DecksScreen()),
     ),
     const GroupsScreen(),
@@ -173,25 +175,25 @@ class _HomeScreenState extends State<HomeScreen> {
     _tapSub?.cancel();
     _fcmTapSub?.cancel();
     _lifecycle.dispose();
+    _decksCanPop.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final svc = NotificationService.instance;
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
-        if (_index == 0 && (_decksNavKey.currentState?.canPop() ?? false)) {
-          _decksNavKey.currentState!.pop();
-          return;
-        }
-        final popped = await Navigator.of(context).maybePop();
-        if (!popped && mounted) {
-          await SystemNavigator.pop();
-        }
-      },
+    return ValueListenableBuilder<bool>(
+      valueListenable: _decksCanPop,
+      builder: (_, decksCanPop, child) => PopScope(
+        canPop: !(_index == 0 && decksCanPop),
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          if (_index == 0 && (_decksNavKey.currentState?.canPop() ?? false)) {
+            _decksNavKey.currentState!.pop();
+          }
+        },
+        child: child!,
+      ),
       child: Scaffold(
         body: FadeIndexedStack(index: _index, children: _pages),
         bottomNavigationBar: TgBottomNav(
@@ -230,4 +232,30 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+}
+
+class _NestedCanPopObserver extends NavigatorObserver {
+  final ValueNotifier<bool> canPop;
+  _NestedCanPopObserver(this.canPop);
+
+  void _sync() {
+    final next = navigator?.canPop() ?? false;
+    if (canPop.value != next) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        canPop.value = navigator?.canPop() ?? false;
+      });
+    }
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => _sync();
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _sync();
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => _sync();
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) => _sync();
 }
