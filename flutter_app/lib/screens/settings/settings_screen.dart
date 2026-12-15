@@ -137,6 +137,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       danger: true,
     );
     if (!ok) return;
+    await ApiService.setDemoSession(null);
     await ApiService.setTestMode(false);
     ApiService.clearSession();
     try {

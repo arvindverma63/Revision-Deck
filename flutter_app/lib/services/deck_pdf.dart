@@ -42,7 +42,7 @@ Future<void> exportDeckPdf(BuildContext context, int deckId) async {
         pw.Text('${ctx.pageNumber} / ${ctx.pagesCount}', style: const pw.TextStyle(color: grey, fontSize: 9)),
       ]),
       build: (ctx) => [
-        pw.Text('${deck['title']}', style: const pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold)),
+        pw.Text('${deck['title']}', style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 4),
         pw.Text(
           [deck['exam'], deck['subject'], '${cards.length} cards']
@@ -62,10 +62,10 @@ Future<void> exportDeckPdf(BuildContext context, int deckId) async {
               pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
                 pw.SizedBox(
                   width: 30,
-                  child: pw.Text('Q${i + 1}', style: const pw.TextStyle(color: blue, fontWeight: pw.FontWeight.bold)),
+                  child: pw.Text('Q${i + 1}', style: pw.TextStyle(color: blue, fontWeight: pw.FontWeight.bold)),
                 ),
                 pw.Expanded(
-                  child: pw.Text('${cards[i]['question']}', style: const pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                  child: pw.Text('${cards[i]['question']}', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
                 ),
               ]),
               pw.SizedBox(height: 4),

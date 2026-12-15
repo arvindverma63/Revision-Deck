@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/ai_quota.dart';
@@ -15,8 +16,12 @@ class ApiService {
   static const String _testToken = 'RD_TEST_BYPASS_2026';
   static const String testUid = 'test_user_rd_2026';
   static const String _testModeKey = 'test_mode';
+  static const String _demoTokenKey = 'demo_token';
+  static const String _demoUidKey = 'demo_uid';
 
   static bool testMode = false;
+  static String? _demoToken;
+  static String? _demoUid;
 
   /// Bumped whenever decks are created elsewhere (AI builder, schedules) so lists can reload.
   static final ValueNotifier<int> decksChanged = ValueNotifier<int>(0);
@@ -28,6 +33,10 @@ class ApiService {
   static Future<void> loadTestMode() async {
     final prefs = await SharedPreferences.getInstance();
     testMode = prefs.getBool(_testModeKey) ?? false;
+    final tok = prefs.getString(_demoTokenKey);
+    final uid = prefs.getString(_demoUidKey);
+    _demoToken = (tok != null && tok.isNotEmpty) ? tok : null;
+    _demoUid = (uid != null && uid.isNotEmpty) ? uid : null;
   }
 
   static Future<void> setTestMode(bool value) async {
@@ -37,8 +46,35 @@ class ApiService {
     await prefs.setBool(_testModeKey, value);
   }
 
+  static Future<void> setDemoSession(String? token, [String? uid]) async {
+    final valid = token != null && token.isNotEmpty && uid != null && uid.isNotEmpty;
+    _demoToken = valid ? token : null;
+    _demoUid = valid ? uid : null;
+    if (valid) testMode = false;
+    clearSession();
+    final prefs = await SharedPreferences.getInstance();
+    if (valid) {
+      await prefs.setString(_demoTokenKey, token);
+      await prefs.setString(_demoUidKey, uid);
+      await prefs.setBool(_testModeKey, false);
+    } else {
+      await prefs.remove(_demoTokenKey);
+      await prefs.remove(_demoUidKey);
+    }
+  }
+
+  static bool get _hasFirebaseApp => Firebase.apps.isNotEmpty;
+
+  static bool get isSignedIn =>
+      (_demoToken != null && _demoToken!.isNotEmpty) ||
+      testMode ||
+      (_hasFirebaseApp && FirebaseAuth.instance.currentUser != null);
+
   static String? get currentUid =>
-      testMode ? testUid : FirebaseAuth.instance.currentUser?.uid;
+      _demoUid ??
+      (testMode
+          ? testUid
+          : (_hasFirebaseApp ? FirebaseAuth.instance.currentUser?.uid : null));
 
   static void clearSession() {
     _me = null;
@@ -54,8 +90,28 @@ class ApiService {
   }
 
   Future<String?> _getToken() async {
+    if (_demoToken != null && _demoToken!.isNotEmpty) return _demoToken;
     if (testMode) return _testToken;
     return FirebaseAuth.instance.currentUser?.getIdToken();
+  }
+
+  /// Signs into a pre-provisioned Pro demo account for Play Console / reviewer access.
+  Future<void> demoLogin({required String email, required String password}) async {
+    final res = await _dio.post('$_baseUrl/auth/demo-login', data: {
+      'email': email.trim(),
+      'password': password,
+    });
+    final body = res.data;
+    if (body is! Map || body['success'] != true || body['data'] is! Map) {
+      throw StateError('Unexpected server response');
+    }
+    final data = Map<String, dynamic>.from(body['data'] as Map);
+    final token = (data['token'] ?? '').toString();
+    final uid = (data['uid'] ?? '').toString();
+    if (token.isEmpty || uid.isEmpty) {
+      throw StateError('Missing reviewer session token');
+    }
+    await setDemoSession(token, uid);
   }
 
   Future<Response> get(String endpoint, {Map<String, dynamic>? params}) async {

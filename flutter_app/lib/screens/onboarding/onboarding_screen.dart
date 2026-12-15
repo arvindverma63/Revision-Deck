@@ -67,6 +67,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       }
       firebaseSignedIn = true;
       debugPrint('[signin] firebase ok uid=${cred.user?.uid}');
+      await ApiService.setDemoSession(null);
       await ApiService.setTestMode(false);
       final idToken = await cred.user?.getIdToken();
       if (idToken == null) throw StateError('Firebase returned no ID token');
@@ -114,6 +115,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (e is DioException) return apiErrorMessage(e);
     if (s.contains('network')) return 'No internet connection. Try again.';
     return "Couldn't finish signing in. Try again.";
+  }
+
+  Future<void> _demoLogin() async {
+    if (_loading) return;
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.tg.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (_) => const _DemoSignInSheet(),
+    );
+    if (ok == true && mounted) {
+      _goHome();
+    }
   }
 
   Future<void> _sendOtp() async {
@@ -215,6 +230,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               _SignInPage(
                 loading: _loading,
                 onGoogle: _googleLogin,
+                onDemo: _demoLogin,
                 onPhone: kPhoneLoginEnabled ? () => setState(() => _usePhone = true) : null,
               ),
             _ProfilePage(
@@ -277,9 +293,15 @@ class _Header extends StatelessWidget {
 class _SignInPage extends StatelessWidget {
   final bool loading;
   final VoidCallback onGoogle;
+  final VoidCallback onDemo;
   final VoidCallback? onPhone;
 
-  const _SignInPage({required this.loading, required this.onGoogle, this.onPhone});
+  const _SignInPage({
+    required this.loading,
+    required this.onGoogle,
+    required this.onDemo,
+    this.onPhone,
+  });
 
   static const _points = [
     (Icons.auto_awesome, 'AI flashcards in seconds', 'From any topic or your own notes'),
@@ -376,7 +398,12 @@ class _SignInPage extends StatelessWidget {
                       label: const Text('Use phone number instead'),
                     ),
                   ],
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 6),
+                  TextButton(
+                    onPressed: loading ? null : onDemo,
+                    child: Text('Reviewer / Demo sign in', style: tgStyle(13.5, color: c.sub)),
+                  ),
+                  const SizedBox(height: 10),
                   Wrap(
                     alignment: WrapAlignment.center,
                     children: [
@@ -562,5 +589,119 @@ class _ProfilePage extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+class _DemoSignInSheet extends StatefulWidget {
+  const _DemoSignInSheet();
+
+  @override
+  State<_DemoSignInSheet> createState() => _DemoSignInSheetState();
+}
+
+class _DemoSignInSheetState extends State<_DemoSignInSheet> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _busy = false;
+  bool _obscure = true;
+  String? _error;
+
+  Future<void> _submit() async {
+    final email = _email.text.trim();
+    final pass = _password.text;
+    if (email.isEmpty || pass.isEmpty) {
+      setState(() => _error = 'Enter both email and password');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await context.read<ApiService>().demoLogin(email: email, password: pass);
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = apiErrorMessage(e, 'Invalid email or password');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Center(child: TgSheetHandle()),
+              const SizedBox(height: 6),
+              Text('Reviewer / Demo sign in', style: tgStyle(19, w: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Text(
+                'For Play review or pre-provisioned demo accounts.',
+                style: tgStyle(13.5, color: c.sub),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _email,
+                autofocus: true,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+                style: tgStyle(15.5),
+                decoration: const InputDecoration(
+                  labelText: 'Email',
+                  hintText: 'reviewer@revisiondeck.app',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _password,
+                obscureText: _obscure,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _busy ? null : _submit(),
+                style: tgStyle(15.5),
+                decoration: InputDecoration(
+                  labelText: 'Password',
+                  errorText: _error,
+                  suffixIcon: IconButton(
+                    icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                    onPressed: () => setState(() => _obscure = !_obscure),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                height: 48,
+                child: FilledButton(
+                  onPressed: _busy ? null : _submit,
+                  child: _busy
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                        )
+                      : const Text('Sign in'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
   }
 }

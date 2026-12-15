@@ -23,6 +23,7 @@ $method = $_SERVER['REQUEST_METHOD'];
 
 match (true) {
     $uri === '/api/auth/verify'                && $method === 'POST' => require 'api/auth/verify.php',
+    $uri === '/api/auth/demo-login'            && $method === 'POST' => require 'api/auth/demo_login.php',
     $uri === '/api/users/update'               && $method === 'POST' => require 'api/users/update.php',
     $uri === '/api/users/me'                   && $method === 'GET'  => require 'api/users/me.php',
     $uri === '/api/users/fcm-token'            && $method === 'POST' => require 'api/users/fcm_token.php',

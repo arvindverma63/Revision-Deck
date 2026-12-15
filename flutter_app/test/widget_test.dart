@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:revision_deck/services/api_service.dart';
 import 'package:revision_deck/app_theme.dart';
 import 'package:revision_deck/widgets/chat_widgets.dart';
 import 'package:revision_deck/models/ai_quota.dart';
@@ -727,6 +729,20 @@ void main() {
       final merged = GroupMessage.mergeMessages([api], [api.copyWith(message: 'edited').copyWithoutReplyForTest()]);
       expect(merged.single.message, 'edited');
       expect(merged.single.replyTo?.id, 10);
+    });
+
+    test('ApiService demo reviewer session persists and clears cleanly', () async {
+      SharedPreferences.setMockInitialValues({});
+      await ApiService.setDemoSession('rd_demo.payload.sig', 'reviewer_play_2026');
+      expect(ApiService.isSignedIn, isTrue);
+      expect(ApiService.currentUid, 'reviewer_play_2026');
+
+      await ApiService.loadTestMode();
+      expect(ApiService.isSignedIn, isTrue);
+      expect(ApiService.currentUid, 'reviewer_play_2026');
+
+      await ApiService.setDemoSession(null);
+      expect(ApiService.currentUid, isNull);
     });
   });
 }

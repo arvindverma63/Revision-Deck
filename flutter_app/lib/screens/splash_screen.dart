@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import '../services/api_service.dart';
 import '../app_theme.dart';
 import '../widgets/tg_widgets.dart';
@@ -27,7 +26,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   Future<void> _navigate() async {
     await Future.delayed(const Duration(milliseconds: 1100));
     if (!mounted) return;
-    final signedIn = ApiService.testMode || FirebaseAuth.instance.currentUser != null;
+    final signedIn = ApiService.isSignedIn;
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 300),
