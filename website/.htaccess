@@ -18,6 +18,9 @@ RedirectMatch 404 ^/(flutter_app|website|_inc|\.github)(/|$)
 <FilesMatch "\.(md|sql|sh|yml|yaml|lock|json)$">
   Require all denied
 </FilesMatch>
+<Files "assetlinks.json">
+  Require all granted
+</Files>
 <FilesMatch "^\.git">
   Require all denied
 </FilesMatch>

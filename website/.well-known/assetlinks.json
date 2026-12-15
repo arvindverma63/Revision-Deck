@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.revisiondeck.app",
+      "sha256_cert_fingerprints": [
+        "FC:FE:0B:34:66:80:30:E3:C4:AB:24:F4:3A:7E:5D:27:1F:95:8D:E1:06:01:25:69:9B:82:8A:71:D6:D5:0A:0A"
+      ]
+    }
+  }
+]
