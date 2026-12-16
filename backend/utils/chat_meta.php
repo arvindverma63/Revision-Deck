@@ -262,3 +262,64 @@ function reactionsMapJson(array $map): object {
     foreach ($map as $mid => $list) $obj->{(string) $mid} = $list;
     return $obj;
 }
+
+// ─── Typing ─────────────────────────────────────────────────────────────────
+
+/** Seconds a "typing" ping lasts; the app re-sends while the person keeps typing. */
+const TYPING_TTL_SEC = 6;
+
+function groupTypingKey(int $groupId): string {
+    return "g:$groupId";
+}
+
+function dmTypingKey(string $a, string $b): string {
+    $pair = [$a, $b];
+    sort($pair, SORT_STRING);
+    return 'd:' . $pair[0] . ':' . $pair[1];
+}
+
+function setTyping(PDO $db, string $chatKey, string $uid, string $name, bool $typing): void {
+    try {
+        if ($typing) {
+            $db->prepare(
+                'INSERT INTO chat_typing (chat_key, user_id, user_name, typing_until)
+                 VALUES (?, ?, ?, UTC_TIMESTAMP() + INTERVAL ' . TYPING_TTL_SEC . ' SECOND)
+                 ON DUPLICATE KEY UPDATE user_name = VALUES(user_name), typing_until = VALUES(typing_until)'
+            )->execute([$chatKey, $uid, mb_substr($name, 0, 100)]);
+        } else {
+            $db->prepare('DELETE FROM chat_typing WHERE chat_key = ? AND user_id = ?')->execute([$chatKey, $uid]);
+        }
+    } catch (Throwable $e) {
+        // Typing is best-effort (the table may not exist until the migration runs).
+    }
+}
+
+/** Who else is typing in this chat right now: [{id, name}]. */
+function typingUsers(PDO $db, string $chatKey, string $uid): array {
+    try {
+        $st = $db->prepare(
+            'SELECT user_id, user_name FROM chat_typing
+             WHERE chat_key = ? AND user_id <> ? AND typing_until > UTC_TIMESTAMP() LIMIT 5'
+        );
+        $st->execute([$chatKey, $uid]);
+        return array_map(fn($r) => ['id' => $r['user_id'], 'name' => $r['user_name'] ?: 'Someone'], $st->fetchAll());
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/** First names of group members online now (respecting "last seen" privacy), up to $limit. */
+function groupOnlineNames(PDO $db, int $groupId, string $uid, int $limit = 3): array {
+    try {
+        $st = $db->prepare(
+            'SELECT u.name FROM group_members m JOIN users u ON u.id = m.user_id
+             WHERE m.group_id = ? AND m.user_id <> ? AND u.show_last_seen = 1
+               AND u.last_seen_at >= UTC_TIMESTAMP() - INTERVAL ' . ONLINE_WINDOW_SEC . ' SECOND
+             ORDER BY u.last_seen_at DESC LIMIT ' . max(1, $limit)
+        );
+        $st->execute([$groupId, $uid]);
+        return array_map(fn($n) => explode(' ', trim((string) $n) ?: 'Student')[0], $st->fetchAll(PDO::FETCH_COLUMN));
+    } catch (Throwable $e) {
+        return [];
+    }
+}

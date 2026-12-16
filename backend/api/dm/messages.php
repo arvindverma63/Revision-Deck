@@ -106,6 +106,7 @@ sendSuccess([
     'reactions'       => reactionsMapJson(loadReactions($db, 'dm', $activeIds, $uid)),
     'receipts'        => dmReceipts($db, $uid, $peerId),
     'presence'        => peerPresence($db, $uid, $peerId),
+    'typing'          => typingUsers($db, dmTypingKey($uid, $peerId), $uid) !== [],
     'is_muted'        => isDmMuted($db, $uid, $peerId),
     'fcm_topic'       => dmFcmTopic($uid, $peerId),
     'fcm_enabled'     => fcmConfigured(),

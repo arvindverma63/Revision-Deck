@@ -20,28 +20,46 @@ $db = getDB();
 assertGroupMember($db, $groupId, $uid);
 
 $cols = groupMessageSelectCols();
+// Messages I deleted "for me" are left out.
+$hideSql = ' AND id NOT IN (SELECT message_id FROM group_message_hides WHERE user_id = ? AND group_id = ?)';
+try {
+    $db->query('SELECT 1 FROM group_message_hides LIMIT 1');
+} catch (Throwable $e) {
+    $hideSql = ''; // migration not applied yet
+}
+$hideParams = $hideSql !== '' ? [$uid, $groupId] : [];
+$editedRows = [];
 if ($afterId > 0) {
-    $stmt = $db->prepare("SELECT $cols FROM group_messages WHERE group_id = ? AND id > ? ORDER BY id ASC LIMIT 100");
-    $stmt->execute([$groupId, $afterId]);
+    $stmt = $db->prepare("SELECT $cols FROM group_messages WHERE group_id = ? AND id > ?$hideSql ORDER BY id ASC LIMIT 100");
+    $stmt->execute(array_merge([$groupId, $afterId], $hideParams));
     $rows = $stmt->fetchAll();
+    // Edits to messages the app already has.
+    try {
+        $ed = $db->prepare("SELECT $cols FROM group_messages WHERE group_id = ? AND id <= ? AND edited_at IS NOT NULL$hideSql ORDER BY id DESC LIMIT 100");
+        $ed->execute(array_merge([$groupId, $afterId], $hideParams));
+        $editedRows = $ed->fetchAll();
+    } catch (Throwable $e) {
+        $editedRows = [];
+    }
 } else {
     $stmt = $db->prepare(
-        "SELECT * FROM (SELECT $cols FROM group_messages WHERE group_id = ? ORDER BY id DESC LIMIT 100) sub ORDER BY id ASC"
+        "SELECT * FROM (SELECT $cols FROM group_messages WHERE group_id = ?$hideSql ORDER BY id DESC LIMIT 100) sub ORDER BY id ASC"
     );
-    $stmt->execute([$groupId]);
+    $stmt->execute(array_merge([$groupId], $hideParams));
     $rows = $stmt->fetchAll();
 }
 
 $rows = withChatMedia($db, $rows);
+$editedRows = withChatMedia($db, $editedRows);
 $msgPollIds = array_filter(array_map(fn($r) => (int) ($r['poll_id'] ?? 0), $rows));
 $extraPollIds = $extraPollIdsRaw !== ''
     ? array_filter(array_map('intval', explode(',', $extraPollIdsRaw)), fn($v) => $v > 0)
     : [];
 $pollsById = loadPollsByIds($db, array_merge($msgPollIds, $extraPollIds), $uid);
 $avatarsById = loadUserAvatarsByIds($db, array_map(fn($r) => $r['user_id'] ?? '', $rows));
-$repliesById = loadGroupReplyPreviews($db, $groupId, array_map(fn($r) => (int) ($r['reply_to_id'] ?? 0), $rows));
+$repliesById = loadGroupReplyPreviews($db, $groupId, array_map(fn($r) => (int) ($r['reply_to_id'] ?? 0), array_merge($rows, $editedRows)));
 
-$messages = array_map(function ($r) use ($pollsById, $avatarsById, $repliesById) {
+$format = function ($r) use ($pollsById, $avatarsById, $repliesById) {
     $pid = (int) ($r['poll_id'] ?? 0);
     $rid = (int) ($r['reply_to_id'] ?? 0);
     return formatGroupMessageRow(
@@ -50,12 +68,13 @@ $messages = array_map(function ($r) use ($pollsById, $avatarsById, $repliesById)
         $avatarsById[$r['user_id']] ?? null,
         $rid > 0 ? ($repliesById[$rid] ?? null) : null
     );
-}, $rows);
+};
+$messages = array_map($format, $rows);
 
 // The chat is open: I'm online and have read up to the latest message.
 touchLastSeen($db, $uid);
-$winStmt = $db->prepare('SELECT id FROM group_messages WHERE group_id = ? ORDER BY id DESC LIMIT 100');
-$winStmt->execute([$groupId]);
+$winStmt = $db->prepare("SELECT id FROM group_messages WHERE group_id = ?$hideSql ORDER BY id DESC LIMIT 100");
+$winStmt->execute(array_merge([$groupId], $hideParams));
 $windowIds = array_map('intval', $winStmt->fetchAll(PDO::FETCH_COLUMN));
 if ($windowIds && markGroupRead($db, $groupId, $uid, $windowIds[0])) {
     fcmSendTopic("group_$groupId", [
@@ -86,6 +105,11 @@ foreach ($extraPollIds as $pid) {
 
 sendSuccess([
     'messages'    => $messages,
+    'edited_messages' => array_map($format, $editedRows),
+    // The latest 100 messages that still exist (for me): anything else the app shows was deleted.
+    'active_ids'  => $windowIds,
+    'typing'      => typingUsers($db, groupTypingKey($groupId), $uid),
+    'online_names' => groupOnlineNames($db, $groupId, $uid),
     'polls'       => $updatedPolls,
     // Reactions for the latest 100 messages, so changes on older messages sync too.
     'reactions'    => reactionsMapJson(loadReactions($db, 'group', $windowIds, $uid)),

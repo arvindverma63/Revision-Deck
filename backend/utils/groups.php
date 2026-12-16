@@ -214,12 +214,13 @@ function formatGroupMessageRow(array $row, ?array $poll = null, ?string $avatarU
         'poll'        => $poll,
         'reply_to'    => $replyTo,
         'media'       => $row['media'] ?? null,
+        'edited'      => !empty($row['edited_at']),
         'created_at'  => $row['created_at'],
     ];
 }
 
 function groupMessageSelectCols(): string {
-    return "id, group_id, user_id, user_name, message, msg_type, image_url, poll_id, reply_to_id, media_id, "
+    return "id, group_id, user_id, user_name, message, msg_type, image_url, poll_id, reply_to_id, media_id, edited_at, "
          . "DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at";
 }
 

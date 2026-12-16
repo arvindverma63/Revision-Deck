@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/groups.php';
 require_once __DIR__ . '/../../utils/fcm.php';
 require_once __DIR__ . '/../../utils/chat_media.php';
+require_once __DIR__ . '/../../utils/chat_meta.php';
 
 $uid      = authenticate();
 $input    = json_decode(file_get_contents('php://input'), true);
@@ -47,6 +48,7 @@ $db->prepare(
 )->execute([$groupId, $uid, $userName, $message, $msgType, $imageUrl !== '' ? $imageUrl : null, $replyToId > 0 ? $replyToId : null, $media ? $media['id'] : null]);
 
 $msgId = (int) $db->lastInsertId();
+setTyping($db, groupTypingKey($groupId), $uid, '', false);
 $rowStmt = $db->prepare('SELECT ' . groupMessageSelectCols() . ' FROM group_messages WHERE id = ?');
 $rowStmt->execute([$msgId]);
 $avatars = loadUserAvatarsByIds($db, [$uid]);

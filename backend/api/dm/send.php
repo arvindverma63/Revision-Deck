@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../utils/groups.php';
 require_once __DIR__ . '/../../utils/dm.php';
 require_once __DIR__ . '/../../utils/fcm.php';
 require_once __DIR__ . '/../../utils/chat_media.php';
+require_once __DIR__ . '/../../utils/chat_meta.php';
 
 $uid      = authenticate();
 $input    = json_decode(file_get_contents('php://input'), true);
@@ -53,6 +54,7 @@ $db->prepare(
 )->execute([$uid, $peerId, $message, $imageUrl !== '' ? $imageUrl : null, $replyToId > 0 ? $replyToId : null, $media ? $media['id'] : null]);
 
 $msgId   = (int) $db->lastInsertId();
+setTyping($db, dmTypingKey($uid, $peerId), $uid, '', false);
 $rowStmt = $db->prepare('SELECT id, sender_id, receiver_id, message, image_url, media_id, created_at FROM direct_messages WHERE id = ?');
 $rowStmt->execute([$msgId]);
 $avatars = loadUserAvatarsByIds($db, [$uid]);
