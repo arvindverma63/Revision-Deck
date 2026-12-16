@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../app_theme.dart';
 import '../../services/api_service.dart';
+import '../../services/progress_service.dart';
+import '../../widgets/celebrations.dart';
 import '../../widgets/chat_widgets.dart' show formatDay;
 import '../../widgets/pro_widgets.dart';
 import '../../widgets/tg_widgets.dart';
@@ -36,6 +38,7 @@ class _MockHomeScreenState extends State<MockHomeScreen> {
 
   @override
   void initState() {
+    explorePrepTool('mock');
     super.initState();
     _topic.text = widget.initialTopic ?? '';
     _count = widget.initialCount ?? _count;
@@ -425,11 +428,17 @@ class _MockTestScreenState extends State<MockTestScreen> {
         ],
       });
       (await SharedPreferences.getInstance()).remove(_prefsKey);
+      final earned = await ProgressService.instance.mockFinished();
       if (!mounted) return;
+      final size = MediaQuery.sizeOf(context);
       if (auto) showTgSnack(context, "Time's up! Your test was submitted.");
       Navigator.of(context).pushReplacement(MaterialPageRoute(
         builder: (_) => MockReportScreen(report: Map<String, dynamic>.from(res.data['data'] as Map)),
       ));
+      Future.delayed(const Duration(milliseconds: 450), () {
+        showConfetti(null);
+        celebrate(null, earned, at: Offset(size.width / 2, size.height * 0.3));
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() => _submitting = false);

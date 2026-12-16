@@ -12,13 +12,13 @@ import 'screens/blocked_screen.dart';
 import 'widgets/offline_banner.dart';
 import 'widgets/chat_wallpaper.dart';
 import 'app_theme.dart';
+import 'widgets/celebrations.dart' show appNavigatorKey;
 
 @pragma('vm:entry-point')
 Future<void> _firebaseBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 }
 
-final _navigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -54,7 +54,7 @@ class RevisionDeckApp extends StatelessWidget {
           final density = ThemeController.density.value;
           final textFactor = TgDensity(density).text;
           return MaterialApp(
-            navigatorKey: _navigatorKey,
+            navigatorKey: appNavigatorKey,
             title: 'RevisionDeck',
             debugShowCheckedModeBanner: false,
             theme: buildAppTheme(density),
@@ -78,7 +78,7 @@ class RevisionDeckApp extends StatelessWidget {
                     children: [
                       OfflineBanner(child: child!),
                       if (blocked != null)
-                        Positioned.fill(child: BlockedScreen(message: blocked, navigatorKey: _navigatorKey)),
+                        Positioned.fill(child: BlockedScreen(message: blocked, navigatorKey: appNavigatorKey)),
                     ],
                   ),
                 ),

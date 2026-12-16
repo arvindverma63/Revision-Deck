@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../app_theme.dart';
+import '../../services/progress_service.dart';
+import '../../widgets/animations.dart';
+import '../../widgets/celebrations.dart';
 import '../../widgets/pro_widgets.dart';
+import 'achievements_screen.dart';
 import 'daily_quiz_screen.dart';
 import 'insights_screen.dart';
 import 'study_plan_screen.dart';
@@ -120,27 +124,53 @@ class AccuracyBar extends StatelessWidget {
 }
 
 class _PrepTool {
+  final String key;
   final IconData icon;
   final String title;
   final String subtitle;
   final List<Color> colors;
   final bool pro;
   final Widget Function() builder;
-  const _PrepTool(this.icon, this.title, this.subtitle, this.colors, this.builder, {this.pro = false});
+  const _PrepTool(this.key, this.icon, this.title, this.subtitle, this.colors, this.builder, {this.pro = false});
 }
 
 final _tools = <_PrepTool>[
-  _PrepTool(Icons.timer_outlined, 'Mock test', 'Timed, with score report',
+  _PrepTool('achievements', Icons.emoji_events_outlined, 'Achievements', 'Your path, badges & XP',
+      const [Color(0xFFFBBF24), Color(0xFFF97316)], () => const AchievementsScreen()),
+  _PrepTool('mock', Icons.timer_outlined, 'Mock test', 'Timed, with score report',
       const [Color(0xFF60A5FA), Color(0xFF2563EB)], () => const MockHomeScreen()),
-  _PrepTool(Icons.newspaper_outlined, 'Daily quiz', 'Current affairs · UPSC/SSC',
+  _PrepTool('daily_quiz', Icons.newspaper_outlined, 'Daily quiz', 'Current affairs · UPSC/SSC',
       const [Color(0xFF34D399), Color(0xFF059669)], () => const DailyQuizScreen()),
-  _PrepTool(Icons.insights_outlined, 'Weak topics', 'Where you lose marks',
+  _PrepTool('insights', Icons.insights_outlined, 'Weak topics', 'Where you lose marks',
       const [Color(0xFFF87171), Color(0xFFDC2626)], () => const InsightsScreen()),
-  _PrepTool(Icons.event_note_outlined, 'Study plan', 'AI plan, renews weekly',
+  _PrepTool('study_plan', Icons.event_note_outlined, 'Study plan', 'AI plan, renews weekly',
       const [Color(0xFFA78BFA), Color(0xFF7C3AED)], () => const StudyPlanScreen(), pro: true),
-  _PrepTool(Icons.document_scanner_outlined, 'Notes → cards', 'Photo or PDF to flashcards',
-      const [Color(0xFFFBBF24), Color(0xFFD97706)], () => const NotesToDeckScreen()),
+  _PrepTool('notes', Icons.document_scanner_outlined, 'Notes → cards', 'Photo or PDF to flashcards',
+      const [Color(0xFF2DD4BF), Color(0xFF0D9488)], () => const NotesToDeckScreen()),
 ];
+
+/// First visit to an exam-prep tool: animated "new feature explored" banner and Explorer progress.
+void explorePrepTool(String key) {
+  final t = _tools.where((t) => t.key == key).firstOrNull;
+  if (t != null) exploreFeature(key, icon: t.icon, colors: t.colors);
+}
+
+/// Pulsing "NEW" tag for tools the student hasn't opened yet.
+class _NewTag extends StatelessWidget {
+  const _NewTag();
+
+  @override
+  Widget build(BuildContext context) => Pulse(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xFFF43F5E), Color(0xFFF97316)]),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text('NEW', style: tgStyle(9.5, w: FontWeight.w800, color: Colors.white, letterSpacing: 0.5)),
+        ),
+      );
+}
 
 void openPrepTool(BuildContext context, Widget Function() builder) {
   Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => builder()));
@@ -153,7 +183,10 @@ class PrepStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.tg;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    final progress = ProgressService.instance;
+    return ListenableBuilder(
+      listenable: progress,
+      builder: (context, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
         child: Row(children: [
@@ -200,7 +233,10 @@ class PrepStrip extends StatelessWidget {
                           child: Icon(t.icon, color: Colors.white, size: 20),
                         ),
                         const Spacer(),
-                        if (t.pro) const ProBadge(size: 9),
+                        if (progress.loaded && !progress.explored.contains(t.key))
+                          const _NewTag()
+                        else if (t.pro)
+                          const ProBadge(size: 9),
                       ]),
                       const Spacer(),
                       Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -217,7 +253,8 @@ class PrepStrip extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 4),
-    ]);
+    ]),
+    );
   }
 }
 
@@ -229,7 +266,7 @@ class PrepHubScreen extends StatelessWidget {
     final c = context.tg;
     return Scaffold(
       appBar: AppBar(title: const Text('Exam Prep')),
-      body: ListView(
+      body: ListenableBuilder(listenable: ProgressService.instance, builder: (context, _) => ListView(
         padding: EdgeInsets.fromLTRB(0, 12, 0, 24 + MediaQuery.paddingOf(context).bottom),
         children: [
           for (final t in _tools)
@@ -251,6 +288,10 @@ class PrepHubScreen extends StatelessWidget {
                     Row(children: [
                       Text(t.title, style: tgStyle(16, w: FontWeight.w700, color: c.text)),
                       if (t.pro) ...[const SizedBox(width: 8), const ProBadge()],
+                      if (ProgressService.instance.loaded && !ProgressService.instance.explored.contains(t.key)) ...[
+                        const SizedBox(width: 8),
+                        const _NewTag(),
+                      ],
                     ]),
                     const SizedBox(height: 2),
                     Text(t.subtitle, style: tgStyle(13, color: c.sub)),
@@ -266,7 +307,7 @@ class PrepHubScreen extends StatelessWidget {
               margin: EdgeInsets.fromLTRB(12, 4, 12, 0),
             ),
         ],
-      ),
+      )),
     );
   }
 }

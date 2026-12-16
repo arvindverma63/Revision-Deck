@@ -9,6 +9,8 @@ import '../../models/user_model.dart';
 import '../../services/api_service.dart';
 import '../../services/app_update_service.dart';
 import '../../services/notification_service.dart';
+import '../../services/progress_service.dart';
+import '../../widgets/daily_quiz_prompt.dart';
 import '../../widgets/tg_bottom_nav.dart';
 import '../ai/ai_generator_screen.dart';
 import '../decks/decks_screen.dart';
@@ -70,6 +72,11 @@ class _HomeScreenState extends State<HomeScreen> {
       _initPushAndSync();
       _catchUp();
       AppUpdateService.checkAndPrompt(context);
+      ProgressService.instance.load();
+      // Give the update check and first-run hints a moment, then invite to today's quiz (once a day).
+      Future.delayed(const Duration(milliseconds: 1800), () {
+        if (mounted && _index == 0) maybeShowDailyQuizPrompt(context);
+      });
     });
   }
 

@@ -29,6 +29,12 @@ class NotesToDeckScreen extends StatefulWidget {
 }
 
 class _NotesToDeckScreenState extends State<NotesToDeckScreen> {
+  @override
+  void initState() {
+    super.initState();
+    explorePrepTool('notes');
+  }
+
   final _picker = ImagePicker();
   final _title = TextEditingController();
   final List<_Page> _pages = [];

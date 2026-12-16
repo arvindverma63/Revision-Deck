@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../app_theme.dart';
 import '../../services/api_service.dart';
+import '../../services/progress_service.dart';
+import '../../widgets/celebrations.dart';
 import '../../widgets/chat_widgets.dart' show formatDay;
 import '../../widgets/pro_widgets.dart';
 import '../../widgets/tg_widgets.dart';
@@ -54,6 +57,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen> {
   @override
   void initState() {
     super.initState();
+    explorePrepTool('study_plan');
     _load();
   }
 
@@ -106,17 +110,47 @@ class _StudyPlanScreenState extends State<StudyPlanScreen> {
     }
   }
 
-  Future<void> _toggle(String id, bool done) async {
+  Future<void> _toggle(String id, bool done, {int? day, Offset? at}) async {
     final plan = _data!['plan'] as Map;
     setState(() => done ? _done.add(id) : _done.remove(id));
+    if (done) {
+      HapticFeedback.lightImpact();
+      if (at != null) showConfetti(context, at: at, count: 26, power: 0.5);
+    }
     try {
       final res = await context.read<ApiService>().post('/insights/plan', {'plan_id': plan['id'], 'key': id, 'done': done});
-      if (mounted) setState(() => plan['progress'] = res.data['data']['progress']);
+      if (!mounted) return;
+      final progress = (res.data['data']['progress'] as num?)?.toInt() ?? 0;
+      setState(() => plan['progress'] = progress);
+      if (done) await _reward(plan, id, day, at, progress);
     } catch (e) {
       if (!mounted) return;
       setState(() => done ? _done.remove(id) : _done.add(id));
       showTgSnack(context, apiErrorMessage(e));
     }
+  }
+
+  /// XP and badges for a ticked task (once per task), plus bigger moments for a full day and a full week.
+  Future<void> _reward(Map plan, String id, int? day, Offset? at, int progress) async {
+    final p = ProgressService.instance;
+    if (!await p.markOnce('task:${plan['id']}:$id')) return;
+    var dayComplete = false;
+    if (day != null) {
+      final tasks = _maps(_maps(plan['days'])[day]['tasks']);
+      dayComplete = tasks.isNotEmpty && tasks.every((t) => _done.contains('${t['id']}')) &&
+          await p.markOnce('day:${plan['id']}:$day');
+    }
+    final r = await p.taskDone(dayComplete: dayComplete);
+    final weekDone = progress >= 100 && await p.markOnce('week:${plan['id']}');
+    if (!mounted) return;
+    if (weekDone) {
+      showConfetti(context, count: 140, power: 1.2);
+      showTgSnack(context, '🏆 Whole week done! Amazing work.');
+    } else if (dayComplete) {
+      showConfetti(context, count: 90);
+      showTgSnack(context, '🎉 Day complete! +${Xp.dayDone} bonus XP');
+    }
+    await celebrate(context, r, at: at);
   }
 
   Future<void> _openSetup() async {
@@ -479,7 +513,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen> {
                 onPressed: () => _startTask(t),
               ),
             ),
-          Checkbox(value: done, onChanged: (v) => _toggle(id, v ?? false)),
+          _CheckBubble(done: done, onChanged: (v, at) => _toggle(id, v, day: d, at: at)),
         ]),
       ),
     );
@@ -973,6 +1007,49 @@ class _PlanSetupScreenState extends State<PlanSetupScreen> {
                   textAlign: TextAlign.center, style: tgStyle(12, color: c.hint)),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Round check that pops and fills when ticked.
+class _CheckBubble extends StatelessWidget {
+  final bool done;
+  final void Function(bool value, Offset at) onChanged;
+  const _CheckBubble({required this.done, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    return Semantics(
+      checked: done,
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (d) => onChanged(!done, d.globalPosition),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: done ? 1 : 0, end: done ? 1 : 0),
+            duration: const Duration(milliseconds: 450),
+            curve: Curves.elasticOut,
+            builder: (_, v, __) => AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: done ? kSuccess : Colors.transparent,
+                border: Border.all(color: done ? kSuccess : c.hint, width: 2),
+                boxShadow: done ? [BoxShadow(color: kSuccess.withValues(alpha: 0.35), blurRadius: 8)] : null,
+              ),
+              child: Transform.scale(
+                scale: v.clamp(0, 1.3).toDouble(),
+                child: const Icon(Icons.check_rounded, size: 18, color: Colors.white),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

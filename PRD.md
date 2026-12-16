@@ -376,6 +376,23 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 
 ## 7. Changelog
 
+### 2026-12-16 (4)
+- **Animations, achievements and a learning path** (app only, saved on the device; `services/progress_service.dart`, `widgets/celebrations.dart`, `widgets/daily_quiz_prompt.dart`, `screens/prep/achievements_screen.dart`).
+  - **Daily quiz card when the app opens.** An animated card (floating icon, light sweep, streak / XP / level, pulsing Start button) shows once a day on the Decks tab. It is skipped if today's quiz is done or the user chose "Don't show daily". The last exam picked (UPSC/SSC) is remembered.
+  - **Completion animations.**
+    - Right quiz answer: a small confetti burst.
+    - Finished quiz: confetti and an animated score ring with streak, XP and level.
+    - Study-plan task: an animated check, a confetti burst and a "+XP" float. A full day or a full week gets bigger confetti.
+    - Mock test: confetti after submitting.
+  - **New features.** Prep tools the user hasn't opened show a pulsing NEW tag. Opening one the first time slides in an animated "New feature explored" banner with Explorer progress.
+  - **Achievements screen** (new first tile in Exam Prep):
+    - Level header with animated XP and progress bar.
+    - A winding 10-level path (Starter → Legend) that draws itself in, with a pulsing "You are here" node.
+    - 12 badges with progress, and a "How to earn XP" guide.
+    - A badge unlock or level-up shows a dialog with a popping badge, spinning rays and confetti.
+  - **XP and streak.** Quiz: 10, plus 2 per right answer, plus 10 for a perfect score. Task: 5. Full day: +15. Mock: 20. New feature: 5. Rewards are counted once per task, day or quiz. The streak grows on days with any quiz, task or mock.
+  - **Tests.** New `test/progress_service_test.dart`.
+
 ### 2026-12-16 (3)
 - **Study plan you set up with AI** (`screens/prep/study_plan_screen.dart`, `backend/utils/study_plan.php`, `api/insights/plan.php`, migration 030 `study_plan_settings`).
   - **Plan setup screen.**

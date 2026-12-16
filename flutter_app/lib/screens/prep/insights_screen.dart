@@ -23,6 +23,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
   @override
   void initState() {
     super.initState();
+    explorePrepTool('insights');
     _load();
   }
 

@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../app_theme.dart';
 import '../../services/api_service.dart';
+import '../../services/progress_service.dart';
+import '../../widgets/animations.dart';
+import '../../widgets/celebrations.dart';
+import '../../widgets/daily_quiz_prompt.dart' show kQuizDoneDay;
 import '../../widgets/pro_widgets.dart';
 import '../../widgets/tg_widgets.dart';
 import 'prep_widgets.dart';
@@ -22,11 +27,31 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
   String? _error;
   bool _loading = true;
   final Map<String, Map<int, int>> _picked = {'upsc': {}, 'ssc': {}};
+  bool _justFinished = false;
+  Offset? _lastTap;
 
   @override
   void initState() {
     super.initState();
     _load();
+    explorePrepTool('daily_quiz');
+  }
+
+  /// Every visible question answered: count the quiz once per day and exam, and celebrate.
+  Future<void> _maybeFinish() async {
+    final qs = (_d?['questions'] as List? ?? []);
+    final picked = _picked[_exam]!;
+    if (qs.isEmpty || picked.length < qs.length) return;
+    final correct = picked.entries.where((e) => e.key < qs.length && (qs[e.key] as Map)['correct_option'] == e.value).length;
+    final p = ProgressService.instance;
+    if (!await p.markOnce('quiz:${_d?['date']}:$_exam')) return;
+    await p.setFlag(kQuizDoneDay, ProgressService.today);
+    final r = await p.quizFinished(correct: correct, total: qs.length);
+    if (!mounted) return;
+    setState(() => _justFinished = true);
+    HapticFeedback.mediumImpact();
+    showConfetti(context, count: correct == qs.length ? 120 : 70);
+    await celebrate(context, r, at: Offset(MediaQuery.sizeOf(context).width / 2, MediaQuery.sizeOf(context).height * 0.45));
   }
 
   Future<void> _load() async {
@@ -64,7 +89,11 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
               ],
               selected: {_exam},
               onSelectionChanged: (s) {
-                setState(() => _exam = s.first);
+                setState(() {
+                  _exam = s.first;
+                  _justFinished = false;
+                });
+                ProgressService.instance.setFlag('rd_quiz_exam', _exam);
                 _load();
               },
             ),
@@ -110,6 +139,7 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
                             ]),
                           ),
                           for (var i = 0; i < qs.length; i++) _question(i, qs[i]),
+                          if (_justFinished && qs.isNotEmpty) _doneCard(correct, qs.length),
                           if ((_d?['locked_count'] as num? ?? 0) > 0)
                             ProUpsellCard(
                               title: '${_d!['locked_count']} more questions today',
@@ -156,7 +186,18 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
               borderRadius: BorderRadius.circular(12),
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
-                onTap: answered ? null : () => setState(() => _picked[_exam]![i] = o),
+                onTapDown: (d) => _lastTap = d.globalPosition,
+                onTap: answered
+                    ? null
+                    : () {
+                        setState(() => _picked[_exam]![i] = o);
+                        if (o == correct) {
+                          HapticFeedback.lightImpact();
+                          final at = _lastTap;
+                          if (at != null) showConfetti(context, at: at, count: 22, power: 0.45);
+                        }
+                        _maybeFinish();
+                      },
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                   child: Row(children: [
@@ -173,4 +214,65 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
       ]),
     );
   }
+
+  Widget _doneCard(int correct, int total) {
+    final c = context.tg;
+    final perfect = correct == total;
+    final pct = (correct * 100 / total).round();
+    return PopIn(
+      child: PrepCard(
+        child: Column(children: [
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: pct / 100),
+            duration: const Duration(milliseconds: 1200),
+            curve: Curves.easeOutCubic,
+            builder: (_, v, __) => SizedBox(
+              width: 96,
+              height: 96,
+              child: Stack(alignment: Alignment.center, children: [
+                SizedBox.expand(
+                  child: CircularProgressIndicator(
+                    value: v,
+                    strokeWidth: 9,
+                    strokeCap: StrokeCap.round,
+                    backgroundColor: c.bg,
+                    valueColor: AlwaysStoppedAnimation(accuracyColor(pct)),
+                  ),
+                ),
+                Text('${(v * 100).round()}%', style: tgStyle(22, w: FontWeight.w800, color: c.text)),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(perfect ? 'Perfect score! 🎉' : (pct >= 60 ? 'Well done! 👏' : 'Quiz complete'),
+              style: tgStyle(19, w: FontWeight.w800, color: c.text)),
+          const SizedBox(height: 4),
+          Text("$correct of $total right. Come back tomorrow for a new quiz and keep your streak going.",
+              textAlign: TextAlign.center, style: tgStyle(13.5, color: c.sub, height: 1.4)),
+          const SizedBox(height: 10),
+          ListenableBuilder(
+            listenable: ProgressService.instance,
+            builder: (_, __) {
+              final p = ProgressService.instance;
+              return Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
+                _chip(Icons.local_fire_department_rounded, const Color(0xFFF97316), '${p.streak}-day streak'),
+                _chip(Icons.bolt_rounded, const Color(0xFFF59E0B), '${p.xp} XP'),
+                _chip(Icons.military_tech_rounded, const Color(0xFF7C3AED), 'Level ${p.level.level} · ${p.level.name}'),
+              ]);
+            },
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _chip(IconData icon, Color color, String text) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 4),
+          Text(text, style: tgStyle(12.5, w: FontWeight.w700, color: color)),
+        ]),
+      );
 }
