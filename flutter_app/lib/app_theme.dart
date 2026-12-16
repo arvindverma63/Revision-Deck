@@ -181,6 +181,92 @@ class ThemeController {
       await prefs.setString(_prefKey, serialize(next));
     } catch (_) {}
   }
+
+  // ─── Layout density (Settings → Appearance → Layout) ───
+  static const _densityKey = 'ui_density';
+  static final ValueNotifier<UiDensity> density = ValueNotifier<UiDensity>(UiDensity.comfortable);
+
+  static UiDensity parseDensity(String? raw) => switch (raw) {
+        'compact' => UiDensity.compact,
+        'extra_compact' => UiDensity.extraCompact,
+        _ => UiDensity.comfortable,
+      };
+
+  static String serializeDensity(UiDensity d) => switch (d) {
+        UiDensity.comfortable => 'comfortable',
+        UiDensity.compact => 'compact',
+        UiDensity.extraCompact => 'extra_compact',
+      };
+
+  static String densityLabel(UiDensity d) => switch (d) {
+        UiDensity.comfortable => 'Comfortable',
+        UiDensity.compact => 'Compact',
+        UiDensity.extraCompact => 'Extra compact',
+      };
+
+  static Future<void> loadDensity() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      density.value = parseDensity(prefs.getString(_densityKey));
+    } catch (_) {}
+  }
+
+  static Future<void> setDensity(UiDensity next) async {
+    density.value = next;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_densityKey, serializeDensity(next));
+    } catch (_) {}
+  }
+}
+
+/// How tightly the UI is packed. Comfortable is the original layout.
+enum UiDensity { comfortable, compact, extraCompact }
+
+/// Density values attached to ThemeData, so widgets rebuild when the user changes it.
+class TgDensity extends ThemeExtension<TgDensity> {
+  final UiDensity level;
+  const TgDensity(this.level);
+
+  static const comfortable = TgDensity(UiDensity.comfortable);
+
+  /// Multiplier for paddings and fixed heights (rows, bars, buttons).
+  double get space => switch (level) {
+        UiDensity.comfortable => 1.0,
+        UiDensity.compact => 0.88,
+        UiDensity.extraCompact => 0.78,
+      };
+
+  /// Multiplier applied on top of the phone's text size (see main.dart).
+  double get text => switch (level) {
+        UiDensity.comfortable => 1.0,
+        UiDensity.compact => 0.94,
+        UiDensity.extraCompact => 0.89,
+      };
+
+  VisualDensity get visual => switch (level) {
+        UiDensity.comfortable => VisualDensity.standard,
+        UiDensity.compact => VisualDensity.compact,
+        UiDensity.extraCompact => const VisualDensity(horizontal: -3, vertical: -3),
+      };
+
+  bool get isCompact => level != UiDensity.comfortable;
+
+  /// Scales a padding or fixed size by [space].
+  double s(double v) => (v * space).roundToDouble();
+
+  double get toolbarHeight => s(60);
+
+  @override
+  TgDensity copyWith({UiDensity? level}) => TgDensity(level ?? this.level);
+
+  @override
+  TgDensity lerp(ThemeExtension<TgDensity>? other, double t) =>
+      other is TgDensity && t >= 0.5 ? other : this;
+}
+
+extension TgDensityContext on BuildContext {
+  TgDensity get density => Theme.of(this).extension<TgDensity>() ?? TgDensity.comfortable;
 }
 
 const _kAvatarPalette = [
@@ -228,11 +314,14 @@ TextStyle tgStyle(
     );
 
 // ─── Theme ───────────────────────────────────────────────────────────────────
-ThemeData buildAppTheme() => _buildTheme(TgColors.light);
-ThemeData buildDarkTheme() => _buildTheme(TgColors.dark);
+ThemeData buildAppTheme([UiDensity density = UiDensity.comfortable]) =>
+    _buildTheme(TgColors.light, TgDensity(density));
+ThemeData buildDarkTheme([UiDensity density = UiDensity.comfortable]) =>
+    _buildTheme(TgColors.dark, TgDensity(density));
 
-ThemeData _buildTheme(TgColors c) {
+ThemeData _buildTheme(TgColors c, TgDensity d) {
   final brightness = c.isDark ? Brightness.dark : Brightness.light;
+  final buttonHeight = d.s(50);
   final baseText = c.isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme;
   final text = GoogleFonts.interTextTheme(baseText).apply(bodyColor: c.text, displayColor: c.text);
   const white = Colors.white;
@@ -242,7 +331,9 @@ ThemeData _buildTheme(TgColors c) {
   return ThemeData(
     useMaterial3: true,
     brightness: brightness,
-    extensions: [c],
+    extensions: [c, d],
+    visualDensity: d.visual,
+    materialTapTargetSize: d.isCompact ? MaterialTapTargetSize.shrinkWrap : null,
     colorScheme: ColorScheme.fromSeed(seedColor: kPrimary, brightness: brightness).copyWith(
       primary: kPrimary,
       surface: c.surface,
@@ -264,7 +355,7 @@ ThemeData _buildTheme(TgColors c) {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      toolbarHeight: 60,
+      toolbarHeight: d.toolbarHeight,
       shape: Border(bottom: BorderSide(color: c.divider, width: 0.8)),
       systemOverlayStyle: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
@@ -321,7 +412,7 @@ ThemeData _buildTheme(TgColors c) {
     // Rounded outlined fields (screens that need a bare field set border: InputBorder.none).
     inputDecorationTheme: InputDecorationTheme(
       isDense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      contentPadding: EdgeInsets.symmetric(horizontal: d.s(14), vertical: d.s(14)),
       hintStyle: tgStyle(15, color: c.hint),
       labelStyle: tgStyle(15, color: c.sub),
       floatingLabelStyle: WidgetStateTextStyle.resolveWith((s) => tgStyle(
@@ -343,7 +434,7 @@ ThemeData _buildTheme(TgColors c) {
         foregroundColor: white,
         disabledBackgroundColor: kPrimary.withValues(alpha: 0.45),
         disabledForegroundColor: white,
-        minimumSize: const Size(64, 50),
+        minimumSize: Size(64, buttonHeight),
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         textStyle: tgStyle(15, w: FontWeight.w600),
@@ -352,7 +443,7 @@ ThemeData _buildTheme(TgColors c) {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: c.text,
-        minimumSize: const Size(64, 50),
+        minimumSize: Size(64, buttonHeight),
         side: BorderSide(color: c.divider),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         textStyle: tgStyle(15, w: FontWeight.w600),

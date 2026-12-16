@@ -23,6 +23,7 @@ void main() async {
   }
   await ApiService.loadTestMode();
   await ThemeController.load();
+  await ThemeController.loadDensity();
   try {
     await NotificationService.instance.init();
   } catch (_) {
@@ -41,24 +42,33 @@ class RevisionDeckApp extends StatelessWidget {
         Provider<AuthService>(create: (_) => AuthService()),
         Provider<ApiService>(create: (_) => ApiService()),
       ],
-      child: ValueListenableBuilder<ThemeMode>(
-        valueListenable: ThemeController.mode,
-        builder: (_, themeMode, __) => MaterialApp(
-          title: 'RevisionDeck',
-          debugShowCheckedModeBanner: false,
-          theme: buildAppTheme(),
-          darkTheme: buildDarkTheme(),
-          themeMode: themeMode,
-          // Respect the phone's font size, but cap it so very large settings can't break layouts.
-          builder: (context, child) {
-            final mq = MediaQuery.of(context);
-            return MediaQuery(
-              data: mq.copyWith(textScaler: mq.textScaler.clamp(minScaleFactor: 0.85, maxScaleFactor: 1.3)),
-              child: child!,
-            );
-          },
-          home: const SplashScreen(),
-        ),
+      child: ListenableBuilder(
+        listenable: Listenable.merge([ThemeController.mode, ThemeController.density]),
+        builder: (_, __) {
+          final density = ThemeController.density.value;
+          final textFactor = TgDensity(density).text;
+          return MaterialApp(
+            title: 'RevisionDeck',
+            debugShowCheckedModeBanner: false,
+            theme: buildAppTheme(density),
+            darkTheme: buildDarkTheme(density),
+            themeMode: ThemeController.mode.value,
+            // Respect the phone's font size, but cap it so very large settings can't break layouts.
+            // Compact layouts shrink text a little on top of that.
+            builder: (context, child) {
+              final mq = MediaQuery.of(context);
+              final clamped = mq.textScaler.clamp(minScaleFactor: 0.85, maxScaleFactor: 1.3);
+              final scaler = textFactor == 1.0
+                  ? clamped
+                  : TextScaler.linear((clamped.scale(14) / 14 * textFactor).clamp(0.8, 1.3));
+              return MediaQuery(
+                data: mq.copyWith(textScaler: scaler),
+                child: child!,
+              );
+            },
+            home: const SplashScreen(),
+          );
+        },
       ),
     );
   }

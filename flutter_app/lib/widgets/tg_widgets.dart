@@ -174,22 +174,28 @@ class TgListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.tg;
+    final d = context.density;
+    final rowHeight = d.s(72);
     return Material(
       color: c.surface,
       child: InkWell(
         onTap: onTap,
         onLongPress: onLongPress,
         child: SizedBox(
-          height: 72,
+          height: rowHeight,
           child: Row(
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: leading,
+                padding: EdgeInsets.symmetric(horizontal: d.s(12)),
+                // Shrinks large avatars to fit shorter compact rows.
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: rowHeight - 12),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: leading),
+                ),
               ),
               Expanded(
                 child: Container(
-                  height: 72,
+                  height: rowHeight,
                   padding: const EdgeInsets.only(right: 14),
                   decoration: BoxDecoration(
                     border: showDivider
@@ -225,7 +231,7 @@ class TgListRow extends StatelessWidget {
                                 ],
                               ],
                             ),
-                            const SizedBox(height: 4),
+                            SizedBox(height: d.isCompact ? 2 : 4),
                             Row(
                               children: [
                                 Expanded(
@@ -299,7 +305,7 @@ class TgSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+        padding: EdgeInsets.fromLTRB(20, context.density.s(14), 20, context.density.s(8)),
         child: Text(
           title.toUpperCase(),
           style: tgStyle(12.5, w: FontWeight.w700, color: color == kPrimary ? context.tg.sub : color, letterSpacing: 0.7),
@@ -380,36 +386,39 @@ class TgSettingsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.tg;
+    final d = context.density;
     final color = danger ? kDanger : c.text;
-    final textLeft = icon != null ? 64.0 : 16.0;
+    final iconBox = d.s(36);
+    final textLeft = icon != null ? 14 + iconBox + 14 : 16.0;
     final tint = danger ? kDanger : kPrimary;
+    final minHeight = d.s(subtitle != null ? 64 : 54);
     return InkWell(
       onTap: onTap,
       child: Container(
-        constraints: BoxConstraints(minHeight: subtitle != null ? 64 : 54),
+        constraints: BoxConstraints(minHeight: minHeight),
         child: Stack(
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
               child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: subtitle != null ? 64 : 54),
+                constraints: BoxConstraints(minHeight: minHeight),
                 child: Row(
                   children: [
                     if (icon != null) ...[
                       Container(
-                        width: 36,
-                        height: 36,
+                        width: iconBox,
+                        height: iconBox,
                         decoration: BoxDecoration(
                           color: tint.withValues(alpha: c.isDark ? 0.2 : 0.09),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Icon(icon, size: 20, color: tint),
+                        child: Icon(icon, size: d.s(20), color: tint),
                       ),
                       const SizedBox(width: 14),
                     ],
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        padding: EdgeInsets.symmetric(vertical: d.s(8)),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -569,13 +578,13 @@ class TgSkeletonList extends StatelessWidget {
         physics: const NeverScrollableScrollPhysics(),
         itemCount: count,
         itemBuilder: (_, i) => SizedBox(
-          height: 72,
+          height: context.density.s(72),
           child: Row(
             children: [
               const SizedBox(width: 12),
               Container(
-                width: 52,
-                height: 52,
+                width: context.density.s(52),
+                height: context.density.s(52),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   shape: square ? BoxShape.rectangle : BoxShape.circle,
@@ -623,7 +632,8 @@ class TgSearchAppBar extends StatefulWidget implements PreferredSizeWidget {
   });
 
   @override
-  Size get preferredSize => Size.fromHeight(56 + (bottom?.preferredSize.height ?? 0));
+  Size get preferredSize => Size.fromHeight(
+      TgDensity(ThemeController.density.value).toolbarHeight + (bottom?.preferredSize.height ?? 0));
 
   @override
   State<TgSearchAppBar> createState() => _TgSearchAppBarState();
@@ -749,7 +759,7 @@ Future<T?> showTgPicker<T>(
                 return InkWell(
                   onTap: () => Navigator.pop(ctx, o),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+                    padding: EdgeInsets.symmetric(horizontal: 20, vertical: ctx.density.s(13)),
                     child: Row(
                       children: [
                         Expanded(
@@ -808,7 +818,8 @@ Future<void> showTgActions(BuildContext context, {String? title, required List<T
                         a.onTap();
                       },
                       child: Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 20, vertical: a.subtitle != null ? 11 : 14),
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 20, vertical: ctx.density.s(a.subtitle != null ? 11 : 14)),
                         child: Row(
                           children: [
                             if (a.subtitle != null)

@@ -442,7 +442,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     icon: current == ThemeMode.dark ? Icons.dark_mode_outlined : Icons.brightness_6_outlined,
                     title: 'Theme',
                     value: ThemeController.labelFor(current),
-                    showDivider: false,
                     onTap: () async {
                       final picked = await showTgPicker<ThemeMode>(
                         context,
@@ -453,6 +452,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       );
                       if (picked != null && picked != current) {
                         await ThemeController.setMode(picked);
+                      }
+                    },
+                  ),
+                ),
+                ValueListenableBuilder<UiDensity>(
+                  valueListenable: ThemeController.density,
+                  builder: (_, current, __) => TgSettingsRow(
+                    icon: current == UiDensity.comfortable ? Icons.view_agenda_outlined : Icons.density_small,
+                    title: 'Layout',
+                    subtitle: 'Fit more on screen',
+                    value: ThemeController.densityLabel(current),
+                    showDivider: false,
+                    onTap: () async {
+                      final picked = await showTgPicker<UiDensity>(
+                        context,
+                        title: 'Layout',
+                        options: UiDensity.values,
+                        selected: current,
+                        labelOf: ThemeController.densityLabel,
+                      );
+                      if (picked != null && picked != current) {
+                        await ThemeController.setDensity(picked);
                       }
                     },
                   ),

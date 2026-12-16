@@ -32,7 +32,7 @@ class TgBottomNav extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 66,
+          height: context.density.s(66),
           child: Row(
             children: [
               for (var i = 0; i < items.length; i++)
@@ -70,7 +70,7 @@ class _NavButton extends StatelessWidget {
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
       width: 56,
-      height: 30,
+      height: context.density.s(30),
       decoration: BoxDecoration(
         color: selected ? kPrimary.withValues(alpha: c.isDark ? 0.22 : 0.11) : Colors.transparent,
         borderRadius: BorderRadius.circular(15),
@@ -107,7 +107,7 @@ class _NavButton extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             icon,
-            const SizedBox(height: 4),
+            SizedBox(height: context.density.isCompact ? 2 : 4),
             Text(
               item.label,
               maxLines: 1,
