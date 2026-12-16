@@ -3,7 +3,7 @@
 //
 // GET  /api/papers/list                → my recent papers (no questions)
 // GET  /api/papers/get?id=             → one paper with its questions
-// POST /api/papers/generate {title, exam, topics[], count, difficulty, marks, negative, minutes, sections,
+// POST /api/papers/generate {title, exam, topics[], count, difficulty, language, marks, negative, minutes, sections,
 //                            answer_key, explanations, omr}
 //                                      → builds the questions with AI and saves the paper
 // POST /api/papers/delete {id}
@@ -63,6 +63,7 @@ switch ($action) {
             sendError('You can make up to ' . PAPERS_PER_DAY . ' papers a day. Your saved papers can be downloaded any time.', 429);
         }
         $profile = loadAspirant($db, $uid);
+        if (in_array($input['language'] ?? '', ['english', 'hindi', 'hinglish'], true)) $profile['language'] = $input['language'];
         $exam    = mb_substr(trim((string) ($input['exam'] ?? '')) ?: ($profile['exam'] ?? 'General'), 0, 60);
         $topics  = [];
         foreach ((array) ($input['topics'] ?? []) as $t) {
@@ -103,6 +104,7 @@ switch ($action) {
             'answer_key'   => ($input['answer_key'] ?? true) !== false,
             'explanations' => ($input['explanations'] ?? true) !== false,
             'omr'          => !empty($input['omr']),
+            'language'     => $profile['language'] ?? 'english',
         ];
         $db->prepare(
             'INSERT INTO question_papers (user_id, title, exam, spec, questions, question_count, created_at)
