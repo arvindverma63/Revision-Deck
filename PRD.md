@@ -176,6 +176,8 @@ except `/auth/verify` and `/health`.
 | POST | `/posts/upload-image` | multipart `image` → `{url, thumb_url}` (ImgBB) |
 | POST | `/admin/post-update` | `{id, status: visible\|hidden\|deleted}`; `/admin/list?type=posts` lists them with report counts |
 | GET | `/admin/system` | Config status (booleans only), warnings, PHP/MySQL versions, table sizes, migrations, uploads |
+| POST | `/chat/react` | `{kind: group\|dm, message_id, emoji}` → `{my_emoji, reactions}`. One reaction per person; same emoji again or `""` removes it. Pushes `chat_reaction` |
+| GET | `/groups/message-info?message_id=` | Own group message only → `{read, delivered, pending}` member lists |
 
 Response shape: `{"success": true, "message": "...", "data": ...}` or `{"success": false, "error": "..."}`.
 
@@ -371,6 +373,16 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 ---
 
 ## 7. Changelog
+
+### 2026-12-16
+- **WhatsApp-style reactions, seen ticks and last seen** in group chats and DMs.
+  - **Reactions:** long-press (or tap in a DM) a message → emoji bar (👍 ❤️ 😂 😮 😢 🙏 and "+" for more). A pill under the bubble shows them; tap it to see who reacted, or to remove yours.
+  - **Ticks:** clock → one grey tick (sent) → two grey (delivered: their app synced) → two blue (read: they opened the chat). In groups, blue means every other member has read it; long-press your own message → **Message info** lists Read by / Delivered to / Not delivered yet.
+  - **Last seen:** the DM header shows "online" or "last seen today at 10:42"; the group header shows "N online". Settings → Privacy → **Last seen & online** hides it, and (like WhatsApp) you then can't see others' either.
+  - **Backend:** migration `026_chat_reactions_receipts.sql` (`users.last_seen_at`, `users.show_last_seen`, `direct_messages.delivered_at/read_at`, `group_reads`, `message_reactions`; older DMs and existing members are treated as read). Helpers in `utils/chat_meta.php`. `dm/messages` and `groups/messages` now mark messages read and return `reactions`, `receipts`, and `presence` / `online_count` (+ `reactions_from_id`). `chat/updates` marks deliveries and refreshes last seen. Group join/create/add-member start the new member's receipts at the latest message. New FCM data events: `direct_chat_receipt`, `group_receipt`, `chat_reaction`.
+  - "Online" means a request in the last 50 s (the app polls every 20 s while open). Without `FIREBASE_SERVICE_ACCOUNT_B64` (6.7), ticks and reactions update on the next poll (5 s in an open chat) instead of instantly.
+- **Compact layout by default**, with Settings → Appearance → Layout (Comfortable / Compact / Extra compact).
+- **Partner search redesign:** cards with the full name on its own line, tags, and Message / Connect actions.
 
 ### 2026-12-15 (2)
 - **Website restored after a 403.** Both domains showed 403 on `/` and 404 on root pages after the 10:56 UTC deploy, though its log listed all files. The API kept working. Re-running `deploy.yml` restored them. Same cause as 6.8 (hPanel Git deployment re-syncing the webroot); disable it in hPanel to stop repeats.

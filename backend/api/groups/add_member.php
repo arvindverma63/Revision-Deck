@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/groups.php';
+require_once __DIR__ . '/../../utils/chat_meta.php';
 
 $uid      = authenticate();
 $input    = json_decode(file_get_contents('php://input'), true);
@@ -35,6 +36,7 @@ if ($chk->fetch()) {
 assertGroupHasRoom($db, $groupId);
 
 $db->prepare('INSERT INTO group_members (group_id, user_id) VALUES (?, ?)')->execute([$groupId, $targetId]);
+initGroupRead($db, $groupId, $targetId);
 
 sendSuccess([
     'member' => [

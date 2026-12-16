@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/groups.php';
 require_once __DIR__ . '/../../utils/fcm.php';
+require_once __DIR__ . '/../../utils/chat_meta.php';
 
 $uid     = authenticate();
 $groupId = (int) ($_GET['group_id'] ?? 0);
@@ -49,6 +50,31 @@ $messages = array_map(function ($r) use ($pollsById, $avatarsById, $repliesById)
     );
 }, $rows);
 
+// The chat is open: I'm online and have read up to the latest message.
+touchLastSeen($db, $uid);
+$winStmt = $db->prepare('SELECT id FROM group_messages WHERE group_id = ? ORDER BY id DESC LIMIT 100');
+$winStmt->execute([$groupId]);
+$windowIds = array_map('intval', $winStmt->fetchAll(PDO::FETCH_COLUMN));
+if ($windowIds && markGroupRead($db, $groupId, $uid, $windowIds[0])) {
+    fcmSendTopic("group_$groupId", [
+        'type'      => 'group_receipt',
+        'group_id'  => (string) $groupId,
+        'reader_id' => $uid,
+    ]);
+}
+
+try {
+    $onlineStmt = $db->prepare(
+        'SELECT COUNT(*) FROM group_members m JOIN users u ON u.id = m.user_id
+         WHERE m.group_id = ? AND m.user_id != ? AND u.show_last_seen = 1
+           AND u.last_seen_at >= UTC_TIMESTAMP() - INTERVAL ' . ONLINE_WINDOW_SEC . ' SECOND'
+    );
+    $onlineStmt->execute([$groupId, $uid]);
+    $onlineCount = (int) $onlineStmt->fetchColumn();
+} catch (Throwable $e) {
+    $onlineCount = 0;
+}
+
 $updatedPolls = [];
 foreach ($extraPollIds as $pid) {
     if (isset($pollsById[$pid]) && $pollsById[$pid]['group_id'] === $groupId) {
@@ -59,6 +85,11 @@ foreach ($extraPollIds as $pid) {
 sendSuccess([
     'messages'    => $messages,
     'polls'       => $updatedPolls,
+    // Reactions for the latest 100 messages, so changes on older messages sync too.
+    'reactions'    => reactionsMapJson(loadReactions($db, 'group', $windowIds, $uid)),
+    'reactions_from_id' => $windowIds ? (int) end($windowIds) : 0,
+    'receipts'     => groupReceipts($db, $groupId, $uid),
+    'online_count' => $onlineCount,
     'fcm_topic'   => "group_$groupId",
     'fcm_enabled' => fcmConfigured(),
 ]);

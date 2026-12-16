@@ -177,6 +177,135 @@ class MessageReply {
   }
 }
 
+/// One emoji on a message, WhatsApp-style (one reaction per person per message).
+class MessageReaction {
+  final String emoji;
+  final int count;
+  final bool mine;
+  final List<({String id, String name})> users;
+
+  const MessageReaction({required this.emoji, required this.count, this.mine = false, this.users = const []});
+
+  factory MessageReaction.fromJson(Map<String, dynamic> j) {
+    final rawUsers = (j['users'] as List?) ?? const [];
+    return MessageReaction(
+      emoji: (j['emoji'] ?? '').toString(),
+      count: int.tryParse('${j['count'] ?? 0}') ?? 0,
+      mine: j['mine'] == true || j['mine'] == 1,
+      users: [
+        for (final u in rawUsers)
+          if (u is Map) (id: (u['id'] ?? '').toString(), name: (u['name'] ?? 'Student').toString()),
+      ],
+    );
+  }
+
+  static List<MessageReaction> listFrom(Object? raw) => raw is List
+      ? [
+          for (final r in raw)
+            if (r is Map) MessageReaction.fromJson(Map<String, dynamic>.from(r)),
+        ].where((r) => r.emoji.isNotEmpty && r.count > 0).toList()
+      : const [];
+
+  /// Parses the API's `reactions` map ({"12": [...]}); an empty map may arrive as a JSON list.
+  static Map<int, List<MessageReaction>> mapFrom(Object? raw) {
+    final out = <int, List<MessageReaction>>{};
+    if (raw is Map) {
+      raw.forEach((k, v) {
+        final id = int.tryParse('$k') ?? 0;
+        if (id > 0) out[id] = listFrom(v);
+      });
+    }
+    return out;
+  }
+
+  /// My reaction after tapping [emoji]: the same emoji removes it, another one replaces it.
+  static List<MessageReaction> toggled(
+    List<MessageReaction> list,
+    String emoji, {
+    required String myId,
+    required String myName,
+  }) {
+    final previous = list.where((r) => r.mine).map((r) => r.emoji).firstOrNull;
+    final next = <MessageReaction>[];
+    for (final r in list) {
+      if (r.mine) {
+        final users = r.users.where((u) => u.id != myId).toList();
+        if (r.count > 1) next.add(MessageReaction(emoji: r.emoji, count: r.count - 1, users: users));
+      } else {
+        next.add(r);
+      }
+    }
+    if (previous != emoji) {
+      final i = next.indexWhere((r) => r.emoji == emoji);
+      final me = (id: myId, name: myName);
+      if (i >= 0) {
+        final r = next[i];
+        next[i] = MessageReaction(emoji: emoji, count: r.count + 1, mine: true, users: [...r.users, me]);
+      } else {
+        next.add(MessageReaction(emoji: emoji, count: 1, mine: true, users: [me]));
+      }
+    }
+    next.sort((a, b) => b.count.compareTo(a.count));
+    return next;
+  }
+}
+
+/// Delivery state of my own message: one grey tick, two grey ticks, two blue ticks.
+enum MessageStatus { pending, sent, delivered, read }
+
+/// How far the other side has received / read my messages (ids are increasing).
+class ChatReceipts {
+  final int deliveredUpTo;
+  final int readUpTo;
+  const ChatReceipts({this.deliveredUpTo = 0, this.readUpTo = 0});
+
+  static ChatReceipts? tryParse(Object? raw) => raw is Map
+      ? ChatReceipts(
+          deliveredUpTo: int.tryParse('${raw['delivered_up_to'] ?? 0}') ?? 0,
+          readUpTo: int.tryParse('${raw['read_up_to'] ?? 0}') ?? 0,
+        )
+      : null;
+
+  MessageStatus statusOf(GroupMessage m) {
+    if (m.pending || m.id <= 0) return MessageStatus.pending;
+    if (m.id <= readUpTo) return MessageStatus.read;
+    if (m.id <= deliveredUpTo) return MessageStatus.delivered;
+    return MessageStatus.sent;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChatReceipts && other.deliveredUpTo == deliveredUpTo && other.readUpTo == readUpTo;
+
+  @override
+  int get hashCode => Object.hash(deliveredUpTo, readUpTo);
+}
+
+/// The other person's online state in a DM. [hidden] when either side turned "last seen" off.
+class ChatPresence {
+  final bool online;
+  final DateTime? lastSeen;
+  final bool hidden;
+  const ChatPresence({this.online = false, this.lastSeen, this.hidden = true});
+
+  static ChatPresence? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final seen = DateTime.tryParse('${raw['last_seen'] ?? ''}');
+    return ChatPresence(
+      online: raw['online'] == true,
+      lastSeen: seen?.toLocal(),
+      hidden: raw['hidden'] == true,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChatPresence && other.online == online && other.lastSeen == lastSeen && other.hidden == hidden;
+
+  @override
+  int get hashCode => Object.hash(online, lastSeen, hidden);
+}
+
 class GroupMessage {
   final int id;
   final int groupId;
@@ -192,6 +321,7 @@ class GroupMessage {
   final bool pending;
   final bool edited;
   final MessageReply? replyTo;
+  final List<MessageReaction> reactions;
 
   const GroupMessage({
     required this.id,
@@ -208,9 +338,17 @@ class GroupMessage {
     this.pending = false,
     this.edited = false,
     this.replyTo,
+    this.reactions = const [],
   });
 
-  GroupMessage copyWith({String? message, GroupPoll? poll, bool? edited, MessageReply? replyTo}) => GroupMessage(
+  GroupMessage copyWith({
+    String? message,
+    GroupPoll? poll,
+    bool? edited,
+    MessageReply? replyTo,
+    List<MessageReaction>? reactions,
+  }) =>
+      GroupMessage(
         id: id,
         groupId: groupId,
         userId: userId,
@@ -225,6 +363,7 @@ class GroupMessage {
         pending: pending,
         edited: edited ?? this.edited,
         replyTo: replyTo ?? this.replyTo,
+        reactions: reactions ?? this.reactions,
       );
 
   factory GroupMessage.fromJson(Map<String, dynamic> json) {
@@ -323,12 +462,44 @@ class GroupMessage {
       if (m.id > 0 && !m.pending) {
         // Keep a known quote if an update (edit push, older server) arrives without one.
         final prev = byId[m.id];
-        byId[m.id] = (m.replyTo == null && prev?.replyTo != null) ? m.copyWith(replyTo: prev!.replyTo) : m;
+        var next = (m.replyTo == null && prev?.replyTo != null) ? m.copyWith(replyTo: prev!.replyTo) : m;
+        // Reactions arrive separately (applyReactions), so message updates keep the current ones.
+        if (prev != null && next.reactions.isEmpty && prev.reactions.isNotEmpty) {
+          next = next.copyWith(reactions: prev.reactions);
+        }
+        byId[m.id] = next;
       }
     }
 
     final confirmed = byId.values.toList()..sort((a, b) => a.id.compareTo(b.id));
     return [...confirmed, ...pendingList];
+  }
+
+  /// Applies the server's reactions for every message with id >= [fromId] (the synced window):
+  /// listed messages get their reactions, the rest have none.
+  static List<GroupMessage> applyReactions(
+    List<GroupMessage> messages,
+    Map<int, List<MessageReaction>> byId, {
+    required int fromId,
+  }) {
+    if (fromId <= 0) return messages;
+    var changed = false;
+    final next = messages.map((m) {
+      if (m.pending || m.id < fromId) return m;
+      final r = byId[m.id] ?? const <MessageReaction>[];
+      if (_sameReactions(m.reactions, r)) return m;
+      changed = true;
+      return m.copyWith(reactions: r);
+    }).toList();
+    return changed ? next : messages;
+  }
+
+  static bool _sameReactions(List<MessageReaction> a, List<MessageReaction> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].emoji != b[i].emoji || a[i].count != b[i].count || a[i].mine != b[i].mine) return false;
+    }
+    return true;
   }
 
   static List<GroupMessage> applyUpdatedPolls(List<GroupMessage> messages, List<GroupPoll> updated) {

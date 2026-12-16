@@ -792,7 +792,13 @@ class TgAction {
   const TgAction(this.icon, this.label, this.onTap, {this.danger = false, this.subtitle});
 }
 
-Future<void> showTgActions(BuildContext context, {String? title, required List<TgAction> actions}) {
+/// [header] is built inside the sheet (above the title), e.g. a reaction bar; its context can pop the sheet.
+Future<void> showTgActions(
+  BuildContext context, {
+  String? title,
+  required List<TgAction> actions,
+  Widget Function(BuildContext sheetContext)? header,
+}) {
   return showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
@@ -802,6 +808,7 @@ Future<void> showTgActions(BuildContext context, {String? title, required List<T
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const TgSheetHandle(),
+          if (header != null) header(ctx),
           if (title != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),

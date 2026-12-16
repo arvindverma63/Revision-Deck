@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/groups.php';
 require_once __DIR__ . '/../../utils/dm.php';
 require_once __DIR__ . '/../../utils/fcm.php';
+require_once __DIR__ . '/../../utils/chat_meta.php';
 
 $uid     = authenticate();
 $peerId  = trim((string) ($_GET['peer_id'] ?? ''));
@@ -19,6 +20,16 @@ $uStmt = $db->prepare('SELECT id FROM users WHERE id = ?');
 $uStmt->execute([$peerId]);
 if (!$uStmt->fetch()) {
     sendError('User not found', 404);
+}
+
+// The chat is open: I'm online, and everything the peer sent me is now read (blue ticks for them).
+touchLastSeen($db, $uid);
+if (markDmsRead($db, $uid, $peerId) > 0) {
+    fcmSendTopic(dmFcmTopic($uid, $peerId), [
+        'type'      => 'direct_chat_receipt',
+        'dm_topic'  => dmFcmTopic($uid, $peerId),
+        'reader_id' => $uid,
+    ]);
 }
 
 $visWhere  = dmVisibleWhereSql();
@@ -87,6 +98,10 @@ sendSuccess([
     'messages'        => array_map($formatFn, $rows),
     'edited_messages' => array_map($formatFn, $editedRows),
     'active_ids'      => $activeIds,
+    // Reactions for every loaded message (the latest 100), so changes on older messages sync too.
+    'reactions'       => reactionsMapJson(loadReactions($db, 'dm', $activeIds, $uid)),
+    'receipts'        => dmReceipts($db, $uid, $peerId),
+    'presence'        => peerPresence($db, $uid, $peerId),
     'is_muted'        => isDmMuted($db, $uid, $peerId),
     'fcm_topic'       => dmFcmTopic($uid, $peerId),
     'fcm_enabled'     => fcmConfigured(),

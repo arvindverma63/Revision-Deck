@@ -10,7 +10,7 @@ if (!is_array($input)) {
 }
 
 $allowed = ['name', 'exam', 'target_year', 'city', 'area', 'lat', 'lng',
-            'level', 'study_time', 'study_style', 'is_public'];
+            'level', 'study_time', 'study_style', 'is_public', 'show_last_seen'];
 
 $fields = [];
 $values = [];
@@ -18,7 +18,7 @@ $values = [];
 foreach ($allowed as $field) {
     if (array_key_exists($field, $input)) {
         $val = $input[$field];
-        if ($field === 'is_public') {
+        if ($field === 'is_public' || $field === 'show_last_seen') {
             $val = ($val === true || $val === 1 || $val === '1' || $val === 'true') ? 1 : 0;
         }
         $fields[] = "$field = ?";

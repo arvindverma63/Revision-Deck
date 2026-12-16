@@ -30,7 +30,16 @@ typedef PartnerSearchResult = ({
 class ChatService {
   static String topicForGroup(int groupId) => 'group_$groupId';
 
-  Future<({List<GroupMessage> messages, List<GroupPoll> polls, bool fcmEnabled})> fetchMessages(
+  Future<
+      ({
+        List<GroupMessage> messages,
+        List<GroupPoll> polls,
+        bool fcmEnabled,
+        Map<int, List<MessageReaction>> reactions,
+        int reactionsFromId,
+        ChatReceipts? receipts,
+        int onlineCount,
+      })> fetchMessages(
     ApiService api,
     int groupId, {
     int afterId = 0,
@@ -48,7 +57,50 @@ class ChatService {
       messages: raw.map((j) => GroupMessage.fromJson(Map<String, dynamic>.from(j as Map))).toList(),
       polls: rawPolls.map((j) => GroupPoll.fromJson(Map<String, dynamic>.from(j as Map))).toList(),
       fcmEnabled: data['fcm_enabled'] == true,
+      reactions: MessageReaction.mapFrom(data['reactions']),
+      reactionsFromId: int.tryParse('${data['reactions_from_id'] ?? 0}') ?? 0,
+      receipts: ChatReceipts.tryParse(data['receipts']),
+      onlineCount: int.tryParse('${data['online_count'] ?? 0}') ?? 0,
     );
+  }
+
+  /// Sets, changes or (same emoji again / empty) removes my reaction. Returns the message's reactions.
+  Future<List<MessageReaction>> react(
+    ApiService api, {
+    required bool isDm,
+    required int messageId,
+    required String emoji,
+  }) async {
+    final res = await api.post('/chat/react', {
+      'kind': isDm ? 'dm' : 'group',
+      'message_id': messageId,
+      'emoji': emoji,
+    });
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    return MessageReaction.listFrom(data['reactions']);
+  }
+
+  /// Who has read / received one of my group messages.
+  Future<
+      ({
+        List<({String id, String name, String? avatarUrl, DateTime? at})> read,
+        List<({String id, String name, String? avatarUrl, DateTime? at})> delivered,
+        List<({String id, String name, String? avatarUrl, DateTime? at})> pending,
+      })> groupMessageInfo(ApiService api, int messageId) async {
+    final res = await api.get('/groups/message-info', params: {'message_id': messageId});
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    List<({String id, String name, String? avatarUrl, DateTime? at})> people(Object? raw) => [
+          if (raw is List)
+            for (final p in raw)
+              if (p is Map)
+                (
+                  id: (p['id'] ?? '').toString(),
+                  name: (p['name'] ?? 'Student').toString(),
+                  avatarUrl: (p['avatar_url'] ?? '').toString().isEmpty ? null : p['avatar_url'].toString(),
+                  at: DateTime.tryParse('${p['at'] ?? ''}')?.toLocal(),
+                ),
+        ];
+    return (read: people(data['read']), delivered: people(data['delivered']), pending: people(data['pending']));
   }
 
   Future<String> uploadImage(
@@ -248,7 +300,7 @@ class ChatService {
     return FirebaseMessaging.onMessage
         .map((m) => m.data)
         .where((d) =>
-            (d['type'] == 'group_chat' || d['type'] == 'group_poll_vote') &&
+            const {'group_chat', 'group_poll_vote', 'group_receipt', 'chat_reaction'}.contains(d['type']) &&
             d['group_id']?.toString() == '$groupId');
   }
 
@@ -336,6 +388,9 @@ class ChatService {
         List<int> activeIds,
         bool isMuted,
         bool fcmEnabled,
+        Map<int, List<MessageReaction>> reactions,
+        ChatReceipts? receipts,
+        ChatPresence? presence,
       })> fetchDmMessages(
     ApiService api,
     String peerId, {
@@ -359,6 +414,9 @@ class ChatService {
           .toList(),
       isMuted: data['is_muted'] == true || data['is_muted'] == 1,
       fcmEnabled: data['fcm_enabled'] == true,
+      reactions: MessageReaction.mapFrom(data['reactions']),
+      receipts: ChatReceipts.tryParse(data['receipts']),
+      presence: ChatPresence.tryParse(data['presence']),
     );
   }
 
@@ -442,7 +500,13 @@ class ChatService {
         .map((m) => m.data)
         .where((d) {
           final type = d['type']?.toString();
-          final isDmEvent = type == 'direct_chat' || type == 'direct_chat_edit' || type == 'direct_chat_delete';
+          final isDmEvent = const {
+            'direct_chat',
+            'direct_chat_edit',
+            'direct_chat_delete',
+            'direct_chat_receipt',
+            'chat_reaction',
+          }.contains(type);
           return isDmEvent && d['dm_topic']?.toString() == topic;
         });
   }

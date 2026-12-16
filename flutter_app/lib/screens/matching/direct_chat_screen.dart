@@ -38,6 +38,8 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   bool _syncing = false;
   bool _fcmEnabled = false;
   bool _isMuted = false;
+  ChatReceipts? _receipts;
+  ChatPresence? _presence;
   bool _searching = false;
   String _searchQuery = '';
   String? _error;
@@ -127,7 +129,13 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       final res = await _chat.fetchDmMessages(api, widget.peer.id);
       if (!mounted) return;
       setState(() {
-        _messages = GroupMessage.mergeMessages(_messages, res.messages);
+        _messages = GroupMessage.applyReactions(
+          GroupMessage.mergeMessages(_messages, res.messages),
+          res.reactions,
+          fromId: _windowStart(res.activeIds),
+        );
+        _receipts = res.receipts;
+        _presence = res.presence;
         _fcmEnabled = res.fcmEnabled;
         _isMuted = res.isMuted;
         _loading = false;
@@ -143,6 +151,10 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     }
   }
 
+  /// The oldest message id the server sent reactions for (it covers the latest 100).
+  static int _windowStart(List<int> activeIds) =>
+      activeIds.isEmpty ? 0 : activeIds.reduce((a, b) => a < b ? a : b);
+
   void _startPollTimer() {
     _pollTimer?.cancel();
     final interval = Duration(seconds: _fcmEnabled ? 20 : 5);
@@ -156,6 +168,10 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   void _onRealtime(Map<String, dynamic> data) {
     if (!mounted) return;
     final type = data['type']?.toString();
+    if (type == 'direct_chat_receipt' || type == 'chat_reaction') {
+      _syncNew();
+      return;
+    }
     if (type == 'direct_chat_delete') {
       final delId = int.tryParse((data['message_id'] ?? '').toString()) ?? 0;
       if (delId > 0) {
@@ -211,7 +227,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                 (editedById[m.id]!.message != m.message || editedById[m.id]!.edited != m.edited))
               (() {
                 updated = true;
-                return editedById[m.id]!;
+                return editedById[m.id]!.copyWith(reactions: m.reactions);
               })()
             else
               m,
@@ -221,10 +237,18 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
         next = GroupMessage.mergeMessages(next, res.messages);
         updated = true;
       }
+      final withReactions = GroupMessage.applyReactions(next, res.reactions, fromId: _windowStart(res.activeIds));
+      if (!identical(withReactions, next)) {
+        next = withReactions;
+        updated = true;
+      }
+      final metaChanged = res.receipts != _receipts || res.presence != _presence;
 
-      if (updated || fcmChanged || mutedChanged) {
+      if (updated || fcmChanged || mutedChanged || metaChanged) {
         setState(() {
           _messages = next;
+          _receipts = res.receipts;
+          _presence = res.presence;
           _fcmEnabled = res.fcmEnabled;
           _isMuted = res.isMuted;
         });
@@ -443,12 +467,57 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     }
   }
 
+  void _setReactions(int id, List<MessageReaction> reactions) {
+    setState(() {
+      _messages = [for (final x in _messages) x.id == id ? x.copyWith(reactions: reactions) : x];
+    });
+  }
+
+  /// Sets my reaction; the same emoji again removes it. Updates right away, then confirms with the server.
+  Future<void> _react(GroupMessage m, String emoji) async {
+    if (m.pending || m.id <= 0) return;
+    final api = context.read<ApiService>();
+    final current = _messages.firstWhere((x) => x.id == m.id, orElse: () => m).reactions;
+    _setReactions(
+      m.id,
+      MessageReaction.toggled(current, emoji, myId: ApiService.currentUid ?? '', myName: _myName),
+    );
+    try {
+      final saved = await _chat.react(api, isDm: true, messageId: m.id, emoji: emoji);
+      if (mounted) _setReactions(m.id, saved);
+    } catch (e) {
+      if (!mounted) return;
+      _setReactions(m.id, current);
+      showTgSnack(context, apiErrorMessage(e, 'Could not react. Try again.'));
+    }
+  }
+
+  void _showReactions(GroupMessage m) {
+    final mine = m.reactions.where((r) => r.mine).map((r) => r.emoji).firstOrNull;
+    showReactionsSheet(
+      context,
+      reactions: m.reactions,
+      myUid: ApiService.currentUid ?? '',
+      onRemoveMine: () {
+        if (mine != null) _react(m, mine);
+      },
+    );
+  }
+
   void _showMessageMenu(GroupMessage m, bool isMe) {
     if (m.pending) return;
     HapticFeedback.mediumImpact();
+    final myEmoji = m.reactions.where((r) => r.mine).map((r) => r.emoji).firstOrNull;
     showTgActions(
       context,
       title: m.message.isNotEmpty ? m.message : 'Photo',
+      header: (ctx) => TgReactionBar(
+        selected: myEmoji,
+        onPick: (e) {
+          Navigator.pop(ctx);
+          _react(m, e);
+        },
+      ),
       actions: [
         TgAction(Icons.reply_rounded, 'Reply', () => _startReply(m)),
         if (m.message.isNotEmpty)
@@ -544,10 +613,15 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   Widget build(BuildContext context) {
     final p = widget.peer;
     final myUid = ApiService.currentUid ?? '';
-    final sub = [
-      if (p.exam.isNotEmpty) p.exam,
-      if ((p.city ?? '').isNotEmpty) p.city!,
-    ].join(' · ');
+    final presence = _presence;
+    final lastSeen = (presence != null && !presence.hidden) ? formatLastSeen(presence) : '';
+    final sub = lastSeen.isNotEmpty
+        ? lastSeen
+        : [
+            if (p.exam.isNotEmpty) p.exam,
+            if ((p.city ?? '').isNotEmpty) p.city!,
+          ].join(' · ');
+    final subIsOnline = presence?.online == true && !presence!.hidden;
 
     return Scaffold(
       appBar: AppBar(
@@ -597,11 +671,15 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                               ],
                             ),
                             if (sub.isNotEmpty)
-                              Text(
-                                sub,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: tgStyle(13, color: context.tg.sub),
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 200),
+                                child: Text(
+                                  sub,
+                                  key: ValueKey(sub),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: tgStyle(13, color: subIsOnline ? kPrimary : context.tg.sub),
+                                ),
                               ),
                           ],
                         ),
@@ -803,9 +881,21 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                   myUid: myUid,
                   highlighted: _highlightId == m.id,
                   onReplyTap: m.replyTo != null ? () => _jumpTo(m.replyTo!.id) : null,
+                  status: isMe ? (_receipts ?? const ChatReceipts()).statusOf(m) : null,
                 ),
               ),
             ),
+            if (m.reactions.isNotEmpty)
+              Align(
+                alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                child: Transform.translate(
+                  offset: const Offset(0, -7),
+                  child: Padding(
+                    padding: EdgeInsets.only(left: isMe ? 0 : 10, right: isMe ? 10 : 0),
+                    child: TgReactionsPill(reactions: m.reactions, onTap: () => _showReactions(m)),
+                  ),
+                ),
+              ),
           ],
         );
       },

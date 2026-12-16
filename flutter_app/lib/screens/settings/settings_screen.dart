@@ -420,13 +420,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       subtitle: isPublic
                           ? 'Visible in study partner search'
                           : 'Private — hidden from public search',
-                      showDivider: false,
                       trailing: Switch.adaptive(
                         value: isPublic,
                         activeTrackColor: kPrimary,
                         onChanged: (v) => _update({'is_public': v ? 1 : 0}),
                       ),
                       onTap: () => _update({'is_public': isPublic ? 0 : 1}),
+                    );
+                  }),
+                  Builder(builder: (_) {
+                    final show = me['show_last_seen'] == null || me['show_last_seen'] == true || me['show_last_seen'] == 1;
+                    return TgSettingsRow(
+                      icon: show ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                      title: 'Last seen & online',
+                      subtitle: show
+                          ? 'Partners can see when you were last online'
+                          : "Hidden — you also won't see others' last seen",
+                      showDivider: false,
+                      trailing: Switch.adaptive(
+                        value: show,
+                        activeTrackColor: kPrimary,
+                        onChanged: (v) => _update({'show_last_seen': v ? 1 : 0}),
+                      ),
+                      onTap: () => _update({'show_last_seen': show ? 0 : 1}),
                     );
                   }),
                 ],

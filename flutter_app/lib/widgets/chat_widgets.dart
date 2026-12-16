@@ -8,7 +8,8 @@ import 'package:razorpay_flutter/razorpay_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../app_theme.dart';
 import '../models/ai_quota.dart';
-import '../models/group_message_model.dart' show MessageReply;
+import '../models/group_message_model.dart'
+    show ChatPresence, MessageReaction, MessageReply, MessageStatus;
 import '../models/social_models.dart' show kUrlRegex;
 import '../services/api_service.dart';
 import 'pro_widgets.dart';
@@ -224,6 +225,9 @@ class TgBubble extends StatelessWidget {
   final String? myUid;
   final bool highlighted;
 
+  /// Ticks for my messages. null = one tick (or a clock while [pending]).
+  final MessageStatus? status;
+
   const TgBubble({
     super.key,
     required this.text,
@@ -243,6 +247,7 @@ class TgBubble extends StatelessWidget {
     this.onReplyTap,
     this.myUid,
     this.highlighted = false,
+    this.status,
   });
 
   @override
@@ -250,6 +255,7 @@ class TgBubble extends StatelessWidget {
     final c = context.tg;
     final maxWidth = MediaQuery.of(context).size.width * 0.78;
     final metaColor = isMe ? c.bubbleOutMeta : c.hint;
+    final tick = pending ? MessageStatus.pending : (status ?? MessageStatus.sent);
     final baseStyle = tgStyle(15.5, color: textColor ?? c.text, height: 1.3);
     final timeLabel = time != null ? formatTime(time!) : '';
     final metaWidth = (timeLabel.length * 6.6) + (isMe ? 22 : 6) + (edited ? 36 : 0);
@@ -263,7 +269,7 @@ class TgBubble extends StatelessWidget {
         Text(timeLabel, style: tgStyle(12, color: metaColor)),
         if (isMe) ...[
           const SizedBox(width: 3),
-          Icon(pending ? Icons.schedule : Icons.done, size: 15, color: metaColor),
+          TgTicks(status: tick, size: 15),
         ],
       ],
     );
@@ -348,6 +354,271 @@ class TgBubble extends StatelessWidget {
       ),
     );
   }
+}
+
+// ─── Ticks, reactions, last seen (WhatsApp-style) ────────────────────────────
+
+/// Clock while sending, one grey tick sent, two grey ticks delivered, two blue ticks read.
+class TgTicks extends StatelessWidget {
+  final MessageStatus status;
+  final double size;
+  const TgTicks({super.key, required this.status, this.size = 15});
+
+  static Color readColor(BuildContext context) =>
+      context.tg.isDark ? const Color(0xFF4FC3F7) : const Color(0xFF0EA5E9);
+
+  @override
+  Widget build(BuildContext context) {
+    final grey = context.tg.isDark ? const Color(0xFF9FB3C8) : const Color(0xFF7C8BA1);
+    final (icon, color, label) = switch (status) {
+      MessageStatus.pending => (Icons.schedule, grey, 'Sending'),
+      MessageStatus.sent => (Icons.done, grey, 'Sent'),
+      MessageStatus.delivered => (Icons.done_all, grey, 'Delivered'),
+      MessageStatus.read => (Icons.done_all, readColor(context), 'Read'),
+    };
+    return Semantics(label: label, child: Icon(icon, size: size, color: color));
+  }
+}
+
+/// Quick reactions offered on long-press, like WhatsApp.
+const kQuickReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+
+/// More emoji behind the "+" button.
+const kMoreReactions = [
+  '👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '👏', '🎉', '💯', '✅', '❌',
+  '😍', '🤩', '😎', '🤔', '😅', '🙌', '💪', '🤝', '👌', '✌️', '🙂', '😊',
+  '😁', '🥳', '😴', '😤', '😡', '🤯', '😱', '🥺', '😇', '🤗', '🫡', '👀',
+  '📚', '📝', '🧠', '⭐', '🏆', '🎯', '💡', '⏰', '☕', '🚀', '💙', '💔',
+];
+
+/// The emoji row at the top of the message menu. [selected] is my current reaction.
+class TgReactionBar extends StatelessWidget {
+  final String? selected;
+  final ValueChanged<String> onPick;
+  const TgReactionBar({super.key, this.selected, required this.onPick});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    Widget emojiButton(String e) {
+      final sel = e == selected;
+      return InkResponse(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onPick(e);
+        },
+        radius: 24,
+        child: Container(
+          width: 42,
+          height: 42,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: sel ? kPrimary.withValues(alpha: c.isDark ? 0.3 : 0.14) : Colors.transparent,
+          ),
+          child: Text(e, style: const TextStyle(fontSize: 26)),
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 4, 14, 6),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      decoration: BoxDecoration(
+        color: c.bg,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: c.divider),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          for (final e in kQuickReactions) emojiButton(e),
+          InkResponse(
+            radius: 24,
+            onTap: () async {
+              final picked = await _pickMoreEmoji(context, selected);
+              if (picked != null) onPick(picked);
+            },
+            child: Container(
+              width: 38,
+              height: 38,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: c.surface, border: Border.all(color: c.divider)),
+              child: Icon(Icons.add, size: 22, color: c.sub),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static Future<String?> _pickMoreEmoji(BuildContext context, String? selected) {
+    return showModalBottomSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const TgSheetHandle(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
+              child: Text('React with', style: tgStyle(16, w: FontWeight.w600)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final e in kMoreReactions)
+                    InkResponse(
+                      radius: 26,
+                      onTap: () => Navigator.pop(ctx, e),
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: e == selected ? kPrimary.withValues(alpha: 0.14) : Colors.transparent,
+                        ),
+                        child: Text(e, style: const TextStyle(fontSize: 28)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The small reactions pill under a message ("👍❤️ 3"). Tap to see who reacted.
+class TgReactionsPill extends StatelessWidget {
+  final List<MessageReaction> reactions;
+  final VoidCallback? onTap;
+  const TgReactionsPill({super.key, required this.reactions, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    if (reactions.isEmpty) return const SizedBox.shrink();
+    final c = context.tg;
+    final total = reactions.fold<int>(0, (s, r) => s + r.count);
+    final mine = reactions.any((r) => r.mine);
+    return Material(
+      color: c.surface,
+      shape: StadiumBorder(
+        side: BorderSide(color: mine ? kPrimary.withValues(alpha: 0.5) : c.divider),
+      ),
+      elevation: 1,
+      shadowColor: Colors.black26,
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final r in reactions.take(3)) Text(r.emoji, style: const TextStyle(fontSize: 14.5)),
+              if (total > 1) ...[
+                const SizedBox(width: 3),
+                Text('$total', style: tgStyle(12.5, w: FontWeight.w600, color: c.sub)),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Lists who reacted with what. Tapping my own row removes my reaction.
+Future<void> showReactionsSheet(
+  BuildContext context, {
+  required List<MessageReaction> reactions,
+  required String myUid,
+  required VoidCallback onRemoveMine,
+}) {
+  final rows = [
+    for (final r in reactions)
+      for (final u in r.users) (emoji: r.emoji, id: u.id, name: u.name),
+  ]..sort((a, b) => (a.id == myUid ? 0 : 1).compareTo(b.id == myUid ? 0 : 1));
+  final total = reactions.fold<int>(0, (s, r) => s + r.count);
+  return showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    builder: (ctx) => ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.6),
+      child: SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const TgSheetHandle(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 4),
+              child: Text('$total ${total == 1 ? 'reaction' : 'reactions'}', style: tgStyle(16, w: FontWeight.w600)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: Wrap(
+                spacing: 6,
+                children: [
+                  for (final r in reactions)
+                    Chip(
+                      label: Text('${r.emoji} ${r.count}'),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final row in rows)
+                    ListTile(
+                      leading: TgAvatar(name: row.name, size: 38),
+                      title: Text(row.id == myUid ? 'You' : row.name, style: tgStyle(15.5, w: FontWeight.w500)),
+                      subtitle: row.id == myUid
+                          ? Text('Tap to remove', style: tgStyle(13, color: ctx.tg.sub))
+                          : null,
+                      trailing: Text(row.emoji, style: const TextStyle(fontSize: 24)),
+                      onTap: row.id == myUid
+                          ? () {
+                              Navigator.pop(ctx);
+                              onRemoveMine();
+                            }
+                          : null,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// "online", "last seen today at 10:42", "last seen yesterday at 21:05", "last seen 12 Dec at 09:15".
+String formatLastSeen(ChatPresence p, {DateTime? now}) {
+  if (p.online) return 'online';
+  final seen = p.lastSeen;
+  if (seen == null) return '';
+  final n = now ?? DateTime.now();
+  final time = formatTime(seen);
+  if (isSameDay(seen, n)) return 'last seen today at $time';
+  if (isSameDay(seen, n.subtract(const Duration(days: 1)))) return 'last seen yesterday at $time';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  final day = '${seen.day} ${months[seen.month - 1]}${seen.year != n.year ? ' ${seen.year}' : ''}';
+  return 'last seen $day at $time';
 }
 
 // ─── Replies (WhatsApp-style) ────────────────────────────────────────────────

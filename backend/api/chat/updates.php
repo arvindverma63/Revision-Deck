@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
+require_once __DIR__ . '/../../utils/chat_meta.php';
 
 $uid          = authenticate();
 $afterDmId    = max(0, (int) ($_GET['after_dm_id'] ?? 0));
@@ -9,6 +10,12 @@ $afterGroupId = max(0, (int) ($_GET['after_group_id'] ?? 0));
 $initOnly     = ($_GET['init'] ?? '') === '1';
 
 $db = getDB();
+
+// The app polls this while it's open: that keeps "online / last seen" fresh and means
+// everything sent to this user has reached the phone (grey double ticks for the senders).
+touchLastSeen($db, $uid);
+markDmsDelivered($db, $uid);
+markGroupsDelivered($db, $uid);
 
 // Latest IDs visible to this user
 $latestDmStmt = $db->prepare(

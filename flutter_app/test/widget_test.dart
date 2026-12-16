@@ -755,6 +755,84 @@ void main() {
       expect(await AppUpdateService.completeUpdate(), isFalse);
     });
   });
+
+  group('Chat reactions, ticks and last seen', () {
+    GroupMessage msg(int id, {List<MessageReaction> reactions = const []}) => GroupMessage(
+          id: id,
+          groupId: 1,
+          userId: 'me',
+          userName: 'Me',
+          message: 'm$id',
+          createdAt: DateTime(2026, 12, 16, 10),
+          reactions: reactions,
+        );
+
+    test('toggled adds, replaces and removes my reaction', () {
+      const other = MessageReaction(emoji: '👍', count: 1, users: [(id: 'u2', name: 'Riya')]);
+      var list = MessageReaction.toggled([other], '👍', myId: 'me', myName: 'Me');
+      expect(list.single.count, 2);
+      expect(list.single.mine, isTrue);
+
+      list = MessageReaction.toggled(list, '❤️', myId: 'me', myName: 'Me');
+      expect(list.map((r) => '${r.emoji}${r.count}${r.mine}'), ['👍1false', '❤️1true']);
+
+      list = MessageReaction.toggled(list, '❤️', myId: 'me', myName: 'Me');
+      expect(list.map((r) => r.emoji), ['👍']);
+      expect(list.single.mine, isFalse);
+    });
+
+    test('reactions map parses and applies only to the synced window', () {
+      final map = MessageReaction.mapFrom({
+        '5': [
+          {'emoji': '😂', 'count': 2, 'mine': true, 'users': [{'id': 'me', 'name': 'Me'}, {'id': 'u2', 'name': 'Riya'}]},
+        ],
+      });
+      expect(MessageReaction.mapFrom(const []), isEmpty);
+      final old = msg(3, reactions: [const MessageReaction(emoji: '👍', count: 1)]);
+      final stale = msg(4, reactions: [const MessageReaction(emoji: '🔥', count: 1)]);
+      final applied = GroupMessage.applyReactions([old, stale, msg(5)], map, fromId: 4);
+      expect(applied[0].reactions.single.emoji, '👍'); // before the window: untouched
+      expect(applied[1].reactions, isEmpty); // in the window, no longer reacted
+      expect(applied[2].reactions.single.count, 2);
+      expect(applied[2].reactions.single.users.length, 2);
+    });
+
+    test('merging a message update keeps its reactions', () {
+      final reacted = msg(7, reactions: [const MessageReaction(emoji: '🙏', count: 1)]);
+      final merged = GroupMessage.mergeMessages([reacted], [msg(7).copyWith(message: 'edited', edited: true)]);
+      expect(merged.single.message, 'edited');
+      expect(merged.single.reactions.single.emoji, '🙏');
+    });
+
+    test('receipts give one tick, two grey ticks or blue ticks', () {
+      final r = ChatReceipts.tryParse({'delivered_up_to': 10, 'read_up_to': 8})!;
+      expect(r.statusOf(msg(8)), MessageStatus.read);
+      expect(r.statusOf(msg(9)), MessageStatus.delivered);
+      expect(r.statusOf(msg(11)), MessageStatus.sent);
+      expect(r.statusOf(msg(-1)), MessageStatus.pending);
+      expect(ChatReceipts.tryParse(null), isNull);
+    });
+
+    test('last seen reads like WhatsApp', () {
+      final now = DateTime(2026, 12, 16, 18, 0);
+      expect(formatLastSeen(const ChatPresence(online: true, hidden: false), now: now), 'online');
+      expect(
+        formatLastSeen(ChatPresence(lastSeen: DateTime(2026, 12, 16, 9, 5), hidden: false), now: now),
+        startsWith('last seen today at '),
+      );
+      expect(
+        formatLastSeen(ChatPresence(lastSeen: DateTime(2026, 12, 15, 21, 0), hidden: false), now: now),
+        startsWith('last seen yesterday at '),
+      );
+      expect(
+        formatLastSeen(ChatPresence(lastSeen: DateTime(2026, 12, 2, 8, 0), hidden: false), now: now),
+        startsWith('last seen 2 Dec at '),
+      );
+      final p = ChatPresence.tryParse({'online': false, 'last_seen': null, 'hidden': true})!;
+      expect(p.hidden, isTrue);
+      expect(formatLastSeen(p, now: now), '');
+    });
+  });
 }
 
 extension on GroupMessage {

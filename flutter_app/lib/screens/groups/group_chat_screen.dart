@@ -38,6 +38,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   bool _loading = true;
   bool _syncing = false;
   bool _fcmEnabled = false;
+  ChatReceipts? _receipts;
+  int _onlineCount = 0;
   String? _error;
   String? _pendingImagePath;
   String _myName = 'Student';
@@ -73,14 +75,61 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     });
   }
 
+  void _setReactions(int id, List<MessageReaction> reactions) {
+    setState(() {
+      _messages = [for (final x in _messages) x.id == id ? x.copyWith(reactions: reactions) : x];
+    });
+  }
+
+  /// Sets my reaction; the same emoji again removes it. Updates right away, then confirms with the server.
+  Future<void> _react(GroupMessage m, String emoji) async {
+    if (m.pending || m.id <= 0) return;
+    final api = context.read<ApiService>();
+    final current = _messages.firstWhere((x) => x.id == m.id, orElse: () => m).reactions;
+    _setReactions(
+      m.id,
+      MessageReaction.toggled(current, emoji, myId: ApiService.currentUid ?? '', myName: _myName),
+    );
+    try {
+      final saved = await _chat.react(api, isDm: false, messageId: m.id, emoji: emoji);
+      if (mounted) _setReactions(m.id, saved);
+    } catch (e) {
+      if (!mounted) return;
+      _setReactions(m.id, current);
+      showTgSnack(context, apiErrorMessage(e, 'Could not react. Try again.'));
+    }
+  }
+
+  void _showReactions(GroupMessage m) {
+    final mine = m.reactions.where((r) => r.mine).map((r) => r.emoji).firstOrNull;
+    showReactionsSheet(
+      context,
+      reactions: m.reactions,
+      myUid: ApiService.currentUid ?? '',
+      onRemoveMine: () {
+        if (mine != null) _react(m, mine);
+      },
+    );
+  }
+
   void _showMessageMenu(GroupMessage m) {
     if (m.pending || m.id <= 0) return;
     HapticFeedback.mediumImpact();
+    final isMe = m.userId == ApiService.currentUid;
+    final myEmoji = m.reactions.where((r) => r.mine).map((r) => r.emoji).firstOrNull;
     showTgActions(
       context,
       title: m.poll?.question ?? (m.message.isNotEmpty ? m.message : 'Photo'),
+      header: (ctx) => TgReactionBar(
+        selected: myEmoji,
+        onPick: (e) {
+          Navigator.pop(ctx);
+          _react(m, e);
+        },
+      ),
       actions: [
         TgAction(Icons.reply_rounded, 'Reply', () => _startReply(m)),
+        if (isMe) TgAction(Icons.info_outline, 'Message info', () => showGroupMessageInfo(context, m)),
         if (m.message.isNotEmpty && m.poll == null)
           TgAction(Icons.copy_outlined, 'Copy text', () async {
             await Clipboard.setData(ClipboardData(text: m.message));
@@ -149,7 +198,13 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       final res = await _chat.fetchMessages(api, widget.group.id);
       if (!mounted) return;
       setState(() {
-        _messages = GroupMessage.mergeMessages(_messages, res.messages);
+        _messages = GroupMessage.applyReactions(
+          GroupMessage.mergeMessages(_messages, res.messages),
+          res.reactions,
+          fromId: res.reactionsFromId,
+        );
+        _receipts = res.receipts;
+        _onlineCount = res.onlineCount;
         _fcmEnabled = res.fcmEnabled;
         _loading = false;
         _error = null;
@@ -178,6 +233,10 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   void _onRealtimeEvent(Map<String, dynamic> data) {
     if (!mounted) return;
     final type = data['type']?.toString();
+    if (type == 'group_receipt' || type == 'chat_reaction') {
+      _syncNew();
+      return;
+    }
     if (type == 'group_poll_vote') {
       final pollId = int.tryParse((data['poll_id'] ?? '').toString()) ?? 0;
       if (pollId > 0) _refreshSinglePoll(pollId);
@@ -220,11 +279,17 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       );
       if (!mounted) return;
       final fcmChanged = res.fcmEnabled != _fcmEnabled;
-      if (res.messages.isNotEmpty || res.polls.isNotEmpty || fcmChanged) {
+      var next = GroupMessage.mergeMessages(_messages, res.messages);
+      next = GroupMessage.applyUpdatedPolls(next, res.polls);
+      next = GroupMessage.applyReactions(next, res.reactions, fromId: res.reactionsFromId);
+      final reactionsChanged = res.messages.isEmpty && res.polls.isEmpty &&
+          !identical(GroupMessage.applyReactions(_messages, res.reactions, fromId: res.reactionsFromId), _messages);
+      final metaChanged = res.receipts != _receipts || res.onlineCount != _onlineCount;
+      if (res.messages.isNotEmpty || res.polls.isNotEmpty || fcmChanged || reactionsChanged || metaChanged) {
         setState(() {
-          var next = GroupMessage.mergeMessages(_messages, res.messages);
-          next = GroupMessage.applyUpdatedPolls(next, res.polls);
           _messages = next;
+          _receipts = res.receipts;
+          _onlineCount = res.onlineCount;
           _fcmEnabled = res.fcmEnabled;
         });
         if (fcmChanged) _startPollTimer();
@@ -376,6 +441,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     final myUid = ApiService.currentUid ?? '';
     final subtitle = [
       '${g.memberCount} ${g.memberCount == 1 ? 'member' : 'members'}',
+      if (_onlineCount > 0) '$_onlineCount online',
       if (g.streak > 0) '${g.streak}-day streak',
     ].join(' · ');
 
@@ -516,6 +582,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       onReply: _startReply,
       onMenu: _showMessageMenu,
       onQuoteTap: _jumpTo,
+      receipts: _receipts,
+      onReactionsTap: _showReactions,
       bottomInset: 74 +
           (_pendingImagePath != null ? 58 : 0) +
           (_replyTo != null ? 58 : 0) +
@@ -552,6 +620,8 @@ class _MessageList extends StatelessWidget {
   final ValueChanged<GroupMessage> onReply;
   final ValueChanged<GroupMessage> onMenu;
   final ValueChanged<int> onQuoteTap;
+  final ChatReceipts? receipts;
+  final ValueChanged<GroupMessage> onReactionsTap;
 
   const _MessageList({
     required this.messages,
@@ -563,6 +633,8 @@ class _MessageList extends StatelessWidget {
     required this.onReply,
     required this.onMenu,
     required this.onQuoteTap,
+    required this.onReactionsTap,
+    this.receipts,
     this.highlightId,
     this.bottomInset = 74,
   });
@@ -627,6 +699,7 @@ class _MessageList extends StatelessWidget {
             myUid: myUid,
             highlighted: highlightId == m.id,
             onReplyTap: m.replyTo != null ? () => onQuoteTap(m.replyTo!.id) : null,
+            status: isMe ? (receipts ?? const ChatReceipts()).statusOf(m) : null,
           );
         }
 
@@ -642,11 +715,130 @@ class _MessageList extends StatelessWidget {
                 child: bubble,
               ),
             ),
+            if (m.reactions.isNotEmpty)
+              Align(
+                alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                child: Transform.translate(
+                  offset: const Offset(0, -7),
+                  child: Padding(
+                    // Incoming bubbles sit after the 34 px avatar column + 6 px gap.
+                    padding: EdgeInsets.only(left: isMe ? 0 : 50, right: isMe ? 10 : 0),
+                    child: TgReactionsPill(reactions: m.reactions, onTap: () => onReactionsTap(m)),
+                  ),
+                ),
+              ),
           ],
         );
       },
     );
   }
+}
+
+/// WhatsApp-style "Message info": who has read my group message, who has only received it, and who hasn't yet.
+Future<void> showGroupMessageInfo(BuildContext context, GroupMessage m) {
+  final future = ChatService().groupMessageInfo(context.read<ApiService>(), m.id);
+  return showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    builder: (ctx) => ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.75),
+      child: SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const TgSheetHandle(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 2),
+              child: Text('Message info', style: tgStyle(17, w: FontWeight.w600)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                m.poll?.question ?? (m.message.isNotEmpty ? m.message : 'Photo'),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: tgStyle(14, color: ctx.tg.sub),
+              ),
+            ),
+            const Divider(height: 1),
+            Flexible(
+              child: FutureBuilder(
+                future: future,
+                builder: (ctx, snap) {
+                  if (snap.hasError) {
+                    return Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: TgInlineError(apiErrorMessage(snap.error!)),
+                    );
+                  }
+                  if (!snap.hasData) {
+                    return const Padding(
+                      padding: EdgeInsets.all(32),
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  final info = snap.data!;
+                  Widget section(
+                    String title,
+                    MessageStatus status,
+                    List<({String id, String name, String? avatarUrl, DateTime? at})> people,
+                  ) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
+                          child: Row(
+                            children: [
+                              TgTicks(status: status, size: 18),
+                              const SizedBox(width: 8),
+                              Text('$title · ${people.length}',
+                                  style: tgStyle(13.5, w: FontWeight.w700, color: ctx.tg.sub)),
+                            ],
+                          ),
+                        ),
+                        if (people.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 2, 20, 6),
+                            child: Text('No one yet', style: tgStyle(14, color: ctx.tg.hint)),
+                          ),
+                        for (final p in people)
+                          ListTile(
+                            dense: true,
+                            leading: TgAvatar(name: p.name, imageUrl: p.avatarUrl, size: 36),
+                            title: Text(p.name, style: tgStyle(15, w: FontWeight.w500)),
+                            trailing: p.at != null
+                                ? Text(
+                                    isSameDay(p.at!, DateTime.now())
+                                        ? formatTime(p.at!)
+                                        : '${formatDay(p.at!)}, ${formatTime(p.at!)}',
+                                    style: tgStyle(12.5, color: ctx.tg.sub),
+                                  )
+                                : null,
+                          ),
+                      ],
+                    );
+                  }
+
+                  return ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.only(bottom: 12),
+                    children: [
+                      section('Read by', MessageStatus.read, info.read),
+                      section('Delivered to', MessageStatus.delivered, info.delivered),
+                      if (info.pending.isNotEmpty) section('Not delivered yet', MessageStatus.sent, info.pending),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _CheckInSheet extends StatefulWidget {
