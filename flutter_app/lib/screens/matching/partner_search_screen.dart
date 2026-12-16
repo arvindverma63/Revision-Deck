@@ -251,57 +251,88 @@ class _PartnerSearchScreenState extends State<PartnerSearchScreen> {
         backgroundColor: c.bg,
         appBar: AppBar(
           titleSpacing: 0,
-          title: TextField(
-            controller: _ctrl,
-            autofocus: true,
-            cursorColor: kPrimary,
-            style: tgStyle(17, color: context.tg.text),
-            decoration: InputDecoration(
-              hintText: 'Search name, exam or city...',
-              hintStyle: tgStyle(17, color: context.tg.hint),
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              filled: false,
-              contentPadding: EdgeInsets.zero,
-            ),
-            onChanged: (_) {
-              setState(() {});
-              _debounce?.cancel();
-              _debounce = Timer(const Duration(milliseconds: 280), _search);
-            },
-          ),
-          actions: [
-            if (_ctrl.text.isNotEmpty)
-              IconButton(
-                icon: const Icon(Icons.close),
-                tooltip: 'Clear',
-                onPressed: () {
-                  _ctrl.clear();
-                  _search();
-                },
+          title: Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Container(
+              height: context.density.s(42),
+              decoration: BoxDecoration(
+                color: c.bg,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: c.divider),
               ),
-          ],
+              child: Row(
+                children: [
+                  const SizedBox(width: 10),
+                  Icon(Icons.search, size: 20, color: c.hint),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _ctrl,
+                      autofocus: true,
+                      cursorColor: kPrimary,
+                      textInputAction: TextInputAction.search,
+                      style: tgStyle(15.5, color: c.text),
+                      decoration: InputDecoration(
+                        hintText: 'Search by name, exam or city',
+                        hintStyle: tgStyle(15.5, color: c.hint),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        filled: false,
+                        isDense: true,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                      onChanged: (_) {
+                        setState(() {});
+                        _debounce?.cancel();
+                        _debounce = Timer(const Duration(milliseconds: 280), _search);
+                      },
+                    ),
+                  ),
+                  if (_ctrl.text.isNotEmpty)
+                    IconButton(
+                      icon: Icon(Icons.cancel, size: 18, color: c.hint),
+                      tooltip: 'Clear',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        _ctrl.clear();
+                        setState(() {});
+                        _search();
+                      },
+                    )
+                  else
+                    const SizedBox(width: 10),
+                ],
+              ),
+            ),
+          ),
         ),
         body: Column(
           children: [
             Container(
               width: double.infinity,
               color: c.surface,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              padding: EdgeInsets.fromLTRB(14, context.density.s(10), 14, context.density.s(10)),
               child: Row(
                 children: [
                   _FilterPill(
-                    label: 'All public',
+                    label: 'All',
                     selected: !_sameFieldOnly,
                     onTap: () => setState(() => _sameFieldOnly = false),
                   ),
                   const SizedBox(width: 8),
                   _FilterPill(
-                    label: 'Same field first',
+                    label: 'My field',
+                    icon: Icons.school_outlined,
                     selected: _sameFieldOnly,
                     onTap: () => setState(() => _sameFieldOnly = true),
                   ),
+                  const Spacer(),
+                  if (!_loading && _error == null)
+                    Text(
+                      '${visible.length} ${visible.length == 1 ? 'aspirant' : 'aspirants'}',
+                      style: tgStyle(13, w: FontWeight.w500, color: c.sub),
+                    ),
                 ],
               ),
             ),
@@ -335,74 +366,19 @@ class _PartnerSearchScreenState extends State<PartnerSearchScreen> {
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.fromLTRB(12, context.density.s(10), 12, 24),
       itemCount: visible.length,
       itemBuilder: (_, i) {
         final item = visible[i];
-        final u = item.user;
-        final isIncoming = item.matchStatus == 'pending' && item.matchDirection == 'incoming';
-        final isSent = item.matchStatus == 'pending' && item.matchDirection != 'incoming';
-        final isConnected = item.matchStatus == 'accepted';
-        final busy = _busyIds.contains(u.id);
-        final sub = [
-          if (u.exam.isNotEmpty) u.exam,
-          if ((u.city ?? '').isNotEmpty) u.city!,
-          _cap(u.level),
-        ].where((p) => p.isNotEmpty).join(' · ');
-
         return FadeSlideIn(
           delay: Duration(milliseconds: 25 * (i < 8 ? i : 8)),
-          child: TgListRow(
-            leading: TgAvatar(name: u.name.isNotEmpty ? u.name : '?', imageUrl: u.avatarUrl),
-            title: u.name.isNotEmpty ? u.name : 'Student',
-            titleBadge: u.isPro ? const ProBadge(size: 9) : null,
-            meta: item.sameField ? 'Same field' : null,
-            metaColor: kPrimary,
-            subtitle: sub,
-            showDivider: i != visible.length - 1,
-            onTap: () => _showProfile(item),
-            trailingCenter: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.chat_bubble_outline, size: 20, color: kPrimary),
-                  tooltip: 'Message',
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  onPressed: () => _openDm(u),
-                ),
-                if (isConnected)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 2, right: 4),
-                    child: Text('Connected', style: tgStyle(13.5, w: FontWeight.w500, color: kSuccess)),
-                  )
-                else if (isSent)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4, right: 6),
-                    child: Text('Sent', style: tgStyle(13.5, color: context.tg.sub)),
-                  )
-                else
-                  SizedBox(
-                    height: 32,
-                    child: FilledButton(
-                      onPressed: busy ? null : () => (isIncoming ? _accept(u) : _connect(u)),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 32),
-                        padding: const EdgeInsets.symmetric(horizontal: 13),
-                        shape: const StadiumBorder(),
-                        textStyle: tgStyle(13.5, w: FontWeight.w500),
-                      ),
-                      child: busy
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                            )
-                          : Text(isIncoming ? 'Accept' : 'Connect'),
-                    ),
-                  ),
-              ],
-            ),
+          child: _PartnerCard(
+            item: item,
+            busy: _busyIds.contains(item.user.id),
+            onOpen: () => _showProfile(item),
+            onMessage: () => _openDm(item.user),
+            onConnect: () => _connect(item.user),
+            onAccept: () => _accept(item.user),
           ),
         );
       },
@@ -417,36 +393,217 @@ class _PartnerSearchScreenState extends State<PartnerSearchScreen> {
   }
 }
 
-class _FilterPill extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
+/// One search result: the full name gets its own line (wraps to 2 lines), details below,
+/// then tags on the left and actions on the right.
+class _PartnerCard extends StatelessWidget {
+  final PartnerSearchResult item;
+  final bool busy;
+  final VoidCallback onOpen;
+  final VoidCallback onMessage;
+  final VoidCallback onConnect;
+  final VoidCallback onAccept;
 
-  const _FilterPill({required this.label, required this.selected, required this.onTap});
+  const _PartnerCard({
+    required this.item,
+    required this.busy,
+    required this.onOpen,
+    required this.onMessage,
+    required this.onConnect,
+    required this.onAccept,
+  });
 
   @override
   Widget build(BuildContext context) {
     final c = context.tg;
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: onTap,
-      child: TgGlass(
-        radius: 20,
-        blur: 10,
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
-        gradientColors: selected
-            ? [
-                const Color(0xFF5BB6F5).withValues(alpha: c.isDark ? 0.30 : 0.22),
-                kPrimary.withValues(alpha: c.isDark ? 0.18 : 0.12),
-              ]
-            : null,
-        borderColor: selected ? kPrimary.withValues(alpha: 0.45) : c.divider,
-        child: Text(
-          label,
-          style: tgStyle(
-            13,
-            w: selected ? FontWeight.w600 : FontWeight.w400,
-            color: selected ? kPrimary : c.sub,
+    final d = context.density;
+    final u = item.user;
+    final name = u.name.trim().isNotEmpty ? u.name.trim() : 'Student';
+    final isIncoming = item.matchStatus == 'pending' && item.matchDirection == 'incoming';
+    final isSent = item.matchStatus == 'pending' && item.matchDirection != 'incoming';
+    final isConnected = item.matchStatus == 'accepted';
+
+    final details = [
+      if (u.exam.isNotEmpty) u.exam,
+      if ((u.city ?? '').isNotEmpty) u.city!,
+      if (u.level.isNotEmpty) _cap(u.level),
+    ].join(' · ');
+
+    final tags = <Widget>[
+      if (item.sameField) const _Tag('Same field', icon: Icons.check_circle, color: kPrimary),
+      if (u.targetYear != null) _Tag('Target ${u.targetYear}', icon: Icons.flag_outlined),
+      if ((u.studyTime ?? '').isNotEmpty) _Tag('${_cap(u.studyTime!)} study', icon: Icons.schedule),
+    ];
+
+    Widget action;
+    if (isConnected) {
+      action = const _Tag('Connected', icon: Icons.how_to_reg, color: kSuccess);
+    } else if (isSent) {
+      action = const _Tag('Request sent', icon: Icons.schedule_send_outlined);
+    } else {
+      action = FilledButton(
+        onPressed: busy ? null : (isIncoming ? onAccept : onConnect),
+        style: FilledButton.styleFrom(
+          minimumSize: Size(0, d.s(36)),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          textStyle: tgStyle(13.5, w: FontWeight.w600),
+        ),
+        child: busy
+            ? const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+              )
+            : Text(isIncoming ? 'Accept' : 'Connect'),
+      );
+    }
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: d.s(8)),
+      child: Material(
+        color: c.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: c.divider),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onOpen,
+          child: Padding(
+            padding: EdgeInsets.all(d.s(12)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TgAvatar(name: name, imageUrl: u.avatarUrl, size: d.s(48)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text.rich(
+                            TextSpan(children: [
+                              TextSpan(text: name),
+                              if (u.isPro)
+                                const WidgetSpan(
+                                  alignment: PlaceholderAlignment.middle,
+                                  child: Padding(
+                                    padding: EdgeInsets.only(left: 6),
+                                    child: ProBadge(size: 9),
+                                  ),
+                                ),
+                            ]),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: tgStyle(16, w: FontWeight.w600, color: c.text, height: 1.25),
+                          ),
+                          if (details.isNotEmpty) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              details,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: tgStyle(13.5, color: c.sub, height: 1.3),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: d.s(10)),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Wrap(spacing: 6, runSpacing: 6, children: tags),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton.outlined(
+                      onPressed: onMessage,
+                      tooltip: 'Message',
+                      icon: const Icon(Icons.chat_bubble_outline, size: 18, color: kPrimary),
+                      style: IconButton.styleFrom(
+                        minimumSize: Size(d.s(36), d.s(36)),
+                        side: BorderSide(color: c.divider),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    action,
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Tag extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final Color? color;
+
+  const _Tag(this.label, {this.icon, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    final fg = color ?? c.sub;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: (color ?? c.sub).withValues(alpha: c.isDark ? 0.18 : 0.09),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 13, color: fg),
+            const SizedBox(width: 4),
+          ],
+          Text(label, style: tgStyle(12, w: FontWeight.w600, color: fg)),
+        ],
+      ),
+    );
+  }
+}
+
+class _FilterPill extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _FilterPill({required this.label, required this.selected, required this.onTap, this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    final fg = selected ? Colors.white : c.text;
+    return Material(
+      color: selected ? kPrimary : c.surface,
+      shape: StadiumBorder(side: BorderSide(color: selected ? kPrimary : c.divider)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 15, color: fg),
+                const SizedBox(width: 5),
+              ],
+              Text(label, style: tgStyle(13.5, w: FontWeight.w600, color: fg)),
+            ],
           ),
         ),
       ),

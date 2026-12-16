@@ -184,12 +184,13 @@ class ThemeController {
 
   // ─── Layout density (Settings → Appearance → Layout) ───
   static const _densityKey = 'ui_density';
-  static final ValueNotifier<UiDensity> density = ValueNotifier<UiDensity>(UiDensity.comfortable);
+  static const defaultDensity = UiDensity.compact;
+  static final ValueNotifier<UiDensity> density = ValueNotifier<UiDensity>(defaultDensity);
 
   static UiDensity parseDensity(String? raw) => switch (raw) {
-        'compact' => UiDensity.compact,
+        'comfortable' => UiDensity.comfortable,
         'extra_compact' => UiDensity.extraCompact,
-        _ => UiDensity.comfortable,
+        _ => defaultDensity,
       };
 
   static String serializeDensity(UiDensity d) => switch (d) {
@@ -220,7 +221,7 @@ class ThemeController {
   }
 }
 
-/// How tightly the UI is packed. Comfortable is the original layout.
+/// How tightly the UI is packed. Compact is the default; Comfortable is the original roomier layout.
 enum UiDensity { comfortable, compact, extraCompact }
 
 /// Density values attached to ThemeData, so widgets rebuild when the user changes it.
@@ -228,7 +229,7 @@ class TgDensity extends ThemeExtension<TgDensity> {
   final UiDensity level;
   const TgDensity(this.level);
 
-  static const comfortable = TgDensity(UiDensity.comfortable);
+  static const fallback = TgDensity(ThemeController.defaultDensity);
 
   /// Multiplier for paddings and fixed heights (rows, bars, buttons).
   double get space => switch (level) {
@@ -266,7 +267,7 @@ class TgDensity extends ThemeExtension<TgDensity> {
 }
 
 extension TgDensityContext on BuildContext {
-  TgDensity get density => Theme.of(this).extension<TgDensity>() ?? TgDensity.comfortable;
+  TgDensity get density => Theme.of(this).extension<TgDensity>() ?? TgDensity.fallback;
 }
 
 const _kAvatarPalette = [
@@ -314,9 +315,9 @@ TextStyle tgStyle(
     );
 
 // ─── Theme ───────────────────────────────────────────────────────────────────
-ThemeData buildAppTheme([UiDensity density = UiDensity.comfortable]) =>
+ThemeData buildAppTheme([UiDensity density = ThemeController.defaultDensity]) =>
     _buildTheme(TgColors.light, TgDensity(density));
-ThemeData buildDarkTheme([UiDensity density = UiDensity.comfortable]) =>
+ThemeData buildDarkTheme([UiDensity density = ThemeController.defaultDensity]) =>
     _buildTheme(TgColors.dark, TgDensity(density));
 
 ThemeData _buildTheme(TgColors c, TgDensity d) {

@@ -568,6 +568,8 @@ void main() {
       await tester.pumpAndSettle();
       final otherFinder = find.text('Other (type own or AI suggest)');
       await tester.scrollUntilVisible(otherFinder, 80, scrollable: find.byType(Scrollable).last);
+      await tester.ensureVisible(otherFinder);
+      await tester.pumpAndSettle();
       await tester.tap(otherFinder);
       await tester.pumpAndSettle();
 
