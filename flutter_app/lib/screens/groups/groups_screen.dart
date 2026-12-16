@@ -187,11 +187,12 @@ class _GroupsScreenState extends State<GroupsScreen> {
           bottom: (MediaQuery.paddingOf(context).bottom - MediaQuery.viewPaddingOf(context).bottom)
               .clamp(0.0, 120.0),
         ),
-        child: FloatingActionButton(
+        child: FloatingActionButton.extended(
           heroTag: 'fab-groups',
           onPressed: _createGroup,
           tooltip: 'New group',
-          child: const Icon(Icons.edit),
+          icon: const Icon(Icons.group_add_rounded),
+          label: const Text('New group'),
         ),
       ),
     );
@@ -229,36 +230,216 @@ class _GroupsScreenState extends State<GroupsScreen> {
         child: TgEmptyState(icon: Icons.search_off, title: 'No results', message: 'No groups match "$_query".'),
       );
     }
+    final c = context.tg;
     return FadeSlideIn(
-      child: ListView.builder(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.only(bottom: 92 + MediaQuery.paddingOf(context).bottom),
-      itemCount: items.length,
-      itemBuilder: (_, i) {
-        final g = items[i];
-        final members = '${g.memberCount} ${g.memberCount == 1 ? 'member' : 'members'}';
-        return TgListRow(
-          leading: TgAvatar(name: g.name, imageUrl: g.avatarUrl),
-          titleIcon: Icons.group,
-          title: g.name,
-          meta: g.lastAt != null ? timeAgo(g.lastAt!) : g.exam,
-          metaColor: g.lastAt != null ? context.tg.hint : null,
-          subtitle: g.lastPreview ?? '${g.exam.isNotEmpty ? '${g.exam} · ' : ''}$members · No messages yet',
-          trailing: g.streak > 0
-              ? TgBadge('${g.streak}', color: kWarning, icon: Icons.local_fire_department)
-              : null,
-          showDivider: i != items.length - 1,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => GroupChatScreen(group: g)),
-          ).then((_) => _load()),
-        );
-      },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.only(bottom: 96 + MediaQuery.paddingOf(context).bottom),
+        children: [
+          if (_query.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+              child: Row(children: [
+                Expanded(
+                  child: _QuickAction(
+                    icon: Icons.group_add_rounded,
+                    title: 'New group',
+                    subtitle: 'Study with friends',
+                    colors: const [Color(0xFF60A5FA), kPrimary],
+                    onTap: _createGroup,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _QuickAction(
+                    icon: Icons.link_rounded,
+                    title: 'Join with link',
+                    subtitle: 'Paste an invite',
+                    colors: const [Color(0xFF34D399), Color(0xFF059669)],
+                    onTap: _joinByCode,
+                  ),
+                ),
+              ]),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+            child: Row(children: [
+              Text(_query.isEmpty ? 'YOUR GROUPS' : 'RESULTS',
+                  style: tgStyle(12.5, w: FontWeight.w700, color: c.sub, letterSpacing: 0.6)),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                decoration: BoxDecoration(color: kPrimary.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10)),
+                child: Text('${items.length}', style: tgStyle(11.5, w: FontWeight.w700, color: kPrimary)),
+              ),
+            ]),
+          ),
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: c.divider),
+              boxShadow: c.isDark
+                  ? null
+                  : [BoxShadow(color: const Color(0xFF0F172A).withValues(alpha: 0.04), blurRadius: 14, offset: const Offset(0, 4))],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              for (var i = 0; i < items.length; i++)
+                _GroupTile(
+                  group: items[i],
+                  showDivider: i != items.length - 1,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => GroupChatScreen(group: items[i])),
+                  ).then((_) => _load()),
+                ),
+            ]),
+          ),
+          if (_query.isEmpty && _groups.length < 3)
+            Container(
+              margin: const EdgeInsets.fromLTRB(12, 14, 12, 0),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(colors: [kPrimary.withValues(alpha: 0.08), kWarning.withValues(alpha: 0.08)]),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: kPrimary.withValues(alpha: 0.15)),
+              ),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(Icons.tips_and_updates_outlined, color: kPrimary, size: 22),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Study better together', style: tgStyle(14.5, w: FontWeight.w700, color: c.text)),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Open a group and share its invite link. Members chat, run polls and quiz battles, '
+                      'and keep a group streak when everyone checks in.',
+                      style: tgStyle(12.5, color: c.sub, height: 1.4),
+                    ),
+                  ]),
+                ),
+              ]),
+            ),
+        ],
       ),
     );
   }
 }
 
+class _QuickAction extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final List<Color> colors;
+  final VoidCallback onTap;
+  const _QuickAction({required this.icon, required this.title, required this.subtitle, required this.colors, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    return Material(
+      color: c.surface,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: c.divider)),
+          child: Row(children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(gradient: LinearGradient(colors: colors), borderRadius: BorderRadius.circular(12)),
+              child: Icon(icon, color: Colors.white, size: 21),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(14, w: FontWeight.w700, color: c.text)),
+                Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(11.5, color: c.sub)),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _GroupTile extends StatelessWidget {
+  final GroupModel group;
+  final bool showDivider;
+  final VoidCallback onTap;
+  const _GroupTile({required this.group, required this.showDivider, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    final g = group;
+    final members = '${g.memberCount} ${g.memberCount == 1 ? 'member' : 'members'}';
+    final preview = g.lastPreview;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 14),
+        child: Row(children: [
+          TgAvatar(name: g.name, imageUrl: g.avatarUrl, size: 52),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(0, 13, 14, 13),
+              decoration: BoxDecoration(
+                border: showDivider ? Border(bottom: BorderSide(color: c.divider, width: 0.7)) : null,
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Flexible(
+                    child: Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: tgStyle(15.5, w: FontWeight.w700, color: c.text)),
+                  ),
+                  if (g.streak > 0) ...[
+                    const SizedBox(width: 6),
+                    const Icon(Icons.local_fire_department_rounded, size: 16, color: kWarning),
+                    Text('${g.streak}', style: tgStyle(12.5, w: FontWeight.w700, color: kWarning)),
+                  ],
+                  const Spacer(),
+                  Text(g.lastAt != null ? timeAgo(g.lastAt!) : '', style: tgStyle(11.5, color: c.hint)),
+                ]),
+                const SizedBox(height: 3),
+                Text(
+                  preview ?? 'No messages yet · say hi 👋',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tgStyle(13.5, color: preview == null ? c.hint : c.sub),
+                ),
+                const SizedBox(height: 6),
+                Row(children: [
+                  if (g.exam.isNotEmpty) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: kPrimary.withValues(alpha: 0.09),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(g.exam, style: tgStyle(11, w: FontWeight.w700, color: kPrimary, letterSpacing: 0.3)),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Icon(Icons.people_alt_outlined, size: 14, color: c.hint),
+                  const SizedBox(width: 4),
+                  Text(members, style: tgStyle(11.5, color: c.hint)),
+                ]),
+              ]),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
 class _NewGroupSheet extends StatefulWidget {
   const _NewGroupSheet();
 
