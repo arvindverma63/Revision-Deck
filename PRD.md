@@ -376,6 +376,21 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 
 ## 7. Changelog
 
+### 2026-12-16 (6)
+- **Pro: question papers and PDF downloads.**
+  - **Exam Prep → Question paper** (`screens/prep/question_paper_screen.dart`) lists saved papers and opens a designer. The designer covers:
+    - title, exam, up to 10 topics (each becomes a section), 10/25/50/75/100 questions;
+    - difficulty (easy / like the real exam / hard) and language (English / Hindi / Hinglish);
+    - marks 1/2/4, negative marking none/¼/⅓/½, and time (auto = 1.2 min per question);
+    - toggles for sections, OMR sheet, answer key and solutions.
+  - **Backend:** `api/papers/papers.php` handles `GET /api/papers/list`, `GET /api/papers/get?id=`, `POST /api/papers/generate` and `POST /api/papers/delete`. All are Pro-only (402 otherwise), limited to 10 papers a day, and reuse `generateMcqs`. Migration 032 adds the `question_papers` table.
+  - **PDF** (`services/paper_pdf.dart`, `buildPaperPdf`): navy cover band, info strip (time, max marks, questions, marking), Name/Roll/Date lines, instructions, topic sections with marks, two-column options when they are short, a faint RevisionDeck watermark, an OMR bubble sheet (25 per column), an answer-key grid and solutions. Noto Sans with a Devanagari fallback. `PaperPreviewScreen` handles print, share and save.
+  - **Mock report:** a PDF menu with "My answers PDF" (score box, your answer vs the correct one in green/red, explanations) and "Question paper PDF" (blank paper, OMR and key, to retake on paper).
+  - **Daily quiz:** a PDF button (UPSC +2/−⅔, SSC +2/−½).
+  - **Pro gate:** free users get the Pro sheet (`openPaperPdf`).
+  - **Test:** `test/paper_pdf_test.dart` builds sample papers with local fonts.
+- **Known limit:** "hard" questions from the small Groq model can be factually weak, especially for history. Consider a larger model for papers.
+
 ### 2026-12-16 (5)
 - **Background notifications: root cause found.** The server has never sent a push. The repo has no `FIREBASE_SERVICE_ACCOUNT_B64` secret, so every deploy writes an empty key, and `/api/users/push-check` reports `server_configured: false`. The app side (permission, token upload, `chat_messages` channel, background handler) is fine.
   - **Fix (owner action):** set the secret from a Firebase service-account key, then redeploy.

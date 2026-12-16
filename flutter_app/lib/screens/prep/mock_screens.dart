@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../app_theme.dart';
 import '../../services/api_service.dart';
+import '../../services/paper_pdf.dart';
 import '../../services/progress_service.dart';
 import '../../widgets/celebrations.dart';
 import '../../widgets/chat_widgets.dart' show formatDay;
@@ -780,10 +781,46 @@ class _MockReportScreenState extends State<MockReportScreen> {
     }
   }
 
+  Widget _pdfItem(String title, String sub) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [Text(title), if (!isProUser) ...[const SizedBox(width: 6), const ProBadge(size: 9)]]),
+        Text(sub, style: tgStyle(12, color: context.tg.sub)),
+      ]);
+
+  /// Pro: the test as a PDF, either with the student's answers or as a blank paper to retake on paper.
+  void _pdf(bool mine) {
+    final r = _r!;
+    final review = (r['review'] as List? ?? []).map((e) => PaperQuestion.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+    final topic = '${r['topic'] ?? ''}'.trim();
+    openPaperPdf(
+      context,
+      PaperSpec(
+        title: mine ? 'Mock test: answers & solutions' : (topic.isEmpty ? 'Full-syllabus mock test' : 'Mock test: $topic'),
+        exam: '${r['exam'] ?? ''}',
+        subtitle: topic.isEmpty ? 'Full syllabus' : topic,
+        minutes: (((r['duration_sec'] as num?)?.toInt() ?? 600) / 60).ceil(),
+        negative: negativeFraction(r['negative_mark'] as num?),
+        showMyAnswers: mine,
+        omr: !mine,
+      ),
+      review,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Test report')),
+      appBar: AppBar(title: const Text('Test report'), actions: [
+        if (_r != null)
+          PopupMenuButton<bool>(
+            tooltip: 'Download PDF',
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            onSelected: _pdf,
+            itemBuilder: (_) => [
+              PopupMenuItem(value: true, child: _pdfItem('My answers PDF', 'Score, your answers and solutions')),
+              PopupMenuItem(value: false, child: _pdfItem('Question paper PDF', 'Blank paper with OMR sheet and answer key')),
+            ],
+          ),
+      ]),
       body: _r == null
           ? (_error != null
               ? TgEmptyState(icon: Icons.cloud_off_outlined, title: "Couldn't load report", message: _error)

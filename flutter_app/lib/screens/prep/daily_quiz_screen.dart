@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../app_theme.dart';
 import '../../services/api_service.dart';
+import '../../services/paper_pdf.dart';
 import '../../services/progress_service.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/celebrations.dart';
@@ -76,7 +77,26 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
     final picked = _picked[_exam]!;
     final correct = picked.entries.where((e) => e.key < qs.length && qs[e.key]['correct_option'] == e.value).length;
     return Scaffold(
-      appBar: AppBar(title: const Text('Daily current affairs')),
+      appBar: AppBar(title: const Text('Daily current affairs'), actions: [
+        if (qs.isNotEmpty)
+          IconButton(
+            tooltip: 'Download PDF',
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            onPressed: () => openPaperPdf(
+              context,
+              PaperSpec(
+                title: "Current affairs quiz · ${_d?['date'] ?? ''}",
+                exam: _exam.toUpperCase(),
+                subtitle: 'Daily current affairs from national news',
+                minutes: (qs.length * 1.2).ceil(),
+                negative: _exam == 'upsc' ? 1 / 3 : 0.25,
+                marks: 2,
+                sections: false,
+              ),
+              qs.map(PaperQuestion.fromJson).toList(),
+            ),
+          ),
+      ]),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),

@@ -10,6 +10,7 @@ import 'insights_screen.dart';
 import 'study_plan_screen.dart';
 import 'mock_screens.dart';
 import 'notes_to_deck_screen.dart';
+import 'question_paper_screen.dart';
 
 String fmtDuration(int sec) {
   final s = sec < 0 ? 0 : sec;
@@ -145,6 +146,8 @@ final _tools = <_PrepTool>[
       const [Color(0xFFF87171), Color(0xFFDC2626)], () => const InsightsScreen()),
   _PrepTool('study_plan', Icons.event_note_outlined, 'Study plan', 'AI plan, renews weekly',
       const [Color(0xFFA78BFA), Color(0xFF7C3AED)], () => const StudyPlanScreen(), pro: true),
+  _PrepTool('papers', Icons.description_outlined, 'Question paper', 'Print-ready PDF with OMR & key',
+      const [Color(0xFF818CF8), Color(0xFF4F46E5)], () => const QuestionPaperScreen(), pro: true),
   _PrepTool('notes', Icons.document_scanner_outlined, 'Notes → cards', 'Photo or PDF to flashcards',
       const [Color(0xFF2DD4BF), Color(0xFF0D9488)], () => const NotesToDeckScreen()),
 ];
