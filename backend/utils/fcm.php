@@ -91,13 +91,13 @@ function fcmAccessToken(array $sa): ?string {
 
 function fcmPostMessage(array $message): bool {
     $sa = fcmServiceAccount();
-    if ($sa === null) return false;
+    if ($sa === null) { $GLOBALS['fcmLastError'] = 'no service account configured'; return false; }
 
     $projectId = trim($sa['project_id'] ?? ($_ENV['FIREBASE_PROJECT_ID'] ?? ''));
-    if ($projectId === '') return false;
+    if ($projectId === '') { $GLOBALS['fcmLastError'] = 'no project id'; return false; }
 
     $token = fcmAccessToken($sa);
-    if ($token === null) return false;
+    if ($token === null) { $GLOBALS['fcmLastError'] = 'could not get a Google access token (bad key or server clock)'; return false; }
 
     $ch = curl_init("https://fcm.googleapis.com/v1/projects/$projectId/messages:send");
     curl_setopt_array($ch, [
@@ -111,11 +111,29 @@ function fcmPostMessage(array $message): bool {
         ],
         CURLOPT_POSTFIELDS     => json_encode(['message' => $message]),
     ]);
-    curl_exec($ch);
+    $resp = curl_exec($ch);
     $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err  = curl_error($ch);
     curl_close($ch);
 
-    return $code >= 200 && $code < 300;
+    if ($code >= 200 && $code < 300) {
+        $GLOBALS['fcmLastError'] = null;
+        return true;
+    }
+    $GLOBALS['fcmLastError'] = $code === 0 ? "network: $err" : "HTTP $code " . mb_substr((string) $resp, 0, 300);
+    // A token Firebase no longer knows (app uninstalled, data cleared) will never work again: forget it.
+    if (!empty($message['token']) && ($code === 404 || str_contains((string) $resp, 'UNREGISTERED'))) {
+        try {
+            getDB()->prepare('UPDATE users SET fcm_token = NULL WHERE fcm_token = ?')->execute([$message['token']]);
+        } catch (Throwable $e) {
+        }
+    }
+    return false;
+}
+
+/** Why the last push failed (for the self-check endpoint). */
+function fcmLastError(): ?string {
+    return $GLOBALS['fcmLastError'] ?? null;
 }
 
 /**
