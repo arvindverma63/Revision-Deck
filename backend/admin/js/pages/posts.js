@@ -80,7 +80,7 @@ export async function render(el, ctx) {
 
 function mountPosts(el, ctx) {
   return mountList(el, ctx, {
-    type: 'posts',
+    type: 'posts', noun: ['post', 'posts'],
     search: 'Search text, #tag, exam or author',
     filters: [
       { key: 'status', label: 'Status', options: [['', 'All posts'], ['visible', 'Visible'], ['hidden', 'Hidden'], ['deleted', 'Deleted']] },
@@ -104,7 +104,7 @@ function mountPosts(el, ctx) {
 function mountComments(el, ctx) {
   const postId = +ctx.query.post_id || 0;
   return mountList(el, ctx, {
-    type: 'post_comments',
+    type: 'post_comments', noun: ['comment', 'comments'],
     search: 'Search comment, post or author',
     sub: postId ? `Comments on post #${postId} · <a href="#/posts?tab=comments">show all</a>` : '',
     fixed: postId ? { post_id: postId } : {},

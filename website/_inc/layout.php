@@ -99,6 +99,7 @@ function page_start(array $p): void {
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+<div class="announce"><div class="wrap"><span class="tag">NEW</span><span>AI question papers with an OMR sheet and answer key, plus a weekly AI study plan.</span><a href="/ai-tools#papers">See what's new <?= ic('arrow') ?></a></div></div>
 <header class="header">
   <div class="wrap">
     <a class="logo" href="/" aria-label="RevisionDeck home"><img src="/assets/logo.svg" alt="" width="34" height="34"><span>Revision<b>Deck</b></span></a>

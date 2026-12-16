@@ -19,7 +19,7 @@ export async function render(el, ctx) {
     <div data-role="list"></div>`;
 
   mountList(el.querySelector('[data-role=list]'), ctx, {
-    type: 'payments',
+    type: 'payments', noun: ['payment', 'payments'],
     search: 'Search order id, payment id, name or email',
     filters: [{ key: 'status', label: 'Status', options: [['', 'All statuses'], ['paid', 'Paid'], ['created', 'Started, not paid'], ['failed', 'Failed']] }],
     columns: [

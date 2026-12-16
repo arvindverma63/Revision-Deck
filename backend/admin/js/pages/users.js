@@ -10,7 +10,7 @@ export async function render(el, ctx) {
 
   mountList(el.querySelector('[data-role=list]'), ctx, {
     fetch: async q => {
-      const d = await api('/admin/users', { query: { q: q.q, filter: q.filter, sort: q.sort, page: q.page } });
+      const d = await api('/admin/users', { query: { q: q.q, filter: q.filter, sort: q.sort, page: q.page, per_page: q.per_page } });
       return { rows: d.users, total: d.total, page: d.page, per_page: d.per_page };
     },
     search: 'Search name, email, phone, city, exam or user id   ( / )',
@@ -33,5 +33,6 @@ export async function render(el, ctx) {
       { label: 'Joined', render: x => ui.day(x.created_at), cls: 'nowrap' },
     ],
     emptyText: 'No users match these filters',
+    noun: ['user', 'users'],
   });
 }

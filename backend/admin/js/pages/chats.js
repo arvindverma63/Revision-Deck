@@ -19,11 +19,11 @@ export async function render(el, ctx) {
   const listCtx = { ...ctx, setQuery: q => ctx.setQuery({ ...q, ...(tab !== 'group' ? { tab } : {}) }) };
   const listEl = el.querySelector('[data-role=list]');
   const cfg = {
-    group: { type: 'group_messages', columns: groupMessageColumns(), search: 'Search text, sender, group or file name',
+    group: { type: 'group_messages', noun: ['message', 'messages'], columns: groupMessageColumns(), search: 'Search text, sender, group or file name',
       filters: [{ key: 'msg_type', label: 'Type', options: [['', 'All types'], ['text', 'Text & photos'], ['video', 'Videos'], ['file', 'Files'], ['poll', 'Polls'], ['quiz', 'Quizzes']] }],
       emptyText: 'No group messages yet' },
-    dm: { type: 'direct_messages', columns: directMessageColumns(), search: 'Search text, sender, receiver or file name', emptyText: 'No direct messages yet' },
-    stories: { type: 'stories', columns: storyColumns(), search: 'Search caption or name', emptyText: 'No stories yet' },
+    dm: { type: 'direct_messages', noun: ['message', 'messages'], columns: directMessageColumns(), search: 'Search text, sender, receiver or file name', emptyText: 'No direct messages yet' },
+    stories: { type: 'stories', noun: ['story', 'stories'], columns: storyColumns(), search: 'Search caption or name', emptyText: 'No stories yet' },
   }[tab];
   const list = mountList(listEl, listCtx, cfg);
   wireRemove(listEl, () => list.reload());

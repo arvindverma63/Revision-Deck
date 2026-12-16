@@ -6,7 +6,7 @@ export const title = 'Study groups';
 export async function render(el, ctx) {
   el.innerHTML = `${ui.pageHead('Study groups', 'Groups, their size and how active their chat is.')}<div data-role="list"></div>`;
   mountList(el.querySelector('[data-role=list]'), ctx, {
-    type: 'groups',
+    type: 'groups', noun: ['group', 'groups'],
     search: 'Search group name, exam or creator',
     columns: [
       { label: 'Group', render: x => `<div class="who">${ui.avatar(x.group_name, x.group_avatar, 'sq')}<div class="name">${ui.esc(x.group_name)}</div></div>` },

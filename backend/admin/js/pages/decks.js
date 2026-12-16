@@ -6,7 +6,7 @@ export const title = 'Decks';
 export async function render(el, ctx) {
   el.innerHTML = `${ui.pageHead('Decks', 'Every flashcard deck created in the app, newest first.')}<div data-role="list"></div>`;
   mountList(el.querySelector('[data-role=list]'), ctx, {
-    type: 'decks',
+    type: 'decks', noun: ['deck', 'decks'],
     search: 'Search title, subject, exam or owner',
     filters: [{ key: 'is_public', label: 'Visibility', options: [['', 'All decks'], ['1', 'Public'], ['0', 'Private']] }],
     columns: [

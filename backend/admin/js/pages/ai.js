@@ -37,7 +37,7 @@ export async function render(el, ctx) {
 
   const topEl = el.querySelector('[data-role=top]');
   const loadTop = () => mountList(topEl, { ...ctx, query: {}, setQuery() {} }, {
-    type: 'ai_users', fixed: { days }, syncUrl: false, search: false, perPage: 10,
+    type: 'ai_users', noun: ['user', 'users'], fixed: { days }, syncUrl: false, search: false, perPage: 10,
     title: 'Top AI users', sub: `<span data-role="days">${ui.seg([[1, 'Today'], [7, '7 days'], [30, '30 days'], [90, '90 days']], days)}</span>`,
     columns: [
       { label: 'User', render: x => ui.who(x, { sub: `${ui.num(x.days)} active day${+x.days === 1 ? '' : 's'}` }) },
@@ -55,7 +55,7 @@ export async function render(el, ctx) {
   });
 
   mountList(el.querySelector('[data-role=chats]'), { ...ctx, query: {}, setQuery() {} }, {
-    type: 'ai_chats', syncUrl: false, perPage: 10, title: 'Recent tutor chats', search: 'Search topic or user',
+    type: 'ai_chats', noun: ['chat', 'chats'], syncUrl: false, perPage: 10, title: 'Recent tutor chats', search: 'Search topic or user',
     columns: [
       { label: 'User', render: x => ui.who(x, { sub: '' }) },
       { label: 'Topic', render: x => `${ui.esc(x.topic)}<div class="muted" style="font-size:12px">${ui.esc(x.exam || '')}

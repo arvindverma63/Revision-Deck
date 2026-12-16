@@ -9,7 +9,7 @@ $q       = trim((string) ($_GET['q'] ?? ''));
 $filter  = (string) ($_GET['filter'] ?? 'all');
 $sort    = (string) ($_GET['sort'] ?? 'new');
 $page    = max(1, (int) ($_GET['page'] ?? 1));
-$perPage = 50;
+$perPage = min(100, max(5, (int) ($_GET['per_page'] ?? 25)));
 
 $where  = [];
 $params = [];

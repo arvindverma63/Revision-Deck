@@ -8,7 +8,7 @@ const DAYS = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export async function render(el, ctx) {
   el.innerHTML = `${ui.pageHead('Scheduled decks', 'Daily and weekly AI decks users have set up.')}<div data-role="list"></div>`;
   mountList(el.querySelector('[data-role=list]'), ctx, {
-    type: 'schedules',
+    type: 'schedules', noun: ['schedule', 'schedules'],
     search: 'Search topic, exam or user',
     filters: [{ key: 'active', label: 'State', options: [['', 'All'], ['1', 'Active'], ['0', 'Paused']] }],
     columns: [

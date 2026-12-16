@@ -2,7 +2,7 @@
 require __DIR__ . '/_inc/layout.php';
 page_start([
     'title' => 'AI tools',
-    'desc'  => 'An AI tutor you can ask by typing, by photo or by voice in English, Hinglish or Hindi; flashcards from a topic, your notes or a PDF; scheduled daily decks; AI quizzes for groups; and a weekly AI study plan, personalised to your exam.',
+    'desc'  => 'An AI tutor you can ask by typing, by photo or by voice in English, Hinglish or Hindi; flashcards from a topic, your notes or a PDF; print-ready AI question papers with an OMR sheet and answer key; scheduled daily decks; AI quizzes for groups; and a weekly AI study plan, personalised to your exam.',
     'path'  => '/ai-tools',
 ]);
 page_hero('AI tools', 'An AI study partner that\'s <span class="grad">always awake</span>',
@@ -10,6 +10,7 @@ page_hero('AI tools', 'An AI study partner that\'s <span class="grad">always awa
 ?>
   <nav class="anchor-nav" aria-label="On this page"><div class="wrap">
     <a href="#tutor">AI tutor</a><a href="#decks">AI deck builder</a><a href="#schedules">Scheduled decks</a>
+    <a href="#papers">Question papers</a><a href="#plan">Study plan</a>
     <a href="#quizzes">Group quizzes</a><a href="#personal">Personalisation</a><a href="#limits">Daily limits</a>
   </div></nav>
 
@@ -73,6 +74,46 @@ page_hero('AI tools', 'An AI study partner that\'s <span class="grad">always awa
         </div>
       </div>
 
+      <div class="split rev reveal" id="papers">
+        <div>
+          <span class="kicker">Question papers · Pro</span>
+          <h3>Design a real exam paper. Print it. Sit it.</h3>
+          <p>Choose your topics, how many questions, the difficulty and the marking scheme. The AI writes the paper and you get a print-ready PDF that looks like the real thing, so you can practise with a pen, a timer and an OMR sheet.</p>
+          <?= ticks(['10 to 100 questions, in English, Hindi or Hinglish', 'Sections by topic, marks per question and negative marking (¼, ⅓ or ½)', 'Cover page with instructions, time allowed and Name / Roll no.', 'OMR answer sheet to fill like the real exam', 'Answer key and a short solution for every question', 'Every paper is saved, so you can download it again any time']) ?>
+        </div>
+        <div class="split-art panel">
+          <div class="paper" aria-hidden="true">
+            <div class="paper-band"><small>UPSC CSE</small><b>Polity Practice Paper</b><span>PRACTICE<br>PAPER</span></div>
+            <div class="paper-info"><div><small>TIME</small>60 min</div><div><small>MAX MARKS</small>100</div><div><small>QUESTIONS</small>50</div><div><small>MARKING</small>+2 / −0.67</div></div>
+            <div class="paper-sec">SECTION A <b>Indian Polity</b></div>
+            <div class="paper-q"><b>1.</b> Which Article provides for the Finance Commission?
+              <div class="opts"><span>(a) Article 270</span><span>(b) Article 280</span><span>(c) Article 312</span><span>(d) Article 324</span></div></div>
+            <div class="paper-q"><b>2.</b> The Rajya Sabha can delay a Money Bill for at most:
+              <div class="opts"><span>(a) 7 days</span><span>(b) 14 days</span><span>(c) 30 days</span><span>(d) 6 months</span></div></div>
+            <div class="paper-omr"><?php for ($i = 1; $i <= 5; $i++): ?><div><b><?= $i ?></b><i></i><i class="<?= $i % 2 ? 'f' : '' ?>"></i><i class="<?= $i % 2 ? '' : 'f' ?>"></i><i></i></div><?php endfor; ?></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="split reveal" id="plan">
+        <div>
+          <span class="kicker">AI study plan · Pro</span>
+          <h3>A 7-day plan built around your weak topics</h3>
+          <p>Pick the topics for the week, your daily study time and the days you study. The AI builds a day-by-day plan with learning, revision, practice and PYQ tasks, a daily quiz and a weekly test, and renews it every week from how you actually did.</p>
+          <?= ticks(['Tasks sized to your daily hours', 'Tick tasks off and earn XP and streak days', 'Change topics, intensity or task types any time', 'Weak topics from your mocks come first']) ?>
+        </div>
+        <div class="split-art panel">
+          <div class="mock">
+            <div class="mock-head"><span class="av" style="background:linear-gradient(135deg,#a78bfa,#7c3aed)"><?= ic('book') ?></span><div>Study plan<small>Week of 14 Dec · Day 3 of 7</small></div></div>
+            <div class="rows">
+              <div><span class="ic-sq t-green"><?= ic('check') ?></span><div class="grow"><b>Learn: Fundamental Rights</b><small>45 min · done</small></div></div>
+              <div><span class="ic-sq t-blue"><?= ic('cards') ?></span><div class="grow"><b>Revise: Preamble flashcards</b><small>20 min</small></div><span class="tag-btn ghost">Start</span></div>
+              <div><span class="ic-sq t-amber"><?= ic('target') ?></span><div class="grow"><b>Practice: 25 PYQs on DPSP</b><small>35 min</small></div><span class="tag-btn ghost">Start</span></div>
+              <div><span class="ic-sq t-rose"><?= ic('clock') ?></span><div class="grow"><b>Daily quiz</b><small>10 questions · +20 XP</small></div><span class="tag-btn">Quiz</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
       <div class="split rev reveal" id="quizzes">
         <div>
           <span class="kicker">Group quizzes</span>
@@ -130,6 +171,9 @@ page_hero('AI tools', 'An AI study partner that\'s <span class="grad">always awa
         <div class="mini reveal"><div class="ic t-cyan"><?= ic('image') ?></div><h3>Photo doubts</h3><p><b>2</b> a day free · <b>15</b> with Pro</p></div>
         <div class="mini reveal"><div class="ic t-green"><?= ic('file') ?></div><h3>Notes → flashcards</h3><p><b>1</b> a day free · <b>10</b> with Pro, plus PDFs</p></div>
         <div class="mini reveal"><div class="ic t-rose"><?= ic('target') ?></div><h3>Mock tests</h3><p><b>1</b> a week free · <b>5</b> a day with Pro</p></div>
+        <div class="mini reveal"><div class="ic t-violet"><?= ic('file') ?></div><h3>Question papers</h3><p>Pro · <b>10</b> new papers a day, PDF with OMR &amp; key</p></div>
+        <div class="mini reveal"><div class="ic t-blue"><?= ic('book') ?></div><h3>AI study plan</h3><p>Pro · a new 7-day plan every week</p></div>
+        <div class="mini reveal"><div class="ic t-amber"><?= ic('news') ?></div><h3>PDF downloads</h3><p>Pro · mock tests, daily quiz and decks</p></div>
       </div>
       <p class="fine">AI can make mistakes. Check important facts against your textbook. <a href="/pricing">Compare plans</a></p>
     </div>

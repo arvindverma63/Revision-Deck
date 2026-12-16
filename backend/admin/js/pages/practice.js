@@ -6,7 +6,7 @@ export const title = 'Practice';
 export async function render(el, ctx) {
   el.innerHTML = `${ui.pageHead('Practice', 'Every finished practice round across all users.')}<div data-role="list"></div>`;
   mountList(el.querySelector('[data-role=list]'), ctx, {
-    type: 'practice',
+    type: 'practice', noun: ['session', 'sessions'],
     search: 'Search user or deck',
     filters: [{ key: 'review_round', label: 'Round', options: [['', 'All rounds'], ['0', 'Full rounds'], ['1', 'Review missed']] }],
     columns: [

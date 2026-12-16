@@ -376,6 +376,24 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 
 ## 7. Changelog
 
+### 2026-12-16 (7)
+- **Admin lists: professional pagination and list chrome** (`admin/js/list-page.js`, `js/ui.js` `pager()`/`skeletonRows()`, `assets/admin.css`). Every `mountList` table now has:
+  - a count chip ("1,234 users", via the new `noun` option);
+  - labelled filter selects, and removable chips for active filters;
+  - a search clear button and skeleton rows while loading;
+  - "Export" of the current page as CSV;
+  - a pager with "Showing x–y of z", first/prev/numbered pages with ellipsis/next/last, a rows-per-page selector (10/25/50/100, remembered per list in `localStorage` and in the URL as `per=`), and "Go to page" for more than 5 pages.
+- **Admin look:** colours now match the app's blue (#2563EB), with a navy sidebar and accent bar for the active item, uppercase table headers and softer cards.
+- **Admin API:** `/admin/users` now takes `per_page` (5–100, default 25; it was fixed at 50).
+- **Website** (no layout rewrite; the site was already polished):
+  - an announcement bar on every page ("NEW: AI question papers… / weekly AI study plan");
+  - home: a "Just added to the app" section (question papers, study plan, achievements & XP, live chat upgrades) and a question-paper showcase with a CSS mock-up of the PDF;
+  - AI tools: new `#papers` and `#plan` sections, plus 3 new tiles in the limits grid;
+  - features: chat (typing, online, edit/delete/search), achievements and mock PDF ticks;
+  - pricing: a Pro list item and 2 compare rows (question papers, PDF downloads);
+  - the hero has a subtle dot grid.
+- **Local previews** (`.claude/launch.json`, not committed): `website` on :8090 with `-t website` plus the clean-URL router, and `admin` on :8099 with a local router that sets a throwaway `ADMIN_PASSWORD`.
+
 ### 2026-12-16 (6)
 - **Pro: question papers and PDF downloads.**
   - **Exam Prep → Question paper** (`screens/prep/question_paper_screen.dart`) lists saved papers and opens a designer. The designer covers:

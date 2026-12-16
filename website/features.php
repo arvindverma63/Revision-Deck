@@ -40,7 +40,7 @@ page_hero('Features', 'Everything you need to <span class="grad">revise, togethe
           <span class="kicker">Exam prep</span>
           <h3>Timed mock tests that tell you what to fix</h3>
           <p>Sit a real-feel test on any topic or the full syllabus, with a timer, negative marking and a question palette. The report shows your score, accuracy and time, then lists the topics to revise first.</p>
-          <?= ticks(['10 to 100 questions, with optional −¼, −⅓ or −½ negative marking', 'Mark for review, jump between questions, auto-submit when time is up', 'Per-topic accuracy and time per question in the report (Pro)', 'Weak-topic report and a weekly AI study plan that adapts to your progress (Pro)', 'Daily current-affairs quiz for UPSC and SSC, built from the day\'s national news']) ?>
+          <?= ticks(['10 to 100 questions, with optional −¼, −⅓ or −½ negative marking', 'Mark for review, jump between questions, auto-submit when time is up', 'Per-topic accuracy and time per question in the report (Pro)', 'Download the test as a PDF: your answers with solutions, or a blank paper with an OMR sheet (Pro)', 'Weak-topic report and a weekly AI study plan that adapts to your progress (Pro)', 'Daily current-affairs quiz for UPSC and SSC, built from the day\'s national news']) ?>
         </div>
         <div class="split-art panel">
           <div class="mock">
@@ -81,7 +81,7 @@ page_hero('Features', 'Everything you need to <span class="grad">revise, togethe
           <span class="kicker">Study groups</span>
           <h3>Your batch, in one chat</h3>
           <p>Create a group for coaching friends or classmates and invite them with a link. Discuss doubts, share photos of notes and run polls, or let AI write quiz questions on today's topic.</p>
-          <?= ticks(['Group chat with photos, links and invite links', 'Polls and AI-generated quiz questions with explanations', 'Weekly leaderboard for quiz answers, check-ins and cards learnt', 'Quiz battles: 5 or 10 AI questions for the whole group (Pro)', 'Group streaks to keep everyone showing up']) ?>
+          <?= ticks(['Group chat with photos, videos, files and invite links', 'Live &ldquo;typing&hellip;&rdquo; and who&rsquo;s online, edit and delete messages, search the chat', 'Polls and AI-generated quiz questions with explanations', 'Weekly leaderboard for quiz answers, check-ins and cards learnt', 'Quiz battles: 5 or 10 AI questions for the whole group (Pro)', 'Group streaks to keep everyone showing up']) ?>
         </div>
         <div class="split-art panel">
           <div class="mock">
@@ -105,7 +105,7 @@ page_hero('Features', 'Everything you need to <span class="grad">revise, togethe
           <span class="kicker">Study partners</span>
           <h3>Find someone preparing for the same exam</h3>
           <p>Browse aspirants with the same exam and target year, send a request, and start a private chat once they accept. Studying is easier when someone else is counting on you.</p>
-          <?= ticks(['Suggestions based on your exam', 'Private chats: edit or delete your messages, mute notifications', '24-hour stories to share your daily progress', 'Hide your profile from search any time in Settings']) ?>
+          <?= ticks(['Suggestions based on your exam', 'Private chats with live typing and last seen; edit or delete your messages, mute notifications', '24-hour stories to share your daily progress', 'Hide your profile from search any time in Settings']) ?>
         </div>
         <div class="split-art panel">
           <div class="mock">
@@ -142,7 +142,7 @@ page_hero('Features', 'Everything you need to <span class="grad">revise, togethe
           <span class="kicker">Progress</span>
           <h3>See your effort add up</h3>
           <p>Every practice session is saved with your score and time. Watch your streak, your accuracy and a 7-day activity chart, and open any deck's history to see how you've improved.</p>
-          <?= ticks(['Practice history for every deck', 'Daily streak and accuracy', '7-day activity chart']) ?>
+          <?= ticks(['Practice history for every deck', 'Daily streak and accuracy', '7-day activity chart', 'XP, levels and achievement badges for quizzes, tasks and streaks']) ?>
         </div>
         <div class="split-art panel">
           <div class="mock">

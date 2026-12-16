@@ -79,26 +79,26 @@ export async function render(el, ctx) {
         </div>`;
         break;
       case 'messages': {
-        const l = mountList(panel, sub, { type: 'group_messages', fixed, syncUrl: false, search: 'Search this user’s group messages',
+        const l = mountList(panel, sub, { type: 'group_messages', noun: ['message', 'messages'], fixed, syncUrl: false, search: 'Search this user’s group messages',
           columns: groupMessageColumns({ showUser: false }), emptyText: 'No group messages' });
         wireRemove(panel, () => l.reload());
         break;
       }
       case 'dms': {
-        const l = mountList(panel, sub, { type: 'direct_messages', fixed, syncUrl: false, search: 'Search this user’s direct messages',
+        const l = mountList(panel, sub, { type: 'direct_messages', noun: ['message', 'messages'], fixed, syncUrl: false, search: 'Search this user’s direct messages',
           columns: directMessageColumns({ showUser: false }), emptyText: 'No direct messages sent' });
         wireRemove(panel, () => l.reload());
         break;
       }
       case 'stories': {
-        const l = mountList(panel, sub, { type: 'stories', fixed, syncUrl: false, search: false,
+        const l = mountList(panel, sub, { type: 'stories', noun: ['story', 'stories'], fixed, syncUrl: false, search: false,
           columns: storyColumns({ showUser: false }), emptyText: 'No stories' });
         wireRemove(panel, () => l.reload());
         break;
       }
       case 'posts':
         panel.innerHTML = '<div data-role="p" class="mb"></div><div data-role="c"></div>';
-        mountList(panel.querySelector('[data-role=p]'), sub, { type: 'posts', fixed, syncUrl: false, title: 'Posts', search: false, perPage: 10, columns: [
+        mountList(panel.querySelector('[data-role=p]'), sub, { type: 'posts', noun: ['post', 'posts'], fixed, syncUrl: false, title: 'Posts', search: false, perPage: 10, columns: [
           { label: 'Post', render: x => `<div style="white-space:pre-wrap;max-width:520px">${ui.esc((x.body || '').slice(0, 400))}</div>`
             + (x.image_url ? `<a href="${ui.esc(x.image_url)}" target="_blank" rel="noopener">Photo</a>` : '') },
           { label: 'Likes', render: x => ui.num(x.like_count), cls: 'num' },
@@ -106,7 +106,7 @@ export async function render(el, ctx) {
           { label: 'Status', render: x => ui.pill(x.status, { visible: 'ok', hidden: 'gold', deleted: 'bad' }[x.status]) },
           { label: 'Posted', render: x => ui.stamp(x.created_at, true), cls: 'nowrap' },
         ], emptyText: 'No posts' });
-        mountList(panel.querySelector('[data-role=c]'), sub, { type: 'post_comments', fixed, syncUrl: false, title: 'Comments', search: false, perPage: 10, columns: [
+        mountList(panel.querySelector('[data-role=c]'), sub, { type: 'post_comments', noun: ['comment', 'comments'], fixed, syncUrl: false, title: 'Comments', search: false, perPage: 10, columns: [
           { label: 'Comment', render: x => `<div style="white-space:pre-wrap;max-width:520px">${ui.esc((x.body || '').slice(0, 300))}</div>
             <div class="muted" style="font-size:12px">on: ${ui.esc(x.post_body || '')}</div>` },
           { label: 'Reports', render: x => +x.reports ? ui.pill(x.reports, 'bad') : '0', cls: 'num' },
@@ -116,7 +116,7 @@ export async function render(el, ctx) {
         panel.insertAdjacentHTML('beforeend', '<div class="muted" style="font-size:12px;margin-top:8px">Hide or delete posts and comments on the <a href="#/posts">Threads</a> page.</div>');
         break;
       case 'decks':
-        mountList(panel, sub, { type: 'decks', fixed, syncUrl: false, search: 'Search this user’s decks', columns: [
+        mountList(panel, sub, { type: 'decks', noun: ['deck', 'decks'], fixed, syncUrl: false, search: 'Search this user’s decks', columns: [
           { label: 'Deck', render: x => `<div class="name">${ui.esc(x.title)}</div><div class="muted" style="font-size:12px">${ui.esc(x.subject)}</div>` },
           { label: 'Exam', render: x => ui.esc(x.exam || '—') },
           { label: 'Cards', render: x => ui.num(x.card_count), cls: 'num' },
@@ -126,7 +126,7 @@ export async function render(el, ctx) {
         ] });
         break;
       case 'practice':
-        mountList(panel, sub, { type: 'practice', fixed, syncUrl: false, search: false, columns: [
+        mountList(panel, sub, { type: 'practice', noun: ['session', 'sessions'], fixed, syncUrl: false, search: false, columns: [
           { label: 'Deck', render: x => ui.esc(x.title || 'Deleted deck') + (+x.review_round ? ' ' + ui.pill('Review', 'blue') : '') },
           { label: 'Score', render: x => `${ui.num(x.known)}/${ui.num(x.total)} <span class="muted">(${ui.pct(+x.known, +x.total)})</span>`, cls: 'num' },
           { label: 'Time', render: x => ui.dur(x.duration_sec), cls: 'num' },
@@ -142,7 +142,7 @@ export async function render(el, ctx) {
             { label: 'Quiz', render: x => ui.num(x.quiz_used), cls: 'num' },
           ], d.ai_usage, { emptyText: 'No AI usage yet' }), { pad: false })}
           <div data-role="chats"></div></div>`;
-        mountList(panel.querySelector('[data-role=chats]'), sub, { type: 'ai_chats', fixed, syncUrl: false, title: 'AI tutor chats', search: false, perPage: 10, columns: [
+        mountList(panel.querySelector('[data-role=chats]'), sub, { type: 'ai_chats', noun: ['chat', 'chats'], fixed, syncUrl: false, title: 'AI tutor chats', search: false, perPage: 10, columns: [
           { label: 'Topic', render: x => ui.esc(x.topic) },
           { label: 'Msgs', render: x => ui.num(x.messages), cls: 'num' },
           { label: 'Updated', render: x => ui.stamp(x.updated_at, true), cls: 'nowrap' },
@@ -156,7 +156,7 @@ export async function render(el, ctx) {
         ], d.groups, { emptyText: 'Not in any group' }), { pad: false });
         break;
       case 'payments':
-        mountList(panel, sub, { type: 'payments', fixed, syncUrl: false, search: false, columns: [
+        mountList(panel, sub, { type: 'payments', noun: ['payment', 'payments'], fixed, syncUrl: false, search: false, columns: [
           { label: 'Order', render: x => `<code>${ui.esc(x.order_id)}</code>` },
           { label: 'Amount', render: x => ui.rupees(x.amount_paise), cls: 'num' },
           { label: 'Plan', render: x => ui.esc(x.plan) },

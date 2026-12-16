@@ -13,7 +13,7 @@ export async function render(el, ctx) {
   el.innerHTML = `${ui.pageHead('Inbox', 'Messages sent from the contact form on the website.')}<div data-role="list"></div>`;
 
   const list = mountList(el.querySelector('[data-role=list]'), ctx, {
-    type: 'contact',
+    type: 'contact', noun: ['message', 'messages'],
     search: 'Search name, email or message',
     filters: [
       { key: 'status', label: 'Status', default: 'new', options: [['', 'All messages'], ['new', 'New'], ['read', 'Read'], ['resolved', 'Resolved']] },
@@ -52,7 +52,7 @@ export async function render(el, ctx) {
 
 async function refreshBadge() {
   try {
-    const d = await api('/admin/list', { query: { type: 'contact', status: 'new', per_page: 1 } });
+    const d = await api('/admin/list', { query: { type: 'contact', noun: ['message', 'messages'], status: 'new', per_page: 1 } });
     setBadge('inbox', d.total);
   } catch (_) {}
 }

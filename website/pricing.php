@@ -34,6 +34,7 @@ $y = ic('check', 'yes'); $n = ic('x', 'no');
             <li><?= ic('check') ?>Everything in Free</li>
             <li><?= ic('check') ?><span>Mock tests of <strong>30–100</strong> questions with a full report</span></li>
             <li><?= ic('check') ?>Weak-topic report and a weekly AI study plan</li>
+              <li><?= ic('check') ?>AI question papers as PDF, with OMR sheet &amp; answer key</li>
             <li><?= ic('check') ?>Notes &amp; PDFs to flashcards, voice doubts</li>
             <li><?= ic('check') ?><span><strong>50</strong> AI chats, <strong>30</strong> AI decks and quizzes a day</span></li>
             <li><?= ic('check') ?>Pay once, no auto-renewal</li>
@@ -72,6 +73,8 @@ $y = ic('check', 'yes'); $n = ic('x', 'no');
             <tr><td>Mock test report</td><td>Score &amp; answers</td><td><b>Per-topic accuracy, time, what to revise</b></td></tr>
             <tr><td>Weak-topic report</td><td>Your weakest topic</td><td><b>Every topic</b></td></tr>
             <tr><td>Weekly AI study plan</td><td><?= $n ?></td><td><?= $y ?></td></tr>
+          <tr><td>AI question papers (PDF with OMR sheet &amp; answer key)</td><td><?= $n ?></td><td><b>10 / day</b></td></tr>
+          <tr><td>Download mock tests &amp; daily quiz as PDF</td><td><?= $n ?></td><td><?= $y ?></td></tr>
             <tr><td>Daily current-affairs quiz (UPSC/SSC)</td><td>3 questions</td><td><b>All 10 + explanations</b></td></tr>
             <tr><td class="group" colspan="3">AI (resets daily)</td></tr>
             <tr><td>AI tutor chats</td><td>10 / day</td><td><b>50 / day</b></td></tr>

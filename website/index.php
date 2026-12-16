@@ -73,7 +73,7 @@ page_start([
             ['users', 't-green', 'Study groups', 'Chat with your batch, share photos and run polls and AI quizzes.', '/features#groups'],
             ['book', 't-violet', 'Threads', 'A feed just for aspirants: strategies, doubts and notes, filtered by exam and topic.', '/features#threads'],
             ['partner', 't-cyan', 'Study partners', 'Find aspirants preparing for the same exam and keep each other accountable.', '/features#partners'],
-            ['clock', 't-rose', 'Timed mock tests', 'Real-feel tests with negative marking and a report that shows what to revise.', '/features#exam-prep'],
+            ['clock', 't-rose', 'Timed mock tests', 'Real-feel tests with negative marking, a report that shows what to revise, and a PDF to retake on paper.', '/features#exam-prep'],
             ['news', 't-blue', 'Daily current-affairs quiz', 'Ten fresh UPSC and SSC questions every day from national news.', '/features#exam-prep'],
             ['chart', 't-amber', 'Progress you can see', 'Every session saved with score and time. Track streaks and accuracy.', '/features#progress'],
         ] as [$icon, $tone, $h, $p, $href]): ?>
@@ -88,6 +88,56 @@ page_start([
     </div>
   </section>
 
+  <section class="soft" id="new">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="kicker">New in RevisionDeck</span>
+        <h2>Just added to the app</h2>
+        <p>Four big additions for serious preparation, from printable exam papers to a plan that keeps you on track.</p>
+      </div>
+      <div class="new-grid">
+        <?php foreach ([
+            ['file', 't-violet', 'AI question papers', true, 'Design a paper by topic, difficulty and marking. Get a print-ready PDF with an OMR sheet and answer key.', '/ai-tools#papers'],
+            ['book', 't-blue', 'Weekly AI study plan', true, 'A 7-day plan from your weak topics, sized to your study hours, renewed every week.', '/ai-tools#plan'],
+            ['trophy', 't-amber', 'Achievements & XP', false, 'Earn XP for every quiz and task, climb levels and unlock badges as your streak grows.', '/features#progress'],
+            ['chat', 't-green', 'Live chat upgrades', false, 'See who\'s typing and who\'s online. Edit, delete and search messages in groups and DMs.', '/features#groups'],
+        ] as [$icon, $tone, $h, $pro, $p, $href]): ?>
+        <a class="new-card reveal" href="<?= $href ?>">
+          <div class="ic <?= $tone ?>"><?= ic($icon) ?></div>
+          <h3><?= $h ?> <?= $pro ? '<span class="badge-pro">PRO</span>' : '<span class="badge-new">NEW</span>' ?></h3>
+          <p><?= $p ?></p>
+          <span class="more">Learn more <?= ic('arrow') ?></span>
+        </a>
+        <?php endforeach; ?>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="split reveal">
+        <div>
+          <span class="kicker">Question papers · Pro</span>
+          <h3>Practise like it's exam day</h3>
+          <p>Pick your topics, the number of questions and the marking scheme. AI writes a full paper with sections, and you get a clean PDF to print, time yourself and check with the answer key.</p>
+          <?= ticks(['10 to 100 questions in English, Hindi or Hinglish', 'Negative marking, sections and time allowed', 'OMR sheet, answer key and solutions', 'Download mock tests and the daily quiz as PDF too']) ?>
+          <a class="more" href="/ai-tools#papers">How question papers work <?= ic('arrow') ?></a>
+        </div>
+        <div class="split-art panel">
+          <div class="paper" aria-hidden="true">
+            <div class="paper-band"><small>GATE CSE</small><b>Practice Paper 1</b><span>PRACTICE<br>PAPER</span></div>
+            <div class="paper-info"><div><small>TIME</small>90 min</div><div><small>MAX MARKS</small>150</div><div><small>QUESTIONS</small>75</div><div><small>MARKING</small>+2 / −0.67</div></div>
+            <div class="paper-sec">SECTION A <b>Operating Systems</b></div>
+            <div class="paper-q"><b>1.</b> Which condition is NOT necessary for a deadlock?
+              <div class="opts"><span>(a) Mutual exclusion</span><span>(b) Hold and wait</span><span>(c) Preemption</span><span>(d) Circular wait</span></div></div>
+            <div class="paper-q"><b>2.</b> Time complexity of building a binary heap of n elements?
+              <div class="opts"><span>(a) O(n)</span><span>(b) O(n log n)</span><span>(c) O(log n)</span><span>(d) O(n²)</span></div></div>
+            <div class="paper-omr"><?php for ($i = 1; $i <= 5; $i++): ?><div><b><?= $i ?></b><i class="<?= $i === 2 ? 'f' : '' ?>"></i><i></i><i class="<?= $i % 2 ? 'f' : '' ?>"></i><i class="<?= $i === 4 ? 'f' : '' ?>"></i></div><?php endfor; ?></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
   <section class="soft">
     <div class="wrap">
       <div class="section-head reveal">

@@ -65,6 +65,10 @@ const P = {
   book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5V22h16"/>',
   ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+  next: '<path d="m9 18 6-6-6-6"/>',
+  first: '<path d="m17 18-6-6 6-6"/><path d="M7 6v12"/>',
+  last: '<path d="m7 18 6-6-6-6"/><path d="M17 6v12"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
 };
 export const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] || ''}</svg>`;
 
@@ -152,15 +156,46 @@ export function barChart(data, { height = 230, label = 'value' } = {}) {
   return `<div class="chart">${svg}</svg></div>`;
 }
 
-export function pager(total, page, perPage) {
-  const pages = Math.max(1, Math.ceil(total / perPage));
-  const from = total ? (page - 1) * perPage + 1 : 0, to = Math.min(total, page * perPage);
-  return `<div class="pager"><span>${num(from)}–${num(to)} of ${num(total)}</span><div class="btns">
-    <button class="btn btn-sm" data-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}>${icon('back')} Prev</button>
-    <span style="align-self:center;padding:0 6px">Page ${page} / ${pages}</span>
-    <button class="btn btn-sm" data-page="${page + 1}" ${page >= pages ? 'disabled' : ''}>Next</button></div></div>`;
+/** Page numbers to show: 1 … 4 5 [6] 7 8 … 20 */
+function pageList(page, pages) {
+  const want = new Set([1, pages, page - 1, page, page + 1]);
+  if (page <= 3) [2, 3, 4].forEach(p => want.add(p));
+  if (page >= pages - 2) [pages - 1, pages - 2, pages - 3].forEach(p => want.add(p));
+  const list = [...want].filter(p => p >= 1 && p <= pages).sort((a, b) => a - b);
+  const out = [];
+  list.forEach((p, i) => { if (i && p - list[i - 1] > 1) out.push('…'); out.push(p); });
+  return out;
 }
 
+export function pager(total, page, perPage, { sizes = [10, 25, 50, 100] } = {}) {
+  const pages = Math.max(1, Math.ceil(total / perPage));
+  const from = total ? (page - 1) * perPage + 1 : 0, to = Math.min(total, page * perPage);
+  const sizeOpts = [...new Set([...sizes, perPage])].sort((a, b) => a - b);
+  const btn = (p, label, { disabled = false, cls = '', title = '' } = {}) =>
+    `<button type="button" class="pg ${cls}" data-page="${p}" ${disabled ? 'disabled' : ''} ${title ? `title="${title}" aria-label="${title}"` : ''}>${label}</button>`;
+  return `<div class="pager">
+    <div class="pager-info">Showing <b>${num(from)}–${num(to)}</b> of <b>${num(total)}</b></div>
+    <nav class="pager-pages" aria-label="Pagination">
+      ${btn(1, icon('first'), { disabled: page <= 1, title: 'First page' })}
+      ${btn(page - 1, icon('back'), { disabled: page <= 1, title: 'Previous page' })}
+      ${pageList(page, pages).map(p => p === '…' ? '<span class="pg-gap">…</span>'
+        : btn(p, num(p), { cls: p === page ? 'on' : '', title: `Page ${p}` })).join('')}
+      ${btn(page + 1, icon('next'), { disabled: page >= pages, title: 'Next page' })}
+      ${btn(pages, icon('last'), { disabled: page >= pages, title: 'Last page' })}
+    </nav>
+    <div class="pager-tools">
+      <label>Rows <select data-role="per" aria-label="Rows per page">${sizeOpts.map(s => `<option value="${s}" ${s === perPage ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+      ${pages > 5 ? `<label>Go to <input type="number" data-role="jump" min="1" max="${pages}" placeholder="${page}" aria-label="Go to page"></label>` : ''}
+    </div>
+  </div>`;
+}
+
+/** Placeholder rows shown while a table loads. */
+export function skeletonRows(cols, rows = 6) {
+  const c = Math.max(2, Math.min(cols, 7));
+  return `<div class="table-wrap"><table class="sk-table"><tbody>${Array.from({ length: rows }, () =>
+    `<tr>${Array.from({ length: c }, (_, i) => `<td><div class="skeleton" style="height:${i ? 12 : 30}px;width:${i ? 40 + ((i * 37) % 50) : 100}%"></div></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
 // ---------- overlays (DOM) ----------
 export function toast(msg, kind = '') {
   const t = document.createElement('div');
