@@ -44,17 +44,23 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   Future<void> _load() async {
     try {
-      final res = await context.read<ApiService>().get('/notifications/list');
-      if (!mounted) return;
-      final data = res.data['data'] as Map;
-      setState(() {
-        _items = (data['items'] as List)
-            .map((j) => AppNotification.fromJson(Map<String, dynamic>.from(j as Map)))
-            .toList();
-        _error = null;
-        _loading = false;
-      });
-      NotificationService.instance.unread.value = (data['unread'] as num?)?.toInt() ?? 0;
+      await loadWithCache(
+        context.read<ApiService>(),
+        showCached: () => mounted && _loading,
+        load: (a) => a.get('/notifications/list'),
+        apply: (res, fromCache) {
+          if (!mounted) return;
+          final data = res.data['data'] as Map;
+          setState(() {
+            _items = (data['items'] as List)
+                .map((j) => AppNotification.fromJson(Map<String, dynamic>.from(j as Map)))
+                .toList();
+            _error = null;
+            _loading = false;
+          });
+          if (!fromCache) NotificationService.instance.unread.value = (data['unread'] as num?)?.toInt() ?? 0;
+        },
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() {

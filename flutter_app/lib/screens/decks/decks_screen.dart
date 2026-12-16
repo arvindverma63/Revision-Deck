@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart' show Response;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../services/api_service.dart';
@@ -48,21 +49,29 @@ class _DecksScreenState extends State<DecksScreen> with SingleTickerProviderStat
   Future<void> _load() async {
     try {
       final api = context.read<ApiService>();
-      final results = await Future.wait([
-        api.get('/decks/list', params: {'type': 'mine'}),
-        api.get('/decks/list', params: {'type': 'public'}),
-        api.get('/boxes/list', params: {'filter': 'mine'}),
-        api.get('/boxes/list', params: {'filter': 'public'}),
-      ]);
+      // Saved decks appear instantly (and offline); the server's answer replaces them.
+      await loadWithCache<List<Response>>(
+        api,
+        showCached: () => mounted && _loading,
+        load: (a) => Future.wait([
+          a.get('/decks/list', params: {'type': 'mine'}),
+          a.get('/decks/list', params: {'type': 'public'}),
+          a.get('/boxes/list', params: {'filter': 'mine'}),
+          a.get('/boxes/list', params: {'filter': 'public'}),
+        ]),
+        apply: (results, _) {
+          if (!mounted) return;
+          setState(() {
+            _mine = (results[0].data['data'] as List).map((j) => DeckModel.fromJson(j)).toList();
+            _public = (results[1].data['data'] as List).map((j) => DeckModel.fromJson(j)).toList();
+            _myBoxes = (results[2].data['data'] as List).map((j) => DeckBoxModel.fromJson(j)).toList();
+            _publicBoxes = (results[3].data['data'] as List).map((j) => DeckBoxModel.fromJson(j)).toList();
+            _error = null;
+            _loading = false;
+          });
+        },
+      );
       if (!mounted) return;
-      setState(() {
-        _mine = (results[0].data['data'] as List).map((j) => DeckModel.fromJson(j)).toList();
-        _public = (results[1].data['data'] as List).map((j) => DeckModel.fromJson(j)).toList();
-        _myBoxes = (results[2].data['data'] as List).map((j) => DeckBoxModel.fromJson(j)).toList();
-        _publicBoxes = (results[3].data['data'] as List).map((j) => DeckBoxModel.fromJson(j)).toList();
-        _error = null;
-        _loading = false;
-      });
       // Streak for the overview card; cached by ApiService, failures are non-fatal.
       api.me().then((me) {
         if (mounted) setState(() => _streak = (me['streak'] as num?)?.toInt() ?? 0);

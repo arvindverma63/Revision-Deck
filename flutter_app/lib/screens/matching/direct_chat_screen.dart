@@ -53,12 +53,11 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   // Replies
   final _scroll = ScrollController();
   final _inputFocus = FocusNode();
-  final Map<int, GlobalKey> _msgKeys = {};
+  final _anchors = ChatAnchors();
   MessageReply? _replyTo;
   int? _highlightId;
   Timer? _highlightTimer;
 
-  GlobalKey _keyFor(int id) => _msgKeys.putIfAbsent(id, GlobalKey.new);
 
   void _startReply(GroupMessage m) {
     if (m.pending || m.id <= 0) return;
@@ -72,7 +71,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       showTgSnack(context, 'The original message is no longer loaded');
       return;
     }
-    final found = await scrollToChatMessage(_scroll, _keyFor(id));
+    final found = await scrollToChatMessage(_scroll, () => _anchors.contextOf(id));
     if (!found || !mounted) return;
     setState(() => _highlightId = id);
     _highlightTimer?.cancel();
@@ -122,6 +121,25 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       _error = null;
     });
 
+    // Saved messages show instantly (and offline) while the server is asked.
+    var showingSaved = false;
+    if (_messages.isEmpty) {
+      try {
+        final saved = await _chat.fetchDmMessages(api.cacheOnly, widget.peer.id);
+        if (mounted && _messages.isEmpty && saved.messages.isNotEmpty) {
+          setState(() {
+            _messages = GroupMessage.applyReactions(saved.messages, saved.reactions,
+                fromId: _windowStart(saved.activeIds));
+            _receipts = saved.receipts;
+            _presence = saved.presence;
+            _isMuted = saved.isMuted;
+            _loading = false;
+          });
+          showingSaved = true;
+        }
+      } catch (_) {}
+    }
+
     if (myUid.isNotEmpty) {
       await _chat.subscribeToDm(myUid, widget.peer.id);
       _fcmSub ??= _chat.dmRealtimeEvents(myUid, widget.peer.id).listen(_onRealtime);
@@ -131,8 +149,10 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       final res = await _chat.fetchDmMessages(api, widget.peer.id);
       if (!mounted) return;
       setState(() {
+        // The server's list replaces saved messages (some may have been deleted); keep unsent ones.
+        final base = showingSaved ? _messages.where((m) => m.pending).toList() : _messages;
         _messages = GroupMessage.applyReactions(
-          GroupMessage.mergeMessages(_messages, res.messages),
+          GroupMessage.mergeMessages(base, res.messages),
           res.reactions,
           fromId: _windowStart(res.activeIds),
         );
@@ -146,6 +166,10 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       _startPollTimer();
     } catch (e) {
       if (!mounted) return;
+      if (showingSaved) {
+        _startPollTimer(); // keep the saved messages; polling picks up once the network is back
+        return;
+      }
       setState(() {
         _loading = false;
         _error = apiErrorMessage(e);
@@ -916,6 +940,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       reverse: true,
       padding: EdgeInsets.fromLTRB(8, 8, 8, bottomInset),
       itemCount: reversed.length,
+      findChildIndexCallback: chatRowIndexFinder(reversed),
       itemBuilder: (_, i) {
         final m = reversed[i];
         final newer = i > 0 ? reversed[i - 1] : null;
@@ -924,8 +949,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
         final lastOfRun = newer == null || newer.userId != m.userId;
         final showDate = older == null || !isSameDay(older.createdAt, m.createdAt);
 
-        return Column(
-          key: m.id > 0 ? _keyFor(m.id) : null,
+        final row = Column(
           children: [
             if (showDate) TgDatePill(formatDay(m.createdAt)),
             TgSwipeToReply(
@@ -964,6 +988,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
               ),
           ],
         );
+        return ChatAnchor(key: ValueKey<int>(m.id), anchors: _anchors, id: m.id, child: row);
       },
     );
   }

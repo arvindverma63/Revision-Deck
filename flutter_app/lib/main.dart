@@ -9,6 +9,8 @@ import 'services/api_service.dart';
 import 'services/notification_service.dart';
 import 'screens/splash_screen.dart';
 import 'screens/blocked_screen.dart';
+import 'widgets/offline_banner.dart';
+import 'widgets/chat_wallpaper.dart';
 import 'app_theme.dart';
 
 @pragma('vm:entry-point')
@@ -27,6 +29,7 @@ void main() async {
   await ApiService.loadTestMode();
   await ThemeController.load();
   await ThemeController.loadDensity();
+  await ChatWallpaperController.load();
   try {
     await NotificationService.instance.init();
   } catch (_) {
@@ -73,7 +76,7 @@ class RevisionDeckApp extends StatelessWidget {
                   valueListenable: ApiService.blocked,
                   builder: (_, blocked, __) => Stack(
                     children: [
-                      child!,
+                      OfflineBanner(child: child!),
                       if (blocked != null)
                         Positioned.fill(child: BlockedScreen(message: blocked, navigatorKey: _navigatorKey)),
                     ],

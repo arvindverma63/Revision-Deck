@@ -53,6 +53,7 @@ function mockSummary(array $row): array {
         'time_taken_sec' => $submitted ? (int) $row['time_taken_sec'] : null,
         'created_at'     => mockIso($row['created_at']),
         'submitted_at'   => mockIso($row['submitted_at']),
+        'retake_of'      => isset($row['retake_of']) ? (int) $row['retake_of'] : null,
         'ends_at'        => gmdate('Y-m-d\TH:i:s\Z', strtotime($row['created_at'] . ' UTC') + (int) $row['duration_sec']),
     ];
 }

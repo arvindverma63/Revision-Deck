@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_theme.dart';
+import '../services/api_cache.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import 'onboarding/onboarding_screen.dart';
@@ -16,6 +17,7 @@ class BlockedScreen extends StatelessWidget {
     await ApiService.setDemoSession(null);
     await ApiService.setTestMode(false);
     ApiService.clearSession();
+    await ApiCache.clear(); // saved data belongs to this account
     try {
       await AuthService().signOut();
     } catch (_) {}

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -5,6 +7,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/ai_quota.dart';
 import '../models/aspirant_profile.dart';
+import 'api_cache.dart';
 
 class ApiService {
   final Dio _dio = Dio(BaseOptions(
@@ -13,10 +16,58 @@ class ApiService {
   ));
 
   ApiService() {
+    if (!_watchingOffline) {
+      _watchingOffline = true;
+      offline.addListener(_onOfflineChanged);
+    }
     _dio.interceptors.add(InterceptorsWrapper(onError: (e, handler) {
       noteBlocked(e.response?.statusCode, e.response?.data);
       handler.next(e);
     }));
+  }
+
+  /// True while the server can't be reached; screens then show saved data and the app shows a banner.
+  static final ValueNotifier<bool> offline = ValueNotifier<bool>(false);
+
+  static bool isOfflineError(Object e) =>
+      e is DioException &&
+      e.response == null &&
+      (e.type == DioExceptionType.connectionError ||
+          e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.sendTimeout ||
+          e.type == DioExceptionType.unknown);
+
+  /// A view of this service that answers reads only from data saved on the phone (no network).
+  /// Pass it to the same loader a screen uses, to draw saved data instantly before the real request.
+  ApiService get cacheOnly => _CacheOnlyApi();
+
+  static bool _watchingOffline = false;
+  static Timer? _reconnectTimer;
+
+  /// While offline, checks the server's health page every few seconds so the app notices the
+  /// connection is back even if no screen asks for anything, then refreshes the deck lists.
+  static void _onOfflineChanged() {
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    if (!offline.value) return;
+    final probe = Dio(BaseOptions(
+      connectTimeout: const Duration(seconds: 6),
+      receiveTimeout: const Duration(seconds: 6),
+    ));
+    var busy = false;
+    _reconnectTimer = Timer.periodic(const Duration(seconds: 8), (_) async {
+      if (busy) return;
+      busy = true;
+      try {
+        await probe.get(_baseUrl.replaceFirst(RegExp(r'/api$'), '/health'));
+        offline.value = false; // cancels this timer through the listener
+        decksChanged.value++;
+      } catch (_) {
+      } finally {
+        busy = false;
+      }
+    });
   }
 
   /// Set when the server says this account was blocked by an admin; the app then shows a blocked screen.
@@ -95,6 +146,7 @@ class ApiService {
 
   static void clearSession() {
     blocked.value = null;
+    offline.value = false;
     _me = null;
     _aspirant = null;
     _aspirantLoaded = false;
@@ -132,14 +184,38 @@ class ApiService {
     await setDemoSession(token, uid);
   }
 
+  /// GET with offline support: a successful answer is saved on the phone; when the server can't be
+  /// reached the last saved answer is returned instead (its `extra['fromCache']` is true).
   Future<Response> get(String endpoint, {Map<String, dynamic>? params}) async {
-    final token = await _getToken();
-    return _dio.get(
-      '$_baseUrl$endpoint',
-      queryParameters: params,
-      options: Options(headers: {'Authorization': 'Bearer $token'}),
-    );
+    final key = ApiCache.keyFor(currentUid, endpoint, params);
+    final url = '$_baseUrl$endpoint';
+    try {
+      final token = await _getToken();
+      final res = await _dio.get(
+        url,
+        queryParameters: params,
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      offline.value = false;
+      if (key != null) ApiCache.write(key, res.data);
+      return res;
+    } catch (e) {
+      // getIdToken also fails offline once the sign-in token needs refreshing.
+      final noNetwork = isOfflineError(e) || (e is FirebaseAuthException && e.code == 'network-request-failed');
+      if (!noNetwork) rethrow;
+      offline.value = true;
+      final hit = key == null ? null : await ApiCache.read(key);
+      if (hit == null) rethrow;
+      return _cachedResponse(url, params, hit);
+    }
   }
+
+  static Response _cachedResponse(String url, Map<String, dynamic>? params, CachedBody hit) => Response(
+        requestOptions: RequestOptions(path: url, queryParameters: params),
+        data: hit.data,
+        statusCode: 200,
+        extra: {'fromCache': true, 'savedAt': hit.savedAt},
+      );
 
   Future<Response> post(String endpoint, Map<String, dynamic> data) async {
     final token = await _getToken();
@@ -234,6 +310,59 @@ class ApiService {
     await post('/profile/aspirant', profile.toJson());
     _aspirant = profile.copy();
     _aspirantLoaded = true;
+  }
+}
+
+/// Thrown by [ApiService.cacheOnly] when nothing is saved for a request.
+class CacheMiss implements Exception {
+  const CacheMiss();
+}
+
+class _CacheOnlyApi extends ApiService {
+  @override
+  Future<Response> get(String endpoint, {Map<String, dynamic>? params}) async {
+    final key = ApiCache.keyFor(ApiService.currentUid, endpoint, params);
+    final hit = key == null ? null : await ApiCache.read(key);
+    if (hit == null) throw const CacheMiss();
+    return ApiService._cachedResponse('${ApiService._baseUrl}$endpoint', params, hit);
+  }
+
+  @override
+  Future<Response> post(String endpoint, Map<String, dynamic> data) async => throw const CacheMiss();
+
+  @override
+  Future<Response> postMultipart(String endpoint, FormData data,
+          {ProgressCallback? onSendProgress, CancelToken? cancelToken}) async =>
+      throw const CacheMiss();
+}
+
+/// Draws saved data first, then fresh data from the server.
+///
+/// [load] is the screen's normal loader; it runs once against [ApiService.cacheOnly] (only if
+/// [showCached] says the screen is still empty) and once against the real service. [apply] gets
+/// each result. Errors from the cached pass are ignored; errors from the real pass are rethrown
+/// unless saved data is already showing (then the screen just keeps it).
+Future<void> loadWithCache<T>(
+  ApiService api, {
+  required Future<T> Function(ApiService api) load,
+  required void Function(T value, bool fromCache) apply,
+  bool Function()? showCached,
+}) async {
+  var shownCached = false;
+  if (showCached?.call() ?? true) {
+    try {
+      final cached = await load(api.cacheOnly);
+      if (showCached?.call() ?? true) {
+        apply(cached, true);
+        shownCached = true;
+      }
+    } catch (_) {}
+  }
+  try {
+    apply(await load(api), false);
+  } catch (e) {
+    if (shownCached && ApiService.isOfflineError(e)) return;
+    rethrow;
   }
 }
 

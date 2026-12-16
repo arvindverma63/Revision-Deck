@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'cached_image.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:provider/provider.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
@@ -9,11 +10,12 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app_theme.dart';
 import '../models/ai_quota.dart';
 import '../models/group_message_model.dart'
-    show ChatPresence, MessageReaction, MessageReply, MessageStatus;
+    show ChatPresence, GroupMessage, MessageReaction, MessageReply, MessageStatus;
 import '../models/social_models.dart' show kUrlRegex;
 import '../services/api_service.dart';
 import 'pro_widgets.dart';
 import 'tg_widgets.dart';
+import 'chat_wallpaper.dart';
 
 const _kMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -144,20 +146,9 @@ class TgChatBackground extends StatelessWidget {
   final Widget child;
   const TgChatBackground({super.key, required this.child});
 
+  /// The chat wallpaper chosen in Settings → Chat wallpaper.
   @override
-  Widget build(BuildContext context) {
-    final c = context.tg;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [c.chatBgTop, c.chatBgBottom],
-        ),
-      ),
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) => ChatWallpaperView(child: child);
 }
 
 class TgDatePill extends StatelessWidget {
@@ -671,7 +662,7 @@ class TgReplyQuote extends StatelessWidget {
                 ),
               ),
               if (reply.imageUrl != null && !reply.isPoll)
-                Image.network(reply.imageUrl!, width: 44, fit: BoxFit.cover,
+                cachedImage(reply.imageUrl!, width: 44, fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => const SizedBox(width: 0)),
             ],
           ),
@@ -695,15 +686,20 @@ class TgSwipeToReply extends StatefulWidget {
 class _TgSwipeToReplyState extends State<TgSwipeToReply> with SingleTickerProviderStateMixin {
   static const _threshold = 64.0;
   static const _max = 90.0;
-  late final AnimationController _back =
+  // Created on first swipe only: most rows are never swiped, and creating it lazily inside
+  // dispose() (as scrolling removes rows) threw "deactivated widget's ancestor" errors.
+  AnimationController? _backCtl;
+  AnimationController get _back => _backCtl ??=
       AnimationController(vsync: this, duration: const Duration(milliseconds: 220))
-        ..addListener(() => setState(() => _dx = _from * (1 - Curves.easeOut.transform(_back.value))));
+        ..addListener(() {
+          if (mounted) setState(() => _dx = _from * (1 - Curves.easeOut.transform(_backCtl!.value)));
+        });
   double _dx = 0;
   double _from = 0;
   bool _armed = false;
 
   void _update(DragUpdateDetails d) {
-    if (_back.isAnimating) _back.stop();
+    if (_backCtl?.isAnimating ?? false) _backCtl!.stop();
     setState(() {
       _dx = (_dx + d.delta.dx).clamp(0.0, _max);
       // Resistance past the threshold.
@@ -757,7 +753,7 @@ class _TgSwipeToReplyState extends State<TgSwipeToReply> with SingleTickerProvid
 
   @override
   void dispose() {
-    _back.dispose();
+    _backCtl?.dispose();
     super.dispose();
   }
 }
@@ -808,7 +804,7 @@ class TgReplyBar extends StatelessWidget {
               padding: const EdgeInsets.only(left: 6),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(6),
-                child: Image.network(reply.imageUrl!, width: 36, height: 36, fit: BoxFit.cover,
+                child: cachedImage(reply.imageUrl!, width: 36, height: 36, fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => const SizedBox.shrink()),
               ),
             ),
@@ -825,9 +821,67 @@ class TgReplyBar extends StatelessWidget {
 
 /// Scrolls a reversed chat list until the message with [key] is built, then centres it.
 /// Older messages sit at larger offsets in a reversed list, so it pages upward.
-Future<bool> scrollToChatMessage(ScrollController controller, GlobalKey key) async {
+/// Remembers where each message row is on screen, for jump-to-reply.
+///
+/// Chat rows used to carry a GlobalKey each; in a lazily built list whose rows shift every time a
+/// message, reaction or receipt arrives, that caused "Duplicate GlobalKey" crashes while scrolling.
+/// Rows now use plain ValueKeys and register their context here instead.
+class ChatAnchors {
+  final Map<int, BuildContext> _contexts = {};
+
+  BuildContext? contextOf(int id) {
+    final c = _contexts[id];
+    return (c != null && c.mounted) ? c : null;
+  }
+}
+
+/// Registers [child]'s context under message [id] while it is on screen.
+class ChatAnchor extends StatefulWidget {
+  final ChatAnchors anchors;
+  final int id;
+  final Widget child;
+  const ChatAnchor({super.key, required this.anchors, required this.id, required this.child});
+
+  @override
+  State<ChatAnchor> createState() => _ChatAnchorState();
+}
+
+class _ChatAnchorState extends State<ChatAnchor> {
+  @override
+  void initState() {
+    super.initState();
+    widget.anchors._contexts[widget.id] = context;
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatAnchor old) {
+    super.didUpdateWidget(old);
+    if (old.id != widget.id || old.anchors != widget.anchors) {
+      if (identical(old.anchors._contexts[old.id], context)) old.anchors._contexts.remove(old.id);
+      widget.anchors._contexts[widget.id] = context;
+    }
+  }
+
+  @override
+  void dispose() {
+    if (identical(widget.anchors._contexts[widget.id], context)) widget.anchors._contexts.remove(widget.id);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Finds a list row's index from its ValueKey(message id), so rows keep their state when messages
+/// are inserted above them instead of being rebuilt at the wrong position.
+int? Function(Key) chatRowIndexFinder(List<GroupMessage> rows) {
+  final byId = {for (var i = 0; i < rows.length; i++) rows[i].id: i};
+  return (key) => key is ValueKey<int> ? byId[key.value] : null;
+}
+
+Future<bool> scrollToChatMessage(ScrollController controller, BuildContext? Function() find) async {
   for (var i = 0; i < 40; i++) {
-    final ctx = key.currentContext;
+    final ctx = find();
     if (ctx != null && ctx.mounted) {
       await Scrollable.ensureVisible(ctx, alignment: 0.5, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
       return true;
@@ -1832,7 +1886,7 @@ class ChatBubbleImage extends StatelessWidget {
       );
     } else if (imageUrl != null) {
       final cacheW = (maxWidth * MediaQuery.devicePixelRatioOf(context)).round().clamp(300, 1200);
-      img = Image.network(
+      img = cachedImage(
         imageUrl!,
         width: maxWidth,
         height: 200,
@@ -1890,7 +1944,7 @@ class _FullImageDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final child = localPath != null && !kIsWeb
         ? Image.file(File(localPath!), fit: BoxFit.contain)
-        : Image.network(imageUrl!, fit: BoxFit.contain);
+        : cachedImage(imageUrl!, fit: BoxFit.contain);
     return Dialog.fullscreen(
       backgroundColor: Colors.black,
       child: Stack(

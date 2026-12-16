@@ -106,6 +106,7 @@ match (true) {
     $uri === '/api/ai/transcribe'              && $method === 'POST' => require 'api/ai/transcribe.php',
     $uri === '/api/mock/create'                && $method === 'POST' => require 'api/mock/create.php',
     $uri === '/api/mock/submit'                && $method === 'POST' => require 'api/mock/submit.php',
+    $uri === '/api/mock/retake'                && $method === 'POST' => require 'api/mock/retake.php',
     $uri === '/api/mock/get'                   && $method === 'GET'  => require 'api/mock/get.php',
     $uri === '/api/mock/list'                  && $method === 'GET'  => require 'api/mock/list.php',
     $uri === '/api/insights/report'            && $method === 'GET'  => require 'api/insights/report.php',

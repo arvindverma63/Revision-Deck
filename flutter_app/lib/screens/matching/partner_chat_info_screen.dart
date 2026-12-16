@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/cached_image.dart';
 import 'package:provider/provider.dart';
 import '../../app_theme.dart';
 import '../../models/group_message_model.dart';
@@ -124,7 +125,7 @@ class _PartnerChatInfoScreenState extends State<PartnerChatInfoScreen> with Sing
           children: [
             Center(
               child: InteractiveViewer(
-                child: Image.network(url, fit: BoxFit.contain),
+                child: cachedImage(url, fit: BoxFit.contain),
               ),
             ),
             Positioned(
@@ -295,7 +296,7 @@ class _PartnerChatInfoScreenState extends State<PartnerChatInfoScreen> with Sing
           onTap: () => _openImageViewer(m),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(6),
-            child: Image.network(m.imageUrl!, fit: BoxFit.cover),
+            child: cachedImage(m.imageUrl!, fit: BoxFit.cover),
           ),
         );
       },

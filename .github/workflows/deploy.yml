@@ -28,9 +28,31 @@ jobs:
             echo "==> DB_HOST=$DB_HOST"
 
             TMP_TAR="/tmp/revision-main.tar.gz"
-            curl -sL https://github.com/arvindverma63/Revision-Deck/archive/refs/heads/main.tar.gz -o "$TMP_TAR"
+            TMP_SRC="/tmp/revision-main-src"
+            curl -sfL https://github.com/arvindverma63/Revision-Deck/archive/refs/heads/main.tar.gz -o "$TMP_TAR" \
+              || { echo "==> DOWNLOAD FAILED, nothing changed"; exit 1; }
+            rm -rf "$TMP_SRC"; mkdir -p "$TMP_SRC"
+            tar -xzf "$TMP_TAR" -C "$TMP_SRC" --strip-components=1
 
-            MIGRATED=0
+            # Database first: new code may need new columns, so the live site must never run
+            # ahead of the database. If the database can't be reached, stop before touching any files.
+            MYSQL="mysql -h $DB_HOST -u u527601478_revision -p$DB_PASS u527601478_revision"
+            COUNT=$($MYSQL -N -s -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='u527601478_revision';") \
+              || { echo "==> DATABASE UNREACHABLE, nothing deployed"; rm -rf "$TMP_SRC" "$TMP_TAR"; exit 1; }
+            echo "==> existing tables: $COUNT"
+            if [ "$COUNT" -eq 0 ]; then
+              $MYSQL < "$TMP_SRC/schema.sql" && echo "==> schema imported"
+            else
+              echo "==> schema already present, skipping import"
+            fi
+            # Migrations are idempotent; --force keeps going past statements that are already applied.
+            {
+              cat "$TMP_SRC"/backend/migrations/*.sql
+              echo "INSERT IGNORE INTO users (id, name, phone, exam, target_year, city) VALUES ('test_user_rd_2026', 'Test User Dev', '+919999999999', 'GATE', 2027, 'Mumbai');"
+            } | $MYSQL --force
+            echo "==> migrations applied: $(ls "$TMP_SRC"/backend/migrations/*.sql | wc -l) files; test user seeded"
+            rm -rf "$TMP_SRC"
+
             deploy_target() {
               local WEBROOT="$1"
               local APP_URL="$2"
@@ -56,22 +78,6 @@ jobs:
               # Write .env (not in git so must be created here)
               printf "DB_HOST=$DB_HOST\nDB_PORT=3306\nDB_NAME=u527601478_revision\nDB_USER=u527601478_revision\nDB_PASS=$DB_PASS\nFIREBASE_PROJECT_ID=revision-8f4f9\nGEMINI_API_KEY=$GEMINI_API_KEY\nGROQ_API_KEY=$GROQ_API_KEY\nAPP_URL=$APP_URL\nJWT_SECRET=$JWT_SECRET\nFIREBASE_SERVICE_ACCOUNT_B64=$FIREBASE_SERVICE_ACCOUNT_B64\nIMGBB_API_KEY=$IMGBB_API_KEY\nRAZORPAY_KEY_ID=$RAZORPAY_KEY_ID\nRAZORPAY_KEY_SECRET=$RAZORPAY_KEY_SECRET\nADMIN_PASSWORD=$ADMIN_PASSWORD\n" > "$BACKEND/.env"
               echo "==> .env written for $APP_URL"
-
-              if [ "$MIGRATED" -eq 0 ]; then
-                MIGRATED=1
-                MYSQL="mysql -h $DB_HOST -u u527601478_revision -p$DB_PASS u527601478_revision"
-                COUNT=$($MYSQL -N -s -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='u527601478_revision';")
-                echo "==> existing tables: $COUNT"
-                if [ "$COUNT" -eq 0 ]; then
-                  $MYSQL < "$WEBROOT/schema.sql" && echo "==> schema imported"
-                else
-                  echo "==> schema already present, skipping import"
-                fi
-                {
-                  cat "$BACKEND"/migrations/*.sql
-                  echo "INSERT IGNORE INTO users (id, name, phone, exam, target_year, city) VALUES ('test_user_rd_2026', 'Test User Dev', '+919999999999', 'GATE', 2027, 'Mumbai');"
-                } | $MYSQL --force && echo "==> migrations applied: $(ls "$BACKEND"/migrations/*.sql | wc -l) files; test user seeded"
-              fi
 
               echo "==> $WEBROOT root check:"; ls -la "$WEBROOT" | head -20
             }

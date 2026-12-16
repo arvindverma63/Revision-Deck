@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../widgets/cached_image.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -212,7 +213,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> with SingleTickerProv
         backgroundColor: Colors.black,
         child: Stack(
           children: [
-            Center(child: InteractiveViewer(child: Image.network(item.imageUrl, fit: BoxFit.contain))),
+            Center(child: InteractiveViewer(child: cachedImage(item.imageUrl, fit: BoxFit.contain))),
             Positioned(
               top: 12,
               right: 12,
@@ -762,7 +763,7 @@ class _MediaTab extends StatelessWidget {
         onTap: () => onTap(items[i]),
         child: Container(
           color: context.tg.bg,
-          child: Image.network(
+          child: cachedImage(
             items[i].thumbUrl,
             fit: BoxFit.cover,
             cacheWidth: thumbCachePx,

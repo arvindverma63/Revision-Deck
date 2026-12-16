@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'cached_image.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../app_theme.dart';
@@ -64,7 +65,7 @@ class TgAvatar extends StatelessWidget {
             height: size,
             child: ClipRRect(
               borderRadius: square ? BorderRadius.circular(size * 0.28) : BorderRadius.circular(size),
-              child: Image.network(
+              child: cachedImage(
                 imageUrl!,
                 width: size,
                 height: size,

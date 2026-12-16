@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart' show Response;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../services/api_service.dart';
@@ -39,13 +40,20 @@ class _GroupsScreenState extends State<GroupsScreen> {
   Future<void> _load() async {
     final api = context.read<ApiService>();
     try {
-      final res = await api.get('/groups/list');
+      await loadWithCache<Response>(
+        api,
+        showCached: () => mounted && _loading,
+        load: (a) => a.get('/groups/list'),
+        apply: (res, _) {
+          if (!mounted) return;
+          setState(() {
+            _groups = (res.data['data'] as List).map((j) => GroupModel.fromJson(j)).toList();
+            _error = null;
+            _loading = false;
+          });
+        },
+      );
       if (!mounted) return;
-      setState(() {
-        _groups = (res.data['data'] as List).map((j) => GroupModel.fromJson(j)).toList();
-        _error = null;
-        _loading = false;
-      });
       _loadStories(api);
     } catch (e) {
       if (!mounted) return;

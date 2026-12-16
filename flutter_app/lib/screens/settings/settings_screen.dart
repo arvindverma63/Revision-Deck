@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../models/ai_quota.dart';
+import '../../services/api_cache.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/chat_service.dart';
@@ -11,6 +12,8 @@ import '../prep/prep_widgets.dart';
 import '../../widgets/pro_widgets.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
+import '../../widgets/chat_wallpaper.dart';
+import 'chat_wallpaper_screen.dart';
 import '../../widgets/story_widgets.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../onboarding/vibe_check_screen.dart';
@@ -140,6 +143,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await ApiService.setDemoSession(null);
     await ApiService.setTestMode(false);
     ApiService.clearSession();
+    await ApiCache.clear(); // saved data belongs to this account
     try {
       await AuthService().signOut();
     } catch (_) {}
@@ -479,7 +483,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     title: 'Layout',
                     subtitle: 'Fit more on screen',
                     value: ThemeController.densityLabel(current),
-                    showDivider: false,
                     onTap: () async {
                       final picked = await showTgPicker<UiDensity>(
                         context,
@@ -492,6 +495,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         await ThemeController.setDensity(picked);
                       }
                     },
+                  ),
+                ),
+                ValueListenableBuilder<String>(
+                  valueListenable: ChatWallpaperController.selected,
+                  builder: (_, id, __) => TgSettingsRow(
+                    icon: Icons.wallpaper_outlined,
+                    title: 'Chat wallpaper',
+                    value: id == ChatWallpaper.photoId ? 'My photo' : ChatWallpaper.byId(id).label,
+                    showDivider: false,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const ChatWallpaperScreen()),
+                    ),
                   ),
                 ),
               ],

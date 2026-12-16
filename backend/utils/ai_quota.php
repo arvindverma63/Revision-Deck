@@ -96,8 +96,8 @@ function requirePro(PDO $db, string $uid, string $feature): void {
 function mockUsage(PDO $db, string $uid, bool $pro): int {
     try {
         $sql = $pro
-            ? 'SELECT COUNT(*) FROM mock_tests WHERE user_id = ? AND created_at >= UTC_DATE()'
-            : 'SELECT COUNT(*) FROM mock_tests WHERE user_id = ? AND created_at > UTC_TIMESTAMP() - INTERVAL 7 DAY';
+            ? 'SELECT COUNT(*) FROM mock_tests WHERE user_id = ? AND retake_of IS NULL AND created_at >= UTC_DATE()'
+            : 'SELECT COUNT(*) FROM mock_tests WHERE user_id = ? AND retake_of IS NULL AND created_at > UTC_TIMESTAMP() - INTERVAL 7 DAY';
         $st = $db->prepare($sql);
         $st->execute([$uid]);
         return (int) $st->fetchColumn();

@@ -10,7 +10,7 @@ $uid = authenticate();
 $db  = getDB();
 $st  = $db->prepare(
     'SELECT id, exam, topic, question_count, duration_sec, negative_mark, status, score, correct, wrong, skipped,
-            time_taken_sec, created_at, submitted_at
+            time_taken_sec, created_at, submitted_at, retake_of
      FROM mock_tests WHERE user_id = ? ORDER BY id DESC LIMIT 30'
 );
 $st->execute([$uid]);

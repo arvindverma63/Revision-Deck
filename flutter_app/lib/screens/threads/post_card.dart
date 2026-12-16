@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/cached_image.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../app_theme.dart';
@@ -421,7 +422,7 @@ class PostImage extends StatelessWidget {
         builder: (ctx) => Stack(
           children: [
             Positioned.fill(
-              child: InteractiveViewer(maxScale: 5, child: Center(child: Image.network(url, fit: BoxFit.contain))),
+              child: InteractiveViewer(maxScale: 5, child: Center(child: cachedImage(url, fit: BoxFit.contain))),
             ),
             SafeArea(
               child: IconButton(
@@ -437,7 +438,7 @@ class PostImage extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: maxHeight, minHeight: 120, minWidth: double.infinity),
-          child: Image.network(
+          child: cachedImage(
             url,
             fit: BoxFit.cover,
             loadingBuilder: (_, child, progress) =>

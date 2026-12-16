@@ -113,6 +113,7 @@ class _MockHomeScreenState extends State<MockHomeScreen> {
     final api = context.read<ApiService>();
     if (t['status'] == 'submitted') {
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MockReportScreen(testId: id)));
+      _load(); // a retake may have been started from the report
       return;
     }
     try {
@@ -274,8 +275,23 @@ class _MockHomeScreenState extends State<MockHomeScreen> {
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(topic.isNotEmpty ? topic : 'Full syllabus · ${t['exam']}',
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(15, w: FontWeight.w600, color: c.text)),
+            Row(children: [
+              Flexible(
+                child: Text(topic.isNotEmpty ? topic : 'Full syllabus · ${t['exam']}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(15, w: FontWeight.w600, color: c.text)),
+              ),
+              if (t['retake_of'] != null) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: kPrimary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text('Retake', style: tgStyle(11, w: FontWeight.w600, color: kPrimary)),
+                ),
+              ],
+            ]),
             const SizedBox(height: 2),
             Text(
               done
@@ -677,6 +693,62 @@ class _MockReportScreenState extends State<MockReportScreen> {
   Map<String, dynamic>? _r;
   String? _error;
   String _filter = 'all';
+  bool _retaking = false;
+
+  /// Starts a new timed attempt with the same questions, shuffled ([only] "all" or "wrong").
+  /// Doesn't use the mock-test allowance.
+  Future<void> _retake(String only) async {
+    if (_retaking || _r == null) return;
+    setState(() => _retaking = true);
+    try {
+      final res = await context.read<ApiService>().post('/mock/retake', {'id': _r!['id'], 'only': only});
+      if (!mounted) return;
+      final data = Map<String, dynamic>.from(res.data['data'] as Map);
+      await Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => MockTestScreen(test: data)));
+    } catch (e) {
+      if (mounted) showTgSnack(context, apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _retaking = false);
+    }
+  }
+
+  Widget _retakeCard(Map<String, dynamic> r) {
+    final c = context.tg;
+    final missed = ((r['wrong'] as num?)?.toInt() ?? 0) + ((r['skipped'] as num?)?.toInt() ?? 0);
+    return PrepCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.replay_rounded, color: kPrimary, size: 20),
+          const SizedBox(width: 8),
+          Text('Retest', style: tgStyle(15.5, w: FontWeight.w700, color: c.text)),
+        ]),
+        const SizedBox(height: 4),
+        Text('Same questions in a new order, with a fresh timer. Retests are free and don\'t use your mock-test limit.',
+            style: tgStyle(12.5, color: c.sub)),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(
+            child: FilledButton.icon(
+              onPressed: _retaking ? null : () => _retake('all'),
+              icon: _retaking
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.replay_rounded, size: 18),
+              label: const Text('Retake test'),
+            ),
+          ),
+          if (missed > 0) ...[
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _retaking ? null : () => _retake('wrong'),
+                child: Text('Only missed ($missed)', maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ),
+          ],
+        ]),
+      ]),
+    );
+  }
 
   @override
   void initState() {
@@ -774,6 +846,7 @@ class _MockReportScreenState extends State<MockReportScreen> {
             ]),
           ]),
         ),
+        _retakeCard(r),
         if (locked)
           const ProUpsellCard(
             title: 'Unlock your full report',

@@ -38,14 +38,20 @@ class _MatchScreenState extends State<MatchScreen> {
 
   Future<void> _load() async {
     try {
-      final res = await _chat.fetchPartnerContacts(context.read<ApiService>());
-      if (!mounted) return;
-      setState(() {
-        _incoming = res.incoming;
-        _contacts = res.contacts;
-        _error = null;
-        _loading = false;
-      });
+      await loadWithCache(
+        context.read<ApiService>(),
+        showCached: () => mounted && _loading,
+        load: (a) => _chat.fetchPartnerContacts(a),
+        apply: (res, _) {
+          if (!mounted) return;
+          setState(() {
+            _incoming = res.incoming;
+            _contacts = res.contacts;
+            _error = null;
+            _loading = false;
+          });
+        },
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'cached_image.dart';
 import 'package:provider/provider.dart';
 import '../app_theme.dart';
 import '../models/social_models.dart';
@@ -99,7 +100,7 @@ class _UserProfileSheetState extends State<UserProfileSheet> {
         backgroundColor: Colors.black,
         child: Stack(
           children: [
-            Center(child: InteractiveViewer(child: Image.network(url, fit: BoxFit.contain))),
+            Center(child: InteractiveViewer(child: cachedImage(url, fit: BoxFit.contain))),
             Positioned(
               top: 12,
               right: 12,

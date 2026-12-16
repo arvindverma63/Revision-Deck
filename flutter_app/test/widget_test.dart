@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'dart:io';
+import 'package:dio/dio.dart';
+import 'package:revision_deck/services/api_cache.dart';
+import 'package:revision_deck/widgets/chat_wallpaper.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:revision_deck/services/api_service.dart';
 import 'package:revision_deck/services/app_update_service.dart';
@@ -753,6 +757,163 @@ void main() {
       final status = await AppUpdateService.checkForPlayUpdate();
       expect(['unsupported', 'unavailable'].contains(status), isTrue);
       expect(await AppUpdateService.completeUpdate(), isFalse);
+    });
+  });
+
+  group('Chat list rows', () {
+    GroupMessage msg(int id) => GroupMessage(
+          id: id,
+          groupId: 1,
+          userId: 'u${id % 2}',
+          userName: 'User',
+          message: 'Message $id',
+          createdAt: DateTime(2026, 12, 16, 10, id % 60),
+        );
+
+    testWidgets('rows survive new messages while scrolled, and anchors find them', (tester) async {
+      final anchors = ChatAnchors();
+      final scroll = ScrollController();
+      var rows = [for (var i = 1; i <= 60; i++) msg(i)];
+      late StateSetter setOuter;
+      await tester.pumpWidget(MaterialApp(
+        home: StatefulBuilder(builder: (context, setState) {
+          setOuter = setState;
+          final reversed = rows.reversed.toList();
+          return ListView.builder(
+            controller: scroll,
+            reverse: true,
+            itemCount: reversed.length,
+            findChildIndexCallback: chatRowIndexFinder(reversed),
+            itemBuilder: (_, i) {
+              final m = reversed[i];
+              return ChatAnchor(
+                key: ValueKey<int>(m.id),
+                anchors: anchors,
+                id: m.id,
+                child: SizedBox(height: 60, child: Text(m.message)),
+              );
+            },
+          );
+        }),
+      ));
+      // Scroll up, then messages arrive at the bottom while the list moves (the old crash).
+      for (var n = 61; n <= 70; n++) {
+        await tester.drag(find.byType(ListView), const Offset(0, 120));
+        setOuter(() => rows = [...rows, msg(n)]);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final target = anchors.contextOf(rows[40].id) ?? anchors.contextOf(rows[30].id);
+      expect(target, isNotNull);
+      expect(anchors.contextOf(9999), isNull);
+      expect(chatRowIndexFinder(rows.reversed.toList())(const ValueKey<int>(70)), 0);
+    });
+  });
+
+  group('Offline cache', () {
+    late Directory dir;
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('rd_cache_test');
+      ApiCache.useDirectory(dir);
+    });
+    tearDown(() {
+      ApiCache.useDirectory(null);
+      ApiService.offline.value = false;
+      dir.deleteSync(recursive: true);
+    });
+
+    test('keys are per user and per request; polling "what is new" requests are skipped', () {
+      final a = ApiCache.keyFor('u1', '/decks/list', {'type': 'mine', 'page': 1});
+      expect(a, ApiCache.keyFor('u1', '/decks/list', {'page': 1, 'type': 'mine'}));
+      expect(a, isNot(ApiCache.keyFor('u2', '/decks/list', {'type': 'mine', 'page': 1})));
+      expect(ApiCache.keyFor('u1', '/dm/messages', {'peer_id': 'x', 'after_id': 9}), isNull);
+      expect(ApiCache.keyFor(null, '/decks/list', null), isNull);
+    });
+
+    test('saves answers to disk and reads them back after a restart', () async {
+      const key = 'u1|/groups/list?';
+      ApiCache.write(key, {'success': true, 'data': [{'id': 1, 'name': 'GATE CS'}]});
+      ApiCache.write('u1|/bad?', {'success': false, 'error': 'x'});
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      ApiCache.useDirectory(dir); // drops the memory copy, like a fresh app start
+      final hit = await ApiCache.read(key);
+      expect((hit!.data as Map)['data'][0]['name'], 'GATE CS');
+      expect(await ApiCache.read('u1|/bad?'), isNull);
+      await ApiCache.clear();
+      expect(await ApiCache.read(key), isNull);
+    });
+
+    test('loadWithCache shows saved data first, then the server answer', () async {
+      final seen = <String>[];
+      await loadWithCache<String>(
+        ApiService(),
+        load: (a) async => a.runtimeType.toString() == 'ApiService' ? 'fresh' : 'saved',
+        apply: (v, fromCache) => seen.add('$v:$fromCache'),
+      );
+      expect(seen, ['saved:true', 'fresh:false']);
+    });
+
+    test('offline with saved data on screen: the error is swallowed, saved data stays', () async {
+      final seen = <String>[];
+      await loadWithCache<String>(
+        ApiService(),
+        load: (a) async {
+          if (a.runtimeType.toString() != 'ApiService') return 'saved';
+          throw DioException(requestOptions: RequestOptions(), type: DioExceptionType.connectionError);
+        },
+        apply: (v, fromCache) => seen.add(v),
+      );
+      expect(seen, ['saved']);
+    });
+
+    test('nothing saved and offline: the error reaches the screen', () async {
+      await expectLater(
+        loadWithCache<String>(
+          ApiService(),
+          load: (a) async {
+            if (a.runtimeType.toString() != 'ApiService') throw const CacheMiss();
+            throw DioException(requestOptions: RequestOptions(), type: DioExceptionType.connectionError);
+          },
+          apply: (_, __) {},
+        ),
+        throwsA(isA<DioException>()),
+      );
+    });
+  });
+
+  group('Chat wallpaper', () {
+    tearDown(() => ChatWallpaperController.selected.value = ChatWallpaper.presets.first.id);
+
+    test('unknown ids fall back to the default wallpaper', () {
+      expect(ChatWallpaper.byId('nope').id, ChatWallpaper.presets.first.id);
+      expect(ChatWallpaper.byId('sky').label, 'Sky');
+    });
+
+    testWidgets('every wallpaper draws behind a chat in light and dark mode', (tester) async {
+      for (final brightness in Brightness.values) {
+        for (final w in ChatWallpaper.presets) {
+          ChatWallpaperController.selected.value = w.id;
+          await tester.pumpWidget(MaterialApp(
+            theme: ThemeData(brightness: brightness),
+            home: const Scaffold(body: ChatWallpaperView(child: Text('hello'))),
+          ));
+          expect(find.text('hello'), findsOneWidget);
+          expect(find.byType(CustomPaint), w.pattern ? findsWidgets : findsAny);
+        }
+      }
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Swipe to reply', () {
+    testWidgets('rows that were never swiped can be removed without errors', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: TgSwipeToReply(onReply: () {}, child: const Text('row'))),
+      ));
+      await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox())));
+      expect(tester.takeException(), isNull);
     });
   });
 

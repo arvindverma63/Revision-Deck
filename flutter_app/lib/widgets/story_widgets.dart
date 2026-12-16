@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'cached_image.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../app_theme.dart';
@@ -413,7 +414,7 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> with SingleTicker
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.network(
+            cachedImage(
               s.imageUrl,
               fit: BoxFit.contain,
               loadingBuilder: (_, child, p) => p == null

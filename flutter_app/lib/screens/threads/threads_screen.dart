@@ -89,15 +89,23 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
     });
     try {
       _loadTags();
-      final page = await _fetch();
-      if (!mounted || seq != _requestSeq) return;
-      setState(() {
-        _posts = page.posts;
-        _hasMore = page.hasMore;
-        _beforeId = page.beforeId;
-        _nextOffset = page.nextOffset;
-        _loading = false;
-      });
+      // Saved posts show instantly when the list is empty (and offline); the server's page replaces them.
+      await loadWithCache<PostFeedPage>(
+        context.read<ApiService>(),
+        showCached: () => mounted && seq == _requestSeq && _posts.isEmpty,
+        load: (a) => _fetch(api: a),
+        apply: (page, fromCache) {
+          if (!mounted || seq != _requestSeq) return;
+          setState(() {
+            _posts = page.posts;
+            _hasMore = page.hasMore;
+            _beforeId = page.beforeId;
+            _nextOffset = page.nextOffset;
+            _loading = fromCache; // keep the refresh indicator until the server answers
+          });
+        },
+      );
+      if (mounted && seq == _requestSeq && _loading) setState(() => _loading = false);
     } catch (e) {
       if (!mounted || seq != _requestSeq) return;
       setState(() {
@@ -108,10 +116,10 @@ class _ThreadsScreenState extends State<ThreadsScreen> with SingleTickerProvider
   }
 
   /// "#tag" searches that hashtag exactly; anything else is a text search over posts and author names.
-  Future<PostFeedPage> _fetch({int? beforeId, int? offset}) {
+  Future<PostFeedPage> _fetch({int? beforeId, int? offset, ApiService? api}) {
     final q = _query.trim();
     final isTag = q.startsWith('#') && !q.contains(' ');
-    return PostService(context.read<ApiService>()).feed(
+    return PostService(api ?? context.read<ApiService>()).feed(
       exam: _scope == _Scope.myExam ? _myExam : null,
       mine: _scope == _Scope.mine,
       category: _category,

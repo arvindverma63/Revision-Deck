@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/cached_image.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../app_theme.dart';
@@ -220,7 +221,7 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
                           ClipRRect(
                             borderRadius: BorderRadius.circular(12),
                             child: kIsWeb
-                                ? Image.network(_imagePath!, fit: BoxFit.cover, width: double.infinity, height: 260)
+                                ? cachedImage(_imagePath!, fit: BoxFit.cover, width: double.infinity, height: 260)
                                 : Image.file(File(_imagePath!), fit: BoxFit.cover, width: double.infinity, height: 260),
                           ),
                           Positioned(
