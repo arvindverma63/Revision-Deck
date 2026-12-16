@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/dm.php';
+require_once __DIR__ . '/../../utils/chat_media.php';
 
 $uid = authenticate();
 $db  = getDB();
@@ -29,10 +30,10 @@ $lastIds = array_map(fn($p) => (int) $p['last_id'], $pairs);
 $peerIds = array_map(fn($p) => $p['peer_id'], $pairs);
 
 $mIn = implode(',', array_fill(0, count($lastIds), '?'));
-$mStmt = $db->prepare("SELECT id, sender_id, receiver_id, message, image_url, DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at FROM direct_messages WHERE id IN ($mIn)");
+$mStmt = $db->prepare("SELECT id, sender_id, receiver_id, message, image_url, media_id, DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at FROM direct_messages WHERE id IN ($mIn)");
 $mStmt->execute($lastIds);
 $msgsById = [];
-foreach ($mStmt->fetchAll() as $m) {
+foreach (withChatMedia($db, $mStmt->fetchAll()) as $m) {
     $msgsById[(int) $m['id']] = $m;
 }
 
@@ -52,7 +53,8 @@ foreach ($pairs as $p) {
     if (!$peer || !$last) continue;
     $threads[] = [
         'user'         => $peer,
-        'last_message' => $last['message'] ?: ($last['image_url'] ? 'Photo' : ''),
+        'last_message' => $last['media'] ? chatMediaLabel($last['media'], (string) $last['message'])
+                                         : ($last['message'] ?: ($last['image_url'] ? 'Photo' : '')),
         'last_at'      => $last['created_at'],
         'last_from_me' => $last['sender_id'] === $uid,
         'is_muted'     => !empty($mutedMap[$p['peer_id']]),

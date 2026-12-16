@@ -124,12 +124,14 @@ class ChatService {
     String message = '',
     String? imageUrl,
     int? replyToId,
+    int? mediaId,
   }) async {
     final res = await api.post('/groups/send', {
       'group_id': groupId,
       'user_name': userName,
       'message': message,
       if (imageUrl != null && imageUrl.isNotEmpty) 'image_url': imageUrl,
+      if (mediaId != null && mediaId > 0) 'media_id': mediaId,
       if (replyToId != null && replyToId > 0) 'reply_to_id': replyToId,
     });
     final data = Map<String, dynamic>.from(res.data['data'] as Map);
@@ -460,6 +462,35 @@ class ChatService {
     return data['muted'] == true || data['muted'] == 1;
   }
 
+/// Uploads a video or file for a chat (kept on the server for 2 days). Send it with mediaId.
+  Future<ChatMedia> uploadChatMedia(
+    ApiService api, {
+    required String filePath,
+    required String kind,
+    required String name,
+    int? durationMs,
+    int? width,
+    int? height,
+    String? thumbBase64,
+    ProgressCallback? onProgress,
+    CancelToken? cancelToken,
+  }) async {
+    final form = FormData.fromMap({
+      'kind': kind,
+      'name': name,
+      if (durationMs != null) 'duration_ms': durationMs,
+      if (width != null) 'width': width,
+      if (height != null) 'height': height,
+      if (thumbBase64 != null) 'thumb': thumbBase64,
+      'file': await MultipartFile.fromFile(filePath, filename: name),
+    });
+    final res = await api.postMultipart('/chat/upload', form, onSendProgress: onProgress, cancelToken: cancelToken);
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    final media = ChatMedia.tryParse(data['media']);
+    if (media == null) throw StateError('Upload failed');
+    return media;
+  }
+
   Future<String> uploadDmImage(ApiService api, {required String filePath}) async {
     final form = FormData.fromMap({'image': await MultipartFile.fromFile(filePath)});
     final res = await api.postMultipart('/dm/upload-image', form);
@@ -474,12 +505,14 @@ class ChatService {
     String message = '',
     String? imageUrl,
     int? replyToId,
+    int? mediaId,
   }) async {
     final res = await api.post('/dm/send', {
       'peer_id': peerId,
       'user_name': userName,
       'message': message,
       if (imageUrl != null && imageUrl.isNotEmpty) 'image_url': imageUrl,
+      if (mediaId != null && mediaId > 0) 'media_id': mediaId,
       if (replyToId != null && replyToId > 0) 'reply_to_id': replyToId,
     });
     final data = Map<String, dynamic>.from(res.data['data'] as Map);

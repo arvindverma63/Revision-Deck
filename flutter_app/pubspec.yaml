@@ -44,6 +44,13 @@ dependencies:
   file_picker: ^13.6.1
   record: '>=6.0.0 <7.0.0'
   path_provider: ^2.1.6
+  video_player: ^2.11.1
+  video_compress: ^3.1.4
+  pro_image_editor: 12.4.7  # 12.4.8+ needs Flutter 3.44 (ReorderableListView.onReorderItem)
+  open_filex: ^5.0.0
+  share_plus: ^13.3.1
+  gal: ^3.0.2
+  image: '>=4.5.0 <4.11.0'
 
 dependency_overrides:
   image: '>=4.5.0 <4.11.0'

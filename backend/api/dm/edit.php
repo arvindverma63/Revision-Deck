@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/groups.php';
 require_once __DIR__ . '/../../utils/dm.php';
 require_once __DIR__ . '/../../utils/fcm.php';
+require_once __DIR__ . '/../../utils/chat_media.php';
 
 $uid       = authenticate();
 $input     = json_decode(file_get_contents('php://input'), true) ?? [];
@@ -40,10 +41,10 @@ $db->prepare('UPDATE direct_messages SET message = ?, edited_at = UTC_TIMESTAMP(
    ->execute([$message, $messageId, $uid]);
 
 $refetch = $db->prepare(
-    'SELECT id, sender_id, receiver_id, message, image_url, reply_to_id, edited_at, created_at FROM direct_messages WHERE id = ?'
+    'SELECT id, sender_id, receiver_id, message, image_url, reply_to_id, media_id, edited_at, created_at FROM direct_messages WHERE id = ?'
 );
 $refetch->execute([$messageId]);
-$updated = $refetch->fetch();
+$updated = withChatMedia($db, [$refetch->fetch()])[0];
 
 $userName = resolveSenderName($db, $uid, '');
 $avatars  = loadUserAvatarsByIds($db, [$uid]);

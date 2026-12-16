@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 class GroupPollOption {
   final int index;
@@ -135,7 +136,8 @@ class MessageReply {
         id: m.id,
         userId: m.userId,
         userName: m.userName,
-        message: m.poll?.question ?? m.message,
+        message: m.poll?.question ??
+            ((m.message.isEmpty && m.media?.kind == 'file') ? m.media!.name : m.message),
         msgType: m.msgType,
         imageUrl: m.imageUrl,
       );
@@ -172,6 +174,8 @@ class MessageReply {
   String get snippet {
     final text = message.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (isPoll) return '📊 ${text.isEmpty ? 'Poll' : text}';
+    if (msgType == 'video') return '🎬 ${text.isEmpty ? 'Video' : text}';
+    if (msgType == 'file') return '📎 ${text.isEmpty ? 'File' : text}';
     if (imageUrl != null) return text.isEmpty ? '📷 Photo' : '📷 $text';
     return text;
   }
@@ -306,6 +310,107 @@ class ChatPresence {
   int get hashCode => Object.hash(online, lastSeen, hidden);
 }
 
+/// A chat video or file. The server keeps [url] for 2 days ([expiresAt]); after that only these
+/// details and the tiny [thumb] remain, and phones that saved a copy keep playing it from storage.
+class ChatMedia {
+  final int id;
+  final String kind; // 'video' | 'file'
+  final String name;
+  final String mime;
+  final int size;
+  final int? durationMs;
+  final int? width;
+  final int? height;
+  /// Small base64 JPEG preview (videos).
+  final String? thumb;
+  final String? url;
+  final DateTime? expiresAt;
+  final bool expired;
+
+  const ChatMedia({
+    required this.id,
+    required this.kind,
+    required this.name,
+    this.mime = 'application/octet-stream',
+    this.size = 0,
+    this.durationMs,
+    this.width,
+    this.height,
+    this.thumb,
+    this.url,
+    this.expiresAt,
+    this.expired = false,
+  });
+
+  bool get isVideo => kind == 'video';
+
+  /// Downloadable right now (server copy still there).
+  bool get available => !expired && url != null && (expiresAt == null || expiresAt!.isAfter(DateTime.now()));
+
+  Uint8List? get thumbBytes {
+    final t = thumb;
+    if (t == null || t.isEmpty) return null;
+    try {
+      return base64Decode(t);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  double? get aspectRatio {
+    final w = width, h = height;
+    if (w == null || h == null || w <= 0 || h <= 0) return null;
+    return w / h;
+  }
+
+  String get extension {
+    final dot = name.lastIndexOf('.');
+    return (dot < 0 || dot == name.length - 1) ? '' : name.substring(dot + 1).toLowerCase();
+  }
+
+  static ChatMedia? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final id = int.tryParse('${raw['id'] ?? ''}') ?? 0;
+    if (id <= 0) return null;
+    int? optInt(Object? v) {
+      final n = v is num ? v.toInt() : int.tryParse('${v ?? ''}');
+      return (n == null || n <= 0) ? null : n;
+    }
+
+    final url = (raw['url'] ?? '').toString().trim();
+    final thumb = (raw['thumb'] ?? '').toString().trim();
+    return ChatMedia(
+      id: id,
+      kind: raw['kind'] == 'video' ? 'video' : 'file',
+      name: (raw['name'] ?? '').toString().trim().isEmpty ? 'file' : raw['name'].toString().trim(),
+      mime: (raw['mime'] ?? 'application/octet-stream').toString(),
+      size: optInt(raw['size']) ?? 0,
+      durationMs: optInt(raw['duration_ms']),
+      width: optInt(raw['width']),
+      height: optInt(raw['height']),
+      thumb: thumb.isEmpty ? null : thumb,
+      url: url.isEmpty ? null : url,
+      expiresAt: DateTime.tryParse('${raw['expires_at'] ?? ''}')?.toLocal(),
+      expired: raw['expired'] == true || raw['expired'] == 1,
+    );
+  }
+}
+
+/// "3.4 MB", "820 KB", "12 B".
+String formatBytes(int bytes) {
+  if (bytes < 1024) return '$bytes B';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).round()} KB';
+  final mb = bytes / (1024 * 1024);
+  return '${mb < 10 ? mb.toStringAsFixed(1) : mb.round()} MB';
+}
+
+/// "0:07", "12:30", "1:02:03".
+String formatMediaDuration(Duration d) {
+  final h = d.inHours, m = d.inMinutes.remainder(60), s = d.inSeconds.remainder(60);
+  final ss = s.toString().padLeft(2, '0');
+  return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$ss' : '$m:$ss';
+}
+
 class GroupMessage {
   final int id;
   final int groupId;
@@ -322,6 +427,8 @@ class GroupMessage {
   final bool edited;
   final MessageReply? replyTo;
   final List<MessageReaction> reactions;
+  /// A video or file (kept on the server for 2 days; phones keep their own copy).
+  final ChatMedia? media;
 
   const GroupMessage({
     required this.id,
@@ -339,7 +446,28 @@ class GroupMessage {
     this.edited = false,
     this.replyTo,
     this.reactions = const [],
+    this.media,
   });
+
+  /// The same message with [media] replaced (copyWith can't clear or swap it by design).
+  static GroupMessage withMedia(GroupMessage m, ChatMedia? media) => GroupMessage(
+        id: m.id,
+        groupId: m.groupId,
+        userId: m.userId,
+        userName: m.userName,
+        userAvatar: m.userAvatar,
+        message: m.message,
+        msgType: media != null && m.msgType == 'text' ? media.kind : m.msgType,
+        imageUrl: m.imageUrl,
+        localImagePath: m.localImagePath,
+        poll: m.poll,
+        createdAt: m.createdAt,
+        pending: m.pending,
+        edited: m.edited,
+        replyTo: m.replyTo,
+        reactions: m.reactions,
+        media: media,
+      );
 
   GroupMessage copyWith({
     String? message,
@@ -364,6 +492,7 @@ class GroupMessage {
         edited: edited ?? this.edited,
         replyTo: replyTo ?? this.replyTo,
         reactions: reactions ?? this.reactions,
+        media: media,
       );
 
   factory GroupMessage.fromJson(Map<String, dynamic> json) {
@@ -373,6 +502,8 @@ class GroupMessage {
     final rawImg = (json['image_url'] ?? '').toString().trim();
     final rawAv = (json['user_avatar'] ?? '').toString().trim();
     final rawPoll = json['poll'];
+    final media = ChatMedia.tryParse(json['media']);
+    final type = (json['msg_type'] ?? 'text').toString();
     return GroupMessage(
       id: rawId is num ? rawId.toInt() : int.tryParse(rawId.toString()) ?? 0,
       groupId: rawGroupId is num ? rawGroupId.toInt() : int.tryParse(rawGroupId.toString()) ?? 0,
@@ -382,8 +513,9 @@ class GroupMessage {
           : json['user_name'].toString(),
       userAvatar: rawAv.isEmpty ? null : rawAv,
       message: (json['message'] ?? '').toString(),
-      msgType: (json['msg_type'] ?? 'text').toString(),
+      msgType: (media != null && type == 'text') ? media.kind : type,
       imageUrl: rawImg.isEmpty ? null : rawImg,
+      media: media,
       poll: rawPoll is Map ? GroupPoll.fromJson(Map<String, dynamic>.from(rawPoll)) : null,
       edited: json['edited'] == true || json['edited'] == 1,
       replyTo: MessageReply.tryParse(json['reply_to']),
@@ -395,8 +527,8 @@ class GroupMessage {
   static GroupMessage? fromFcmData(Map<String, dynamic> data) {
     if (data['type'] != 'group_chat') return null;
     final msgType = (data['msg_type'] ?? 'text').toString();
-    // Poll/quiz creations carry structured options/metadata in MySQL, so the caller syncs via after_id.
-    if (msgType == 'poll' || msgType == 'quiz') return null;
+    // Polls/quizzes and videos/files carry structured data in MySQL, so the caller syncs via after_id.
+    if (msgType == 'poll' || msgType == 'quiz' || msgType == 'video' || msgType == 'file') return null;
 
     final id = int.tryParse((data['message_id'] ?? '').toString()) ?? 0;
     final groupId = int.tryParse((data['group_id'] ?? '').toString()) ?? 0;
@@ -423,6 +555,8 @@ class GroupMessage {
   static GroupMessage? fromDmFcmData(Map<String, dynamic> data) {
     final type = data['type']?.toString();
     if (type != 'direct_chat' && type != 'direct_chat_edit') return null;
+    final msgType = (data['msg_type'] ?? 'text').toString();
+    if (type == 'direct_chat' && (msgType == 'video' || msgType == 'file')) return null; // synced via after_id
     final id = int.tryParse((data['message_id'] ?? '').toString()) ?? 0;
     final text = (data['message'] ?? '').toString();
     final rawImg = (data['image_url'] ?? '').toString().trim();
@@ -466,6 +600,10 @@ class GroupMessage {
         // Reactions arrive separately (applyReactions), so message updates keep the current ones.
         if (prev != null && next.reactions.isEmpty && prev.reactions.isNotEmpty) {
           next = next.copyWith(reactions: prev.reactions);
+        }
+        // An edit push carries only the caption; keep the attachment.
+        if (prev?.media != null && next.media == null) {
+          next = GroupMessage.withMedia(next, prev!.media);
         }
         byId[m.id] = next;
       }

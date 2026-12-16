@@ -162,6 +162,12 @@ function replyPreviewFromRow(array $r, string $userId, string $userName): array 
     $img  = trim((string) ($r['image_url'] ?? ''));
     $type = (string) ($r['msg_type'] ?? 'text');
     $text = trim((string) preg_replace('/\s+/u', ' ', (string) ($r['message'] ?? '')));
+    // Videos/files: quote as such; a file with no caption is quoted by its name.
+    $mediaKind = (string) ($r['media_kind'] ?? '');
+    if ($mediaKind !== '') {
+        $type = $mediaKind;
+        if ($text === '' && $mediaKind === 'file') $text = (string) ($r['media_name'] ?? '');
+    }
     if (mb_strlen($text, 'UTF-8') > 160) {
         $text = mb_substr($text, 0, 157, 'UTF-8') . '…';
     }
@@ -181,7 +187,9 @@ function loadGroupReplyPreviews(PDO $db, int $groupId, array $ids): array {
     if (!$ids) return [];
     $in   = implode(',', array_fill(0, count($ids), '?'));
     $stmt = $db->prepare(
-        "SELECT id, user_id, user_name, message, msg_type, image_url FROM group_messages WHERE group_id = ? AND id IN ($in)"
+        "SELECT m.id, m.user_id, m.user_name, m.message, m.msg_type, m.image_url, cm.kind AS media_kind, cm.file_name AS media_name
+         FROM group_messages m LEFT JOIN chat_media cm ON cm.id = m.media_id
+         WHERE m.group_id = ? AND m.id IN ($in)"
     );
     $stmt->execute(array_merge([$groupId], $ids));
     $out = [];
@@ -205,12 +213,13 @@ function formatGroupMessageRow(array $row, ?array $poll = null, ?string $avatarU
         'image_url'   => $img !== '' ? $img : null,
         'poll'        => $poll,
         'reply_to'    => $replyTo,
+        'media'       => $row['media'] ?? null,
         'created_at'  => $row['created_at'],
     ];
 }
 
 function groupMessageSelectCols(): string {
-    return "id, group_id, user_id, user_name, message, msg_type, image_url, poll_id, reply_to_id, "
+    return "id, group_id, user_id, user_name, message, msg_type, image_url, poll_id, reply_to_id, media_id, "
          . "DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at";
 }
 

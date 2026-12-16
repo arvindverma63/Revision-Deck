@@ -284,6 +284,8 @@ class GroupShareSheet extends StatelessWidget {
   final VoidCallback onQuiz;
   final VoidCallback onGallery;
   final VoidCallback onCamera;
+  final VoidCallback onVideo;
+  final VoidCallback onFile;
 
   const GroupShareSheet({
     super.key,
@@ -291,6 +293,8 @@ class GroupShareSheet extends StatelessWidget {
     required this.onQuiz,
     required this.onGallery,
     required this.onCamera,
+    required this.onVideo,
+    required this.onFile,
   });
 
   @override
@@ -349,8 +353,8 @@ class GroupShareSheet extends StatelessWidget {
                   Expanded(
                     child: _ShareTile(
                       icon: Icons.photo_library_rounded,
-                      label: 'Gallery',
-                      subtitle: 'Share notes/photo',
+                      label: 'Photo',
+                      subtitle: 'Edit & share',
                       colors: const [Color(0xFF6AD074), Color(0xFF42A84C)],
                       onTap: () {
                         Navigator.pop(context);
@@ -368,6 +372,36 @@ class GroupShareSheet extends StatelessWidget {
                       onTap: () {
                         Navigator.pop(context);
                         onCamera();
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _ShareTile(
+                      icon: Icons.videocam_rounded,
+                      label: 'Video',
+                      subtitle: 'Trim & compress',
+                      colors: const [Color(0xFFFF8A65), Color(0xFFF4511E)],
+                      onTap: () {
+                        Navigator.pop(context);
+                        onVideo();
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _ShareTile(
+                      icon: Icons.insert_drive_file_rounded,
+                      label: 'File',
+                      subtitle: 'PDF, notes, docs',
+                      colors: const [Color(0xFF9CA3AF), Color(0xFF6B7280)],
+                      onTap: () {
+                        Navigator.pop(context);
+                        onFile();
                       },
                     ),
                   ),

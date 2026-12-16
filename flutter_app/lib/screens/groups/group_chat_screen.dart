@@ -16,6 +16,8 @@ import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
 import '../../widgets/group_poll_widgets.dart';
 import '../../widgets/user_profile_sheet.dart';
+import '../../widgets/chat_media_widgets.dart';
+import '../media/media_send.dart';
 import 'group_info_screen.dart';
 
 class GroupChatScreen extends StatefulWidget {
@@ -311,6 +313,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         onQuiz: () => _openPollSheet(initialQuiz: true),
         onGallery: () => _chooseImage(ImageSource.gallery),
         onCamera: () => _chooseImage(ImageSource.camera),
+        onVideo: _pickVideo,
+        onFile: _pickFile,
       ),
     );
   }
@@ -357,11 +361,76 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   Future<void> _chooseImage(ImageSource source) async {
     try {
       final file = await pickOptimizedImage(_picker, source, ImageUploadUse.chat);
-      if (file != null && mounted) {
-        setState(() => _pendingImagePath = file.path);
+      if (file == null || !mounted) return;
+      // Crop, rotate, draw, add text or emoji before it goes to the composer.
+      final edited = await editPhoto(context, file.path);
+      if (edited != null && mounted) {
+        setState(() => _pendingImagePath = edited);
       }
     } catch (_) {
       if (mounted) showTgSnack(context, 'Could not open image picker.');
+    }
+  }
+
+  Future<void> _pickVideo() async {
+    final p = await pickAndPrepareVideo(context);
+    if (p != null && mounted) await _sendMedia(p);
+  }
+
+  Future<void> _pickFile() async {
+    final p = await pickAndPrepareFile(context);
+    if (p != null && mounted) await _sendMedia(p);
+  }
+
+  /// Uploads a video/file (shown as a pending bubble with progress), then posts the message.
+  Future<void> _sendMedia(PreparedMedia p) async {
+    final uid = ApiService.currentUid;
+    if (uid == null) return;
+    final api = context.read<ApiService>();
+    final reply = _replyTo;
+    final pendingId = _tempId--;
+    setState(() {
+      _replyTo = null;
+      _messages = [
+        ..._messages,
+        GroupMessage(
+          id: pendingId,
+          groupId: widget.group.id,
+          userId: uid,
+          userName: _myName,
+          message: p.caption,
+          msgType: p.kind,
+          localImagePath: p.path,
+          media: p.toPendingMedia(),
+          createdAt: DateTime.now(),
+          pending: true,
+          replyTo: reply,
+        ),
+      ];
+    });
+    try {
+      final media = await uploadPreparedMedia(_chat, api, p, 'up:$pendingId');
+      if (!mounted) return;
+      final saved = await _chat.sendMessage(
+        api,
+        groupId: widget.group.id,
+        userName: _myName,
+        message: p.caption,
+        mediaId: media.id,
+        replyToId: reply?.id,
+      );
+      if (!mounted) return;
+      setState(() {
+        final withoutTemp = _messages.where((m) => m.id != pendingId).toList();
+        final confirmed = (saved.replyTo == null && reply != null) ? saved.copyWith(replyTo: reply) : saved;
+        _messages = GroupMessage.mergeMessages(withoutTemp, [confirmed]);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _messages = _messages.where((m) => m.id != pendingId).toList());
+      if (!isUploadCancelled(e)) {
+        showTgSnack(context, apiErrorMessage(e, 'Not sent. Check your connection and try again.'));
+      }
     }
   }
 
@@ -692,9 +761,7 @@ class _MessageList extends StatelessWidget {
               onTap: isMe ? null : () => UserProfileSheet.show(context, userId: m.userId),
             ),
             onLinkTap: (url) => openChatLink(context, url),
-            media: (m.imageUrl != null || m.localImagePath != null)
-                ? ChatBubbleImage(imageUrl: m.imageUrl, localPath: m.localImagePath)
-                : null,
+            media: chatMessageMedia(m, isMe: isMe),
             replyTo: m.replyTo,
             myUid: myUid,
             highlighted: highlightId == m.id,

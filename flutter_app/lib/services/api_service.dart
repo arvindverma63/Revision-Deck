@@ -146,13 +146,20 @@ class ApiService {
     }
   }
 
-  Future<Response> postMultipart(String endpoint, FormData data) async {
+  Future<Response> postMultipart(
+    String endpoint,
+    FormData data, {
+    ProgressCallback? onSendProgress,
+    CancelToken? cancelToken,
+  }) async {
     final token = await _getToken();
     try {
       final res = await _dio.post(
         '$_baseUrl$endpoint',
         data: data,
         options: Options(headers: {'Authorization': 'Bearer $token'}),
+        onSendProgress: onSendProgress,
+        cancelToken: cancelToken,
       );
       if (res.data is Map) _syncQuotaFromMap(res.data['data']);
       return res;

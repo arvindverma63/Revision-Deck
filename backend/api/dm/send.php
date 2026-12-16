@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/groups.php';
 require_once __DIR__ . '/../../utils/dm.php';
 require_once __DIR__ . '/../../utils/fcm.php';
+require_once __DIR__ . '/../../utils/chat_media.php';
 
 $uid      = authenticate();
 $input    = json_decode(file_get_contents('php://input'), true);
@@ -15,7 +16,9 @@ $imageUrl = trim((string) ($input['image_url'] ?? ''));
 if ($peerId === '' || $peerId === $uid) {
     sendError('Valid peer_id is required');
 }
-if ($message === '' && $imageUrl === '') {
+$mediaId  = (int) ($input['media_id'] ?? 0);
+
+if ($message === '' && $imageUrl === '' && $mediaId <= 0) {
     sendError('Message or image is required');
 }
 if (mb_strlen($message, 'UTF-8') > 2000) {
@@ -34,6 +37,7 @@ if (!$peerRow) {
 }
 
 $userName = resolveSenderName($db, $uid, (string) ($input['user_name'] ?? ''));
+$media    = $mediaId > 0 ? requireOwnChatMedia($db, $mediaId, $uid) : null;
 
 // Optional reply: only to a message of this same conversation.
 $replyToId = (int) ($input['reply_to_id'] ?? 0);
@@ -44,15 +48,15 @@ if ($replyToId > 0) {
 }
 
 $db->prepare(
-    'INSERT INTO direct_messages (sender_id, receiver_id, message, image_url, reply_to_id, created_at)
-     VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP())'
-)->execute([$uid, $peerId, $message, $imageUrl !== '' ? $imageUrl : null, $replyToId > 0 ? $replyToId : null]);
+    'INSERT INTO direct_messages (sender_id, receiver_id, message, image_url, reply_to_id, media_id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())'
+)->execute([$uid, $peerId, $message, $imageUrl !== '' ? $imageUrl : null, $replyToId > 0 ? $replyToId : null, $media ? $media['id'] : null]);
 
 $msgId   = (int) $db->lastInsertId();
-$rowStmt = $db->prepare('SELECT id, sender_id, receiver_id, message, image_url, created_at FROM direct_messages WHERE id = ?');
+$rowStmt = $db->prepare('SELECT id, sender_id, receiver_id, message, image_url, media_id, created_at FROM direct_messages WHERE id = ?');
 $rowStmt->execute([$msgId]);
 $avatars = loadUserAvatarsByIds($db, [$uid]);
-$msg     = formatDmMessageRow($rowStmt->fetch(), $userName, $avatars[$uid] ?? null, $replyTo);
+$msg     = formatDmMessageRow(withChatMedia($db, [$rowStmt->fetch()])[0], $userName, $avatars[$uid] ?? null, $replyTo);
 
 $topic = dmFcmTopic($uid, $peerId);
 $fcmPayload = [
@@ -65,13 +69,14 @@ $fcmPayload = [
     'user_avatar' => $msg['user_avatar'] ?? '',
     'message'     => $msg['message'],
     'image_url'   => $msg['image_url'] ?? '',
+    'msg_type'    => $media ? $media['kind'] : 'text',   // video/file: the app fetches the message
     'reply_to'    => $replyTo !== null ? json_encode($replyTo, JSON_UNESCAPED_UNICODE) : '',
     'created_at'  => $msg['created_at'],
 ];
 $fcmPushed = fcmSendTopic($topic, $fcmPayload);
 $peerToken = trim((string) ($peerRow['fcm_token'] ?? ''));
 if ($peerToken !== '' && !isDmMuted($db, $peerId, $uid)) {
-    $notifBody = $msg['message'] !== '' ? $msg['message'] : 'Sent a photo';
+    $notifBody = $media ? chatMediaLabel($media, $msg['message']) : ($msg['message'] !== '' ? $msg['message'] : 'Sent a photo');
     if (fcmSendToken($peerToken, $fcmPayload, ['title' => $msg['user_name'], 'body' => $notifBody])) {
         $fcmPushed = true;
     }

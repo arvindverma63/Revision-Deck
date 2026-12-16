@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../utils/groups.php';
 require_once __DIR__ . '/../../utils/dm.php';
 require_once __DIR__ . '/../../utils/fcm.php';
 require_once __DIR__ . '/../../utils/chat_meta.php';
+require_once __DIR__ . '/../../utils/chat_media.php';
 
 $uid     = authenticate();
 $peerId  = trim((string) ($_GET['peer_id'] ?? ''));
@@ -34,7 +35,7 @@ if (markDmsRead($db, $uid, $peerId) > 0) {
 
 $visWhere  = dmVisibleWhereSql();
 $visParams = [$uid, $peerId, $peerId, $uid];
-$cols      = 'id, sender_id, receiver_id, message, image_url, reply_to_id, edited_at, created_at';
+$cols      = 'id, sender_id, receiver_id, message, image_url, reply_to_id, media_id, edited_at, created_at';
 
 if ($afterId > 0) {
     $stmt = $db->prepare(
@@ -71,6 +72,9 @@ $idStmt = $db->prepare(
 );
 $idStmt->execute($visParams);
 $activeIds = array_map('intval', $idStmt->fetchAll(PDO::FETCH_COLUMN));
+
+$rows       = withChatMedia($db, $rows);
+$editedRows = withChatMedia($db, $editedRows);
 
 $namesById   = [];
 $avatarsById = loadUserAvatarsByIds($db, [$uid, $peerId]);

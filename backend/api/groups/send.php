@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/groups.php';
 require_once __DIR__ . '/../../utils/fcm.php';
+require_once __DIR__ . '/../../utils/chat_media.php';
 
 $uid      = authenticate();
 $input    = json_decode(file_get_contents('php://input'), true);
@@ -14,7 +15,9 @@ $imageUrl = trim((string) ($input['image_url'] ?? ''));
 if ($groupId <= 0) {
     sendError('group_id is required');
 }
-if ($message === '' && $imageUrl === '') {
+$mediaId  = (int) ($input['media_id'] ?? 0);
+
+if ($message === '' && $imageUrl === '' && $mediaId <= 0) {
     sendError('Message or image is required');
 }
 if (mb_strlen($message, 'UTF-8') > 2000) {
@@ -27,6 +30,8 @@ if ($imageUrl !== '' && (!preg_match('#^https?://#i', $imageUrl) || mb_strlen($i
 $db = getDB();
 assertGroupMember($db, $groupId, $uid);
 $userName = resolveSenderName($db, $uid, (string) ($input['user_name'] ?? ''));
+$media    = $mediaId > 0 ? requireOwnChatMedia($db, $mediaId, $uid) : null;
+$msgType  = $media ? $media['kind'] : 'text';
 
 // Optional reply: only to a message of the same group.
 $replyToId = (int) ($input['reply_to_id'] ?? 0);
@@ -37,21 +42,21 @@ if ($replyToId > 0) {
 }
 
 $db->prepare(
-    "INSERT INTO group_messages (group_id, user_id, user_name, message, msg_type, image_url, reply_to_id, created_at)
-     VALUES (?, ?, ?, ?, 'text', ?, ?, UTC_TIMESTAMP())"
-)->execute([$groupId, $uid, $userName, $message, $imageUrl !== '' ? $imageUrl : null, $replyToId > 0 ? $replyToId : null]);
+    "INSERT INTO group_messages (group_id, user_id, user_name, message, msg_type, image_url, reply_to_id, media_id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())"
+)->execute([$groupId, $uid, $userName, $message, $msgType, $imageUrl !== '' ? $imageUrl : null, $replyToId > 0 ? $replyToId : null, $media ? $media['id'] : null]);
 
 $msgId = (int) $db->lastInsertId();
 $rowStmt = $db->prepare('SELECT ' . groupMessageSelectCols() . ' FROM group_messages WHERE id = ?');
 $rowStmt->execute([$msgId]);
 $avatars = loadUserAvatarsByIds($db, [$uid]);
-$msg = formatGroupMessageRow($rowStmt->fetch(), null, $avatars[$uid] ?? null, $replyTo);
+$msg = formatGroupMessageRow(withChatMedia($db, [$rowStmt->fetch()])[0], null, $avatars[$uid] ?? null, $replyTo);
 
 $fcmData = [
     'type'       => 'group_chat',
     'group_id'   => (string) $groupId,
     'message_id' => (string) $msg['id'],
-    'msg_type'   => 'text',
+    'msg_type'   => $msgType,   // video/file messages are fetched by the app (the preview is too big for FCM)
     'user_id'    => $msg['user_id'],
     'user_name'  => $msg['user_name'],
     'message'    => $msg['message'],
@@ -72,7 +77,7 @@ if (fcmConfigured()) {
          LIMIT 30"
     );
     $tokStmt->execute([$groupId, $uid]);
-    $notifBody = $msg['user_name'] . ': ' . ($msg['message'] !== '' ? $msg['message'] : 'Sent a photo');
+    $notifBody = $msg['user_name'] . ': ' . ($media ? chatMediaLabel($media, $msg['message']) : ($msg['message'] !== '' ? $msg['message'] : 'Sent a photo'));
     foreach ($tokStmt->fetchAll(PDO::FETCH_COLUMN) as $tok) {
         fcmSendToken($tok, $fcmData, ['title' => $groupName, 'body' => $notifBody]);
     }

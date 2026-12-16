@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/groups.php';
 require_once __DIR__ . '/../../utils/fcm.php';
 require_once __DIR__ . '/../../utils/chat_meta.php';
+require_once __DIR__ . '/../../utils/chat_media.php';
 
 $uid     = authenticate();
 $groupId = (int) ($_GET['group_id'] ?? 0);
@@ -31,6 +32,7 @@ if ($afterId > 0) {
     $rows = $stmt->fetchAll();
 }
 
+$rows = withChatMedia($db, $rows);
 $msgPollIds = array_filter(array_map(fn($r) => (int) ($r['poll_id'] ?? 0), $rows));
 $extraPollIds = $extraPollIdsRaw !== ''
     ? array_filter(array_map('intval', explode(',', $extraPollIdsRaw)), fn($v) => $v > 0)

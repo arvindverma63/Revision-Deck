@@ -756,6 +756,113 @@ void main() {
     });
   });
 
+  group('Chat videos and files', () {
+    Map<String, dynamic> mediaJson({bool expired = false}) => {
+          'id': 7,
+          'kind': 'video',
+          'name': 'lecture.mp4',
+          'mime': 'video/mp4',
+          'size': 3456789,
+          'duration_ms': 65000,
+          'width': 1280,
+          'height': 720,
+          'thumb': null,
+          'url': expired ? null : 'https://example.test/backend/uploads/media/20261216/abc.bin',
+          'expires_at': '2099-01-01T00:00:00Z',
+          'expired': expired,
+        };
+
+    test('parses media and marks the message type', () {
+      final m = GroupMessage.fromJson({
+        'id': 10,
+        'sender_id': 'u1',
+        'user_name': 'Riya',
+        'message': 'Chapter 3',
+        'media': mediaJson(),
+        'created_at': '2026-12-16T08:00:00Z',
+      });
+      expect(m.media, isNotNull);
+      expect(m.msgType, 'video');
+      expect(m.media!.isVideo, isTrue);
+      expect(m.media!.available, isTrue);
+      expect(m.media!.aspectRatio, closeTo(16 / 9, 0.001));
+      expect(m.media!.extension, 'mp4');
+      expect(MessageReply.of(m).snippet, '🎬 Chapter 3');
+    });
+
+    test('expired media is not downloadable', () {
+      final media = ChatMedia.tryParse(mediaJson(expired: true))!;
+      expect(media.available, isFalse);
+      expect(ChatMedia.tryParse({'id': 0}), isNull);
+      expect(ChatMedia.tryParse('nope'), isNull);
+    });
+
+    test('file reply quote uses the file name when there is no caption', () {
+      final m = GroupMessage.fromJson({
+        'id': 11,
+        'user_id': 'u1',
+        'message': '',
+        'media': {...mediaJson(), 'kind': 'file', 'name': 'notes.pdf'},
+        'created_at': '2026-12-16T08:00:00Z',
+      });
+      expect(m.msgType, 'file');
+      expect(MessageReply.of(m).snippet, '📎 notes.pdf');
+    });
+
+    test('an edit without media keeps the attachment', () {
+      final withMedia = GroupMessage.fromJson({
+        'id': 12,
+        'user_id': 'u1',
+        'message': 'old',
+        'media': mediaJson(),
+        'created_at': '2026-12-16T08:00:00Z',
+      });
+      final edited = GroupMessage.fromJson({
+        'id': 12,
+        'user_id': 'u1',
+        'message': 'new caption',
+        'edited': true,
+        'created_at': '2026-12-16T08:00:00Z',
+      });
+      final merged = GroupMessage.mergeMessages([withMedia], [edited]);
+      expect(merged.single.message, 'new caption');
+      expect(merged.single.media?.id, 7);
+    });
+
+    test('video pushes are fetched instead of shown without the attachment', () {
+      expect(
+        GroupMessage.fromFcmData({
+          'type': 'group_chat',
+          'msg_type': 'video',
+          'message_id': '5',
+          'group_id': '1',
+          'message': 'caption',
+        }),
+        isNull,
+      );
+      expect(
+        GroupMessage.fromDmFcmData({
+          'type': 'direct_chat',
+          'msg_type': 'file',
+          'message_id': '5',
+          'sender_id': 'u2',
+          'message': 'caption',
+        }),
+        isNull,
+      );
+    });
+
+    test('formats sizes and durations', () {
+      expect(formatBytes(900), '900 B');
+      expect(formatBytes(2048), '2 KB');
+      expect(formatBytes(3456789), '3.3 MB');
+      expect(formatBytes(25 * 1024 * 1024), '25 MB');
+      expect(formatMediaDuration(const Duration(seconds: 7)), '0:07');
+      expect(formatMediaDuration(const Duration(minutes: 12, seconds: 30)), '12:30');
+      expect(formatMediaDuration(const Duration(hours: 1, minutes: 2, seconds: 3)), '1:02:03');
+    });
+  });
+
   group('Chat reactions, ticks and last seen', () {
     GroupMessage msg(int id, {List<MessageReaction> reactions = const []}) => GroupMessage(
           id: id,

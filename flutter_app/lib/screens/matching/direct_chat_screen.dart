@@ -14,6 +14,8 @@ import '../../utils/image_presets.dart';
 import '../../widgets/chat_widgets.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/user_profile_sheet.dart';
+import '../../widgets/chat_media_widgets.dart';
+import '../media/media_send.dart';
 import '../groups/group_info_screen.dart' show openChatLink;
 import 'partner_chat_info_screen.dart';
 
@@ -260,25 +262,91 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     }
   }
 
-  Future<void> _choosePhoto() async {
+  void _openAttachMenu() {
     if (_editingMessage != null) return;
-    ImageSource? source;
-    await showTgActions(
-      context,
-      title: 'Send photo',
-      actions: [
-        TgAction(Icons.photo_library_outlined, 'Choose from gallery', () => source = ImageSource.gallery),
-        TgAction(Icons.photo_camera_outlined, 'Take a photo', () => source = ImageSource.camera),
-      ],
+    FocusScope.of(context).unfocus();
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => ChatAttachSheet(
+        onGallery: () => _choosePhoto(ImageSource.gallery),
+        onCamera: () => _choosePhoto(ImageSource.camera),
+        onVideo: () async {
+          final p = await pickAndPrepareVideo(context);
+          if (p != null && mounted) await _sendMedia(p);
+        },
+        onFile: () async {
+          final p = await pickAndPrepareFile(context);
+          if (p != null && mounted) await _sendMedia(p);
+        },
+      ),
     );
-    if (source == null || !mounted) return;
+  }
+
+  Future<void> _choosePhoto(ImageSource source) async {
     try {
-      final file = await pickOptimizedImage(_picker, source!, ImageUploadUse.chat);
-      if (file != null && mounted) {
-        setState(() => _pendingImagePath = file.path);
+      final file = await pickOptimizedImage(_picker, source, ImageUploadUse.chat);
+      if (file == null || !mounted) return;
+      // Crop, rotate, draw, add text or emoji before it goes to the composer.
+      final edited = await editPhoto(context, file.path);
+      if (edited != null && mounted) {
+        setState(() => _pendingImagePath = edited);
       }
     } catch (_) {
       if (mounted) showTgSnack(context, 'Could not open image picker.');
+    }
+  }
+
+  /// Uploads a video/file (shown as a pending bubble with progress), then sends the message.
+  Future<void> _sendMedia(PreparedMedia p) async {
+    final uid = ApiService.currentUid;
+    if (uid == null) return;
+    final api = context.read<ApiService>();
+    final reply = _replyTo;
+    final pendingId = _tempId--;
+    setState(() {
+      _replyTo = null;
+      _messages = [
+        ..._messages,
+        GroupMessage(
+          id: pendingId,
+          groupId: 0,
+          userId: uid,
+          userName: _myName,
+          message: p.caption,
+          msgType: p.kind,
+          localImagePath: p.path,
+          media: p.toPendingMedia(),
+          createdAt: DateTime.now(),
+          pending: true,
+          replyTo: reply,
+        ),
+      ];
+    });
+    try {
+      final media = await uploadPreparedMedia(_chat, api, p, 'up:$pendingId');
+      if (!mounted) return;
+      final saved = await _chat.sendDmMessage(
+        api,
+        peerId: widget.peer.id,
+        userName: _myName,
+        message: p.caption,
+        mediaId: media.id,
+        replyToId: reply?.id,
+      );
+      if (!mounted) return;
+      setState(() {
+        final withoutTemp = _messages.where((m) => m.id != pendingId).toList();
+        final confirmed = (saved.replyTo == null && reply != null) ? saved.copyWith(replyTo: reply) : saved;
+        _messages = GroupMessage.mergeMessages(withoutTemp, [confirmed]);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _messages = _messages.where((m) => m.id != pendingId).toList());
+      if (!isUploadCancelled(e)) {
+        showTgSnack(context, apiErrorMessage(e, 'Not sent. Check your connection and try again.'));
+      }
     }
   }
 
@@ -752,9 +820,9 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                             onPressed: _cancelEdit,
                           )
                         : IconButton(
-                            icon: Icon(Icons.photo_outlined, color: context.tg.sub),
-                            tooltip: 'Send photo',
-                            onPressed: _choosePhoto,
+                            icon: Icon(Icons.attach_file_rounded, color: context.tg.sub),
+                            tooltip: 'Attach photo, video or file',
+                            onPressed: _openAttachMenu,
                           ),
                   ),
                 ],
@@ -874,9 +942,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                   edited: m.edited,
                   tail: lastOfRun,
                   onLinkTap: (url) => openChatLink(context, url),
-                  media: (m.imageUrl != null || m.localImagePath != null)
-                      ? ChatBubbleImage(imageUrl: m.imageUrl, localPath: m.localImagePath)
-                      : null,
+                  media: chatMessageMedia(m, isMe: isMe),
                   replyTo: m.replyTo,
                   myUid: myUid,
                   highlighted: _highlightId == m.id,

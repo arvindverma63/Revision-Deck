@@ -29,6 +29,7 @@ match (true) {
     $uri === '/api/users/fcm-token'            && $method === 'POST' => require 'api/users/fcm_token.php',
     $uri === '/api/chat/updates'               && $method === 'GET'  => require 'api/chat/updates.php',
     $uri === '/api/chat/react'                 && $method === 'POST' => require 'api/chat/react.php',
+    $uri === '/api/chat/upload'                && $method === 'POST' => require 'api/chat/upload.php',
     $uri === '/api/users/avatar'               && $method === 'POST' => require 'api/users/avatar.php',
     $uri === '/api/users/profile'              && $method === 'GET'  => require 'api/users/profile.php',
     $uri === '/api/stories/list'               && $method === 'GET'  => require 'api/stories/list.php',

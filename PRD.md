@@ -178,6 +178,7 @@ except `/auth/verify` and `/health`.
 | GET | `/admin/system` | Config status (booleans only), warnings, PHP/MySQL versions, table sizes, migrations, uploads |
 | POST | `/chat/react` | `{kind: group\|dm, message_id, emoji}` → `{my_emoji, reactions}`. One reaction per person; same emoji again or `""` removes it. Pushes `chat_reaction` |
 | GET | `/groups/message-info?message_id=` | Own group message only → `{read, delivered, pending}` member lists |
+| POST | `/chat/upload` | Multipart `file`, `kind` (video\|file), `name`, optional `duration_ms`, `width`, `height`, `thumb` (base64 JPEG ≤ 24 KB) → `{media}`. Max 50 MB; executables/HTML/SVG refused. Kept 48 h, then deleted. Send it with `media_id` in `groups/send` or `dm/send` |
 
 Response shape: `{"success": true, "message": "...", "data": ...}` or `{"success": false, "error": "..."}`.
 
@@ -375,6 +376,14 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 ## 7. Changelog
 
 ### 2026-12-16
+- **Videos, files and a photo editor in chats** (groups and DMs), Telegram/WhatsApp style.
+  - **Attach menu:** Photo, Camera, Video, File (groups keep Poll and Quiz too; the DM photo button is now an attach button).
+  - **Photo editor** (`pro_image_editor`) opens after picking a photo: crop, rotate, draw, text, emoji, filters, blur.
+  - **Video send screen:** preview, trim, SD/HD, mute, caption, with an estimated size. Compressed on the phone (`video_compress`, 640×480 or 1280×720) before upload; a clip ≤ 16 MB sent in HD untrimmed goes as is.
+  - **Files:** any document up to 50 MB with an optional caption; shown with a type icon, name and size; tap opens it in another app (`open_filex`).
+  - **Storage like WhatsApp:** the server only relays. Files live in `uploads/media/` for **48 hours** and are then deleted; the `chat_media` row keeps name, size, duration and a ~3–8 KB preview so old messages still render ("expired"). Phones keep their own copy in app storage (`services/media_cache.dart`): the sender's copy is saved at upload, receivers download once on tap (or automatically up to 3 MB) and then play/open offline. Videos can be saved to the gallery (`gal`) or shared (`share_plus`).
+  - **Bubbles:** video preview with duration and size, download/progress ring (tap to cancel), full-screen player with seek, ±10 s double-tap, save and share. Upload progress shows on the sender's pending bubble.
+  - **Backend:** migration `027_chat_media.sql` (`chat_media`; `media_id` on `group_messages` and `direct_messages`); `utils/chat_media.php`; `POST /chat/upload`. Stored as random `*.bin` names served as downloads only. Expired files are removed by about one upload in ten, and optionally by `cron/cleanup_media.php` (hPanel cron, hourly). Message lists, previews, notifications and reply quotes label media ("🎬 Video", "📎 notes.pdf"). Video/file pushes make the app fetch the message (the preview is too big for FCM).
 - **WhatsApp-style reactions, seen ticks and last seen** in group chats and DMs.
   - **Reactions:** long-press (or tap in a DM) a message → emoji bar (👍 ❤️ 😂 😮 😢 🙏 and "+" for more). A pill under the bubble shows them; tap it to see who reacted, or to remove yours.
   - **Ticks:** clock → one grey tick (sent) → two grey (delivered: their app synced) → two blue (read: they opened the chat). In groups, blue means every other member has read it; long-press your own message → **Message info** lists Read by / Delivered to / Not delivered yet.

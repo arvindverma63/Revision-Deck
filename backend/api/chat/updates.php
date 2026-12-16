@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/chat_meta.php';
+require_once __DIR__ . '/../../utils/chat_media.php';
 
 $uid          = authenticate();
 $afterDmId    = max(0, (int) ($_GET['after_dm_id'] ?? 0));
@@ -55,7 +56,7 @@ if ($initOnly) {
 $dmRows = [];
 if ($latestDmId > $afterDmId) {
     $dStmt = $db->prepare(
-        "SELECT dm.id, dm.sender_id, dm.message, dm.image_url,
+        "SELECT dm.id, dm.sender_id, dm.message, dm.image_url, dm.media_id,
                 DATE_FORMAT(dm.created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at,
                 u.name AS sender_name, u.avatar_url AS sender_avatar, u.exam AS sender_exam, u.level AS sender_level
          FROM direct_messages dm
@@ -73,15 +74,16 @@ if ($latestDmId > $afterDmId) {
         'sender_avatar' => $r['sender_avatar'] ?: null,
         'sender_exam'   => $r['sender_exam'] ?? '',
         'sender_level'  => $r['sender_level'] ?? 'beginner',
-        'message'       => $r['message'] ?: ($r['image_url'] ? 'Sent a photo' : ''),
+        'message'       => $r['media'] ? chatMediaLabel($r['media'], (string) $r['message'])
+                                       : ($r['message'] ?: ($r['image_url'] ? 'Sent a photo' : '')),
         'created_at'    => $r['created_at'],
-    ], $dStmt->fetchAll());
+    ], withChatMedia($db, $dStmt->fetchAll()));
 }
 
 $groupRows = [];
 if ($latestGroupMsgId > $afterGroupId) {
     $gStmt = $db->prepare(
-        "SELECT gm.id, gm.group_id, gm.user_id, gm.user_name, gm.message, gm.msg_type, gm.image_url,
+        "SELECT gm.id, gm.group_id, gm.user_id, gm.user_name, gm.message, gm.msg_type, gm.image_url, gm.media_id,
                 DATE_FORMAT(gm.created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at,
                 g.name AS group_name, g.exam AS group_exam, g.creator_id AS group_creator_id,
                 g.avatar_url AS group_avatar, g.invite_code AS group_invite_code, g.streak AS group_streak,
@@ -96,7 +98,9 @@ if ($latestGroupMsgId > $afterGroupId) {
     $gStmt->execute([$uid, $uid, $afterGroupId]);
     $groupRows = array_map(function ($r) {
         $text = trim((string) ($r['message'] ?? ''));
-        if ($text === '' && !empty($r['image_url'])) {
+        if (!empty($r['media'])) {
+            $text = chatMediaLabel($r['media'], $text);
+        } elseif ($text === '' && !empty($r['image_url'])) {
             $text = 'Sent a photo';
         } elseif (($r['msg_type'] ?? 'text') === 'quiz') {
             $text = 'Quiz: ' . $text;
@@ -118,7 +122,7 @@ if ($latestGroupMsgId > $afterGroupId) {
             'message'            => $text,
             'created_at'         => $r['created_at'],
         ];
-    }, $gStmt->fetchAll());
+    }, withChatMedia($db, $gStmt->fetchAll()));
 }
 
 sendSuccess([

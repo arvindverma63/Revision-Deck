@@ -42,8 +42,10 @@ function loadDmReplyPreviews(PDO $db, string $uidA, string $uidB, array $ids): a
     if (!$ids) return [];
     $in   = implode(',', array_fill(0, count($ids), '?'));
     $stmt = $db->prepare(
-        "SELECT d.id, d.sender_id, d.message, d.image_url, COALESCE(u.name, '') AS user_name
+        "SELECT d.id, d.sender_id, d.message, d.image_url, COALESCE(u.name, '') AS user_name,
+                cm.kind AS media_kind, cm.file_name AS media_name
          FROM direct_messages d LEFT JOIN users u ON u.id = d.sender_id
+         LEFT JOIN chat_media cm ON cm.id = d.media_id
          WHERE d.id IN ($in)
            AND ((d.sender_id = ? AND d.receiver_id = ?) OR (d.sender_id = ? AND d.receiver_id = ?))"
     );
@@ -76,6 +78,7 @@ function formatDmMessageRow(array $row, ?string $senderName = null, ?string $sen
         'edited'      => $editedIso !== null,
         'edited_at'   => $editedIso,
         'reply_to'    => $replyTo,
+        'media'       => $row['media'] ?? null,
         'created_at'  => $iso,
     ];
 }
