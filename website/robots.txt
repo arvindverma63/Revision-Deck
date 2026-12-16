@@ -1,3 +1,4 @@
 User-agent: *
 Disallow: /backend/
-Sitemap: https://revision.fakepicker.com/sitemap.xml
+
+Sitemap: https://revisiondeck.in/sitemap.xml

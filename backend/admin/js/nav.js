@@ -7,7 +7,7 @@ export const NAV = [
   ] },
   { section: 'People', items: [
     { id: 'users', label: 'Users', icon: 'users', detail: 'user' },
-    { id: 'inbox', label: 'Inbox', icon: 'inbox' },
+    { id: 'inbox', label: 'Inbox', icon: 'inbox', detail: 'message' },
   ] },
   { section: 'Revenue', items: [
     { id: 'payments', label: 'Payments', icon: 'card' },

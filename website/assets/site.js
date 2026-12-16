@@ -22,33 +22,58 @@ const io = 'IntersectionObserver' in window ? new IntersectionObserver(entries =
 }, { threshold: 0.12 }) : null;
 document.querySelectorAll('.reveal').forEach(el => io ? io.observe(el) : el.classList.add('in'));
 
-// Contact form -> /backend/api/public/contact
+// Contact form -> /backend/api/public/contact (read in the admin Inbox)
 const form = document.querySelector('[data-contact-form]');
 if (form) {
   const status = form.querySelector('.cform-status');
   const btn = form.querySelector('button[type=submit]');
+  const done = document.querySelector('[data-contact-done]');
+  const counter = form.querySelector('[data-count]');
   const say = (msg, cls = '') => { status.textContent = msg; status.className = 'cform-status ' + cls; };
-  const topic = new URLSearchParams(location.search).get('topic');
+  const params = new URLSearchParams(location.search);
+  const topic = params.get('topic');
   if (topic && form.topic.querySelector(`option[value="${CSS.escape(topic)}"]`)) form.topic.value = topic;
+  // Which page sent them here (same site only), for context in the Inbox.
+  let from = '/contact';
+  try { const r = new URL(document.referrer); if (r.origin === location.origin && r.pathname !== '/contact') from = r.pathname; } catch (_) {}
+  const count = () => { if (counter) counter.textContent = `${form.message.value.length} / 4000`; };
+  form.message.addEventListener('input', count); count();
+  form.querySelectorAll('input, textarea').forEach(f => f.addEventListener('input', () => f.classList.remove('invalid')));
+
   form.addEventListener('submit', async e => {
     e.preventDefault();
-    if (!form.reportValidity()) return;
+    const bad = [...form.querySelectorAll('input[required], textarea[required], input[type=tel]')].filter(f => !f.checkValidity());
+    const phone = form.phone?.value.trim();
+    if (phone && !/^[+\d][\d\s\-()]{7,}$/.test(phone)) bad.push(form.phone);
+    form.querySelectorAll('.invalid').forEach(f => f.classList.remove('invalid'));
+    if (bad.length) {
+      bad.forEach(f => f.classList.add('invalid'));
+      bad[0].focus();
+      say(bad[0] === form.phone ? 'Please check the phone number, or leave it empty.'
+        : bad[0] === form.message ? 'Please write at least 10 characters.' : 'Please fill in the highlighted fields.', 'bad');
+      return;
+    }
     btn.disabled = true; say('Sending…');
     try {
+      const body = Object.fromEntries(new FormData(form));
+      body.page = from;
       const res = await fetch('/backend/api/public/contact', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.fromEntries(new FormData(form))),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok || d.success === false) throw new Error(d.error || d.message || 'Could not send. Please try again.');
-      form.reset();
-      say(d.message || 'Thanks! We\'ll get back to you soon.', 'ok');
+      form.reset(); count(); say('');
+      if (done) {
+        if (d.message) done.querySelector('[data-done-text]').textContent = d.message;
+        form.hidden = true; done.hidden = false;
+        done.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else say(d.message || 'Thanks! We\'ll get back to you soon.', 'ok');
     } catch (err) {
-      say(err.message, 'bad');
+      say(err.message === 'Failed to fetch' ? 'No connection. Please check your internet and try again.' : err.message, 'bad');
     } finally { btn.disabled = false; }
   });
+  document.querySelector('[data-contact-again]')?.addEventListener('click', () => { done.hidden = true; form.hidden = false; form.name.focus(); });
 }
-
 // Hero flashcard demo: swipe the top card every few seconds.
 const CARDS = [
   { tag: 'GATE · Operating Systems', q: 'Which condition is NOT needed for deadlock?', a: '<b>Preemption.</b> Deadlock needs mutual exclusion, hold & wait, no preemption and circular wait.' },
@@ -86,4 +111,17 @@ if (stack && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     if (bar) bar.style.width = (30 + done * 6) + '%';
     if (counter) counter.textContent = `${12 + done} / 30`;
   }, 3200);
+}
+
+// Blog article: copy link, and highlight the table-of-contents entry for the section in view.
+document.querySelectorAll('[data-copy-link]').forEach(b => b.addEventListener('click', () => {
+  navigator.clipboard?.writeText(b.dataset.copyLink).then(() => { b.textContent = 'Copied!'; setTimeout(() => { b.textContent = 'Copy link'; }, 1800); });
+}));
+const tocLinks = [...document.querySelectorAll('.toc-box a')];
+if (tocLinks.length && 'IntersectionObserver' in window) {
+  const byId = new Map(tocLinks.map(a => [a.getAttribute('href').slice(1), a]));
+  const io = new IntersectionObserver(entries => entries.forEach(e => {
+    if (e.isIntersecting) { tocLinks.forEach(a => a.classList.remove('on')); byId.get(e.target.id)?.classList.add('on'); }
+  }), { rootMargin: '-90px 0px -70% 0px' });
+  byId.forEach((_, id) => { const h = document.getElementById(id); if (h) io.observe(h); });
 }

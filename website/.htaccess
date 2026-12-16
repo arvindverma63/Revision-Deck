@@ -7,6 +7,13 @@ RewriteEngine On
 # Old single-page URLs -> new pages
 RewriteRule ^index\.html$ / [R=301,L]
 RewriteRule ^(contact|privacy|terms|refund)\.html$ /$1 [R=301,L]
+# Generated XML and the blog
+RewriteRule ^sitemap\.xml$ sitemap.php [L]
+RewriteRule ^blog/feed\.xml$ feed.php [L]
+RewriteRule ^blog/([a-z0-9-]+)/?$ post.php?slug=$1 [L,QSA]
+# post.php, feed.php and sitemap.php are only reached through the URLs above (not on internal rewrites)
+RewriteCond %{ENV:REDIRECT_STATUS} ^$
+RewriteRule ^(post|feed|sitemap)(\.php)?/?$ - [R=404,L]
 # Clean URLs: /pricing -> pricing.php
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d

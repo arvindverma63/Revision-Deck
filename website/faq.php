@@ -61,5 +61,8 @@ $groups = [
     </div>
   </section>
 
+<?= json_ld(['@type' => 'FAQPage', 'mainEntity' => array_merge(...array_map(fn($g) => array_map(fn($qa) => [
+    '@type' => 'Question', 'name' => strip_tags($qa[0]),
+    'acceptedAnswer' => ['@type' => 'Answer', 'text' => strip_tags(html_entity_decode($qa[1], ENT_QUOTES))]], $g[1]), array_values($groups)))]) ?>
 <?php cta_band('Still have a question?', 'We usually reply within 1–2 business days.');
 page_end();

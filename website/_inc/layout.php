@@ -11,6 +11,14 @@ function asset(string $path): string {
     return '/assets/' . $path . (is_file($file) ? '?v=' . filemtime($file) : '');
 }
 
+/** Absolute URL on the canonical domain (what search engines index). */
+function canonical(string $path = '/'): string { return CANONICAL_URL . $path; }
+
+/** Prints JSON-LD structured data. */
+function json_ld(array $data): string {
+    return '<script type="application/ld+json">' . json_encode(['@context' => 'https://schema.org'] + $data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . '</script>';
+}
+
 function email_link(): string {
     return SUPPORT_EMAIL === '' ? '' : '<a href="mailto:' . e(SUPPORT_EMAIL) . '">' . e(SUPPORT_EMAIL) . '</a>';
 }
@@ -62,6 +70,7 @@ const NAV = [
     '/ai-tools' => 'AI tools',
     '/exams'    => 'Exams',
     '/pricing'  => 'Pricing',
+    '/blog'     => 'Blog',
     '/faq'      => 'FAQ',
 ];
 
@@ -70,34 +79,66 @@ function page_start(array $p): void {
     $desc   = $p['desc'];
     $path   = $p['path'] ?? '/';
     $full   = $path === '/' ? $title : $title . ' · RevisionDeck';
-    $canon  = SITE_URL . $path;
+    $canon  = canonical($path);
+    $image  = $p['image'] ?? canonical('/assets/og-image.png');
+    $type   = $p['type'] ?? 'website';
     $nav    = '';
+    $section = '/' . explode('/', trim($path, '/'))[0];
     foreach (NAV as $href => $label) {
-        $nav .= '<a href="' . $href . '"' . ($href === $path ? ' class="active" aria-current="page"' : '') . '>' . $label . '</a>';
+        $nav .= '<a href="' . $href . '"' . ($href === $section ? ' class="active" aria-current="page"' : '') . '>' . $label . '</a>';
     }
+    // Structured data: the site and organisation on the home page, breadcrumbs and page schemas elsewhere.
+    $ld = '';
+    if ($path === '/') {
+        $ld .= json_ld(['@type' => 'Organization', 'name' => 'RevisionDeck', 'url' => canonical('/'),
+            'logo' => canonical('/assets/app-icon.png'), 'description' => $desc]);
+        $ld .= json_ld(['@type' => 'WebSite', 'name' => 'RevisionDeck', 'url' => canonical('/'), 'inLanguage' => 'en-IN']);
+    }
+    if (empty($p['crumbs']) && $path !== '/' && empty($p['noindex'])) $p['crumbs'] = [[$title, $path]];
+    if (!empty($p['crumbs'])) {
+        $items = [['@type' => 'ListItem', 'position' => 1, 'name' => 'Home', 'item' => canonical('/')]];
+        foreach ($p['crumbs'] as $i => [$name, $href]) {
+            $items[] = ['@type' => 'ListItem', 'position' => $i + 2, 'name' => $name, 'item' => canonical($href)];
+        }
+        $ld .= json_ld(['@type' => 'BreadcrumbList', 'itemListElement' => $items]);
+    }
+    foreach (isset($p['schema']['@type']) ? [$p['schema']] : ($p['schema'] ?? []) as $schema) $ld .= json_ld($schema);
     ?><!DOCTYPE html>
-<html lang="en">
+<html lang="en-IN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e($full) ?></title>
 <meta name="description" content="<?= e($desc) ?>">
 <link rel="canonical" href="<?= e($canon) ?>">
+<link rel="alternate" hreflang="en-IN" href="<?= e($canon) ?>">
+<link rel="alternate" type="application/rss+xml" title="RevisionDeck Blog" href="<?= canonical('/blog/feed.xml') ?>">
+<meta name="robots" content="<?= !empty($p['noindex']) ? 'noindex, follow' : 'index, follow, max-image-preview:large, max-snippet:-1' ?>">
 <meta name="theme-color" content="#0b2a5b">
 <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
-<meta property="og:type" content="website">
+<meta property="og:type" content="<?= e($type) ?>">
 <meta property="og:site_name" content="RevisionDeck">
+<meta property="og:locale" content="en_IN">
 <meta property="og:title" content="<?= e($full) ?>">
 <meta property="og:description" content="<?= e($desc) ?>">
 <meta property="og:url" content="<?= e($canon) ?>">
-<meta property="og:image" content="<?= SITE_URL ?>/assets/app-icon.png">
-<meta name="twitter:card" content="summary">
-<?php if (!empty($p['noindex'])): ?><meta name="robots" content="noindex"><?php endif; ?>
+<meta property="og:image" content="<?= e($image) ?>">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="RevisionDeck: AI flashcards, tutor and study groups for exam aspirants">
+<?php if (!empty($p['published'])): ?>
+<meta property="article:published_time" content="<?= e($p['published']) ?>">
+<meta property="article:modified_time" content="<?= e($p['modified'] ?? $p['published']) ?>">
+<?php endif; ?>
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="<?= e($full) ?>">
+<meta name="twitter:description" content="<?= e($desc) ?>">
+<meta name="twitter:image" content="<?= e($image) ?>">
 <link rel="stylesheet" href="<?= asset('site.css') ?>">
+<?= $ld ?>
 <?= $p['head'] ?? '' ?>
-</head>
-<body>
+</head><body>
 <a class="skip" href="#main">Skip to content</a>
 <div class="announce"><div class="wrap"><span class="tag">NEW</span><span>AI question papers with an OMR sheet and answer key, plus a weekly AI study plan.</span><a href="/ai-tools#papers">See what's new <?= ic('arrow') ?></a></div></div>
 <header class="header">
@@ -156,7 +197,8 @@ function page_end(): void { ?>
         <p>AI flashcards, a personal tutor and study groups for India's exam aspirants.</p>
       </div>
       <div><h4>Product</h4><ul><li><a href="/features">Features</a></li><li><a href="/ai-tools">AI tools</a></li><li><a href="/exams">Exams</a></li><li><a href="/pricing">Pricing</a></li><li><a href="/download">Download</a></li></ul></div>
-      <div><h4>Help</h4><ul><li><a href="/faq">FAQ</a></li><li><a href="/contact">Contact us</a></li><?php if (SUPPORT_EMAIL !== ''): ?><li><?= email_link() ?></li><?php endif; ?></ul></div>
+      <div><h4>Learn</h4><ul><li><a href="/blog">Blog</a></li><li><a href="/blog/feed.xml">RSS feed</a></li><li><a href="/faq">FAQ</a></li></ul></div>
+      <div><h4>Help</h4><ul><li><a href="/contact">Contact us</a></li><?php if (SUPPORT_EMAIL !== ''): ?><li><?= email_link() ?></li><?php endif; ?></ul></div>
       <div><h4>Legal</h4><ul><li><a href="/privacy">Privacy policy</a></li><li><a href="/terms">Terms of service</a></li><li><a href="/refund">Refund &amp; cancellation</a></li></ul></div>
     </div>
     <div class="bottom"><span>© <?= date('Y') ?> RevisionDeck. All rights reserved.</span><span>Made in India for aspirants everywhere.</span></div>

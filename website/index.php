@@ -1,5 +1,5 @@
 <?php
-require __DIR__ . '/_inc/layout.php';
+require __DIR__ . '/_inc/blog.php';
 page_start([
     'title' => 'RevisionDeck · AI flashcards, tutor and study groups for JEE, NEET, GATE & UPSC',
     'desc'  => 'RevisionDeck is the study app for Indian exam aspirants: AI-made flashcards, swipe practice, an AI tutor in English, Hinglish or Hindi, study groups and study partners.',
@@ -203,5 +203,15 @@ page_start([
       </div>
     </div>
   </section>
+
+<?php if ($latest = array_slice(blog_posts(), 0, 3)): ?>
+  <section>
+    <div class="wrap">
+      <div class="section-head reveal"><span class="kicker">From the blog</span><h2>Study smarter, not longer</h2>
+        <p>Practical guides on revision, mock tests and planning. <a href="/blog">Read all articles</a></p></div>
+      <div class="post-grid"><?php foreach ($latest as $p) echo blog_card($p); ?></div>
+    </div>
+  </section>
+<?php endif; ?>
 
 <?php cta_band(); page_end();

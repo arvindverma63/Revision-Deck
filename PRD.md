@@ -376,6 +376,12 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 
 ## 7. Changelog
 
+### 2026-12-16 (8)
+- **Contact form → admin Inbox.** Form adds optional phone, inline validation, character counter and a success panel; sends the source page. `api/public/contact.php` stores phone, page and user agent (migration 033 also adds `admin_note`, `updated_at`; insert falls back if 033 hasn't run). Admin Inbox: KPI cards (new/read/resolved/all), clickable rows → new detail page `#/inbox/<id>` (`pages/message.js`, `GET /api/admin/contact`): full contact details (copy email/phone, tel, WhatsApp), device, sent-from page, status buttons, reply-by-email with quoted message, internal note (`/admin/contact-update` now accepts `note`), linked app account and earlier messages from the same sender. Opening a new message marks it read.
+- **Blog.** File-based posts in `website/_inc/posts/<slug>.php` (return an array: title, desc, date, tags, icon, tone, body HTML, optional faq; future dates are hidden). `/blog` (featured post, topic filter, pagination), `/blog/<slug>` (`post.php`: TOC with scroll-spy, share buttons, FAQ, CTA, related, newer/older), `/blog/feed.xml` RSS. Six original guides. Latest 3 posts on the home page; Blog in nav and footer.
+- **SEO.** Canonical URLs on `CANONICAL_URL` (revisiondeck.in) for both domains, hreflang en-IN, robots meta, full Open Graph/Twitter tags with a new 1200×630 `assets/og-image.png`, article meta. JSON-LD: Organization + WebSite (home), BreadcrumbList (every page), ContactPage, FAQPage (/faq and posts), Blog, BlogPosting. Dynamic `sitemap.php` served at `/sitemap.xml` (lastmod, blog posts and topics; static sitemap.xml removed); robots.txt points to it. `.htaccess` + local router rewrite the new URLs.
+- `DOWNLOAD_URL` still empty: `play.google.com/store/apps/details?id=com.revisiondeck.app` returned 404 on 2026-12-16. Set it once the listing is public.
+
 ### 2026-12-16 (7)
 - **Admin lists: professional pagination and list chrome** (`admin/js/list-page.js`, `js/ui.js` `pager()`/`skeletonRows()`, `assets/admin.css`). Every `mountList` table now has:
   - a count chip ("1,234 users", via the new `noun` option);

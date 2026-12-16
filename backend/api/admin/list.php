@@ -74,10 +74,10 @@ const ADMIN_LISTS = [
         'order'   => 'total DESC',
     ],
     'contact' => [
-        'select'  => 'c.id, c.name, c.email, c.topic, c.message, c.status, c.created_at,
+        'select'  => 'c.id, c.name, c.email, c.phone, c.topic, c.message, c.page, c.user_agent, c.status, c.admin_note, c.created_at, c.updated_at,
                       (SELECT u.id FROM users u WHERE u.email = c.email LIMIT 1) AS user_id',
         'from'    => 'contact_messages c',
-        'search'  => ['c.name', 'c.email', 'c.message'],
+        'search'  => ['c.name', 'c.email', 'c.phone', 'c.message'],
         'filters' => ['status' => ['col' => 'c.status', 'values' => ['new', 'read', 'resolved']],
                       'topic'  => ['col' => 'c.topic', 'values' => ['account', 'payment', 'report', 'feedback', 'general']]],
         'user'    => 'c.email',
