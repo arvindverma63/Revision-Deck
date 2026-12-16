@@ -376,6 +376,13 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 
 ## 7. Changelog
 
+### 2026-12-16 (2)
+- **Settings easier to find** (users couldn't find it): the profile photo at the top-left of every main tab (`widgets/profile_button.dart`) now has a blue gear badge. The first launch after the update shows a one-time "Settings & profile are here" hint (`settings_hint_shown_v1` in SharedPreferences; skipped quietly if storage fails). Verified on the emulator.
+- **Fixes:**
+  - `app_theme.dart`: import `CupertinoPageTransitionsBuilder` from `cupertino.dart`. Flutter 3.47 no longer exports it from `material.dart`, so the app didn't compile.
+  - `media_send.dart`: `makeVideoThumb` now awaits `compute`, so a failed thumbnail returns `null` instead of throwing.
+- `flutter analyze` clean; 65 tests pass.
+
 ### 2026-12-16
 - **Partners page redesign** (WhatsApp/Telegram-style list). A "Find study partners" row at the top; **Requests** as cards with name, exam · target year · city and Accept / Decline; filter chips **All · Unread · Connected · Sent**; search inside your partners (name, exam, city). Each row shows the avatar with a green dot when online, name, Pro badge and mute icon, exam · city, the last message with sent/delivered/read ticks for your own messages, WhatsApp-style time (14:05, Yesterday, Mon, 12/03/26) and an unread count. `GET /match/partners` now also returns `unread`, `presence` (respecting both people's "last seen" setting), `last_status` and `user.is_pro`.
 - **Chat wallpaper.** Settings → Appearance → Chat wallpaper: 8 colour wallpapers (Classic, Sky, Meadow, Peach, Lavender, Mint, Night, Plain), each with light and dark versions and an optional study doodle pattern (books, pencils, bulbs, formulas; drawn once and cached), or the student's own photo (copied into the app, dimmed for readability). Live preview; saved on the phone only (`widgets/chat_wallpaper.dart`, `screens/settings/chat_wallpaper_screen.dart`). Used by group and direct chats.

@@ -655,7 +655,7 @@ Future<VideoThumb?> makeVideoThumb(String videoPath) async {
   try {
     final frame = await VideoCompress.getByteThumbnail(videoPath, quality: 80, position: -1);
     if (frame == null || frame.isEmpty) return null;
-    return compute(shrinkThumb, frame);
+    return await compute(shrinkThumb, frame);
   } catch (_) {
     return null;
   }
