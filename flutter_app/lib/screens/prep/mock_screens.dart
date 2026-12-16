@@ -15,7 +15,10 @@ const _letters = ['A', 'B', 'C', 'D', 'E', 'F'];
 // ─── Home: allowance, new test form, history ─────────────────────────────────
 
 class MockHomeScreen extends StatefulWidget {
-  const MockHomeScreen({super.key});
+  /// Pre-filled from a study-plan task (daily topic quiz or weekly test).
+  final String? initialTopic;
+  final int? initialCount;
+  const MockHomeScreen({super.key, this.initialTopic, this.initialCount});
 
   @override
   State<MockHomeScreen> createState() => _MockHomeScreenState();
@@ -34,6 +37,8 @@ class _MockHomeScreenState extends State<MockHomeScreen> {
   @override
   void initState() {
     super.initState();
+    _topic.text = widget.initialTopic ?? '';
+    _count = widget.initialCount ?? _count;
     _load();
   }
 

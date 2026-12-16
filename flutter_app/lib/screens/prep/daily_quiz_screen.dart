@@ -8,14 +8,16 @@ import 'prep_widgets.dart';
 
 /// Daily current-affairs quiz for UPSC / SSC, built each morning from the day's national news.
 class DailyQuizScreen extends StatefulWidget {
-  const DailyQuizScreen({super.key});
+  /// 'upsc' or 'ssc'; defaults to UPSC.
+  final String? initialExam;
+  const DailyQuizScreen({super.key, this.initialExam});
 
   @override
   State<DailyQuizScreen> createState() => _DailyQuizScreenState();
 }
 
 class _DailyQuizScreenState extends State<DailyQuizScreen> {
-  String _exam = 'upsc';
+  late String _exam = widget.initialExam == 'ssc' ? 'ssc' : 'upsc';
   Map<String, dynamic>? _d;
   String? _error;
   bool _loading = true;

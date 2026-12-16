@@ -3,6 +3,7 @@ import '../../app_theme.dart';
 import '../../widgets/pro_widgets.dart';
 import 'daily_quiz_screen.dart';
 import 'insights_screen.dart';
+import 'study_plan_screen.dart';
 import 'mock_screens.dart';
 import 'notes_to_deck_screen.dart';
 
