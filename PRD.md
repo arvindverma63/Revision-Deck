@@ -4,37 +4,46 @@
 > "Changelog" sections at the end of every work session so the next session can resume
 > from the last step.
 
-_Last updated: 2026-12-09_
+_Last updated: 2026-12-16_
 
 ---
 
 ## 1. Current status (start here)
 
-**Last completed step (2026-12-07):** Migrated group chat to Hostinger MySQL + FCM realtime + ImgBB image sharing, added Telegram-style voting polls & AI quiz generator, added Telegram Night dark mode (light default), and added profile photos, 24h stories, clickable chat links, and Group Info (members with profiles + Media/Links/Polls tabs). Passed `flutter analyze` and all 23 unit tests; built and installed `app-debug.apk`.
+**Last completed step (2026-12-15):** Prepared the app for Google Play testing: reviewer demo sign-in
+(`POST /auth/demo-login`), Play in-app updates, release upload-keystore signing (gitignored `key.properties`), an explicit
+Web client ID for Google sign-in in release builds, Digital Asset Links, a back-navigation crash fix, and app version
+`1.0.0+2`. The deploy now also copies the site and backend to the `revisiondeck.in` webroot. The website pages were updated to
+cover Pro, Exam Prep and Threads.
 
-**Next step:**
-1. Push `main` to deploy the new MySQL chat endpoints + migration `007_group_messages.sql` to Hostinger.
-2. Optional (for instant FCM push instead of 4s fallback polling): add `FIREBASE_SERVICE_ACCOUNT_B64` (base64-encoded Firebase service account JSON) to GitHub Secrets and re-run deploy.
-3. Install the rebuilt debug APK on the phone and test sending/receiving group chat messages.
-4. On a phone: create a daily schedule a few minutes ahead, allow notifications, check the reminder fires, tap it, and confirm Notifications opens and the deck is generated.
-5. Optional but recommended: add the Hostinger cron job (see 4.7) so decks are ready before the app is opened.
-6. Restrict what the deploy exposes publicly (6.5) and optionally replace the invalid Gemini key (6.1).
+**Next steps:**
+1. **Turn on push notifications (6.7):** add the `FIREBASE_SERVICE_ACCOUNT_B64` GitHub secret and re-deploy. Until then nothing
+   is pushed when the app is closed, and chats poll every 5s (which also risks the DB connection cap).
+2. **Stop the website outages after deploys (6.8):** disable Hostinger's own Git deployment in hPanel.
+3. **Play Store release:** add the upload key's and the Play App Signing key's SHA-1/SHA-256 to Firebase (if not done), then
+   test Google sign-in from a Play-installed build. Add a self-serve `DELETE /users/me` for Play's data-deletion requirement.
+4. **Website settings:** fill in `DOWNLOAD_URL` and `SUPPORT_EMAIL` in `website/_inc/config.php` (both still empty).
+5. **Before public launch:** remove or env-gate the `RD_TEST_BYPASS_2026` test token and the `X-Test-Pro` header (4.3).
+6. Replace the invalid Gemini key (6.1); it only matters as the fallback after Groq.
+7. Optional: add the Hostinger cron job for scheduled decks (4.7), and deploy only `backend/` + `website/` (6.5).
 
 | Area | State |
 |---|---|
-| Backend API (decks, cards, groups, match, users) | ✅ Working on production |
-| `/users/me`, `/profile/aspirant`, personalised AI, Groq flashcards | ⏳ Written and linted, **not deployed** (push blocked) |
-| AI Tutor chat (Groq `openai/gpt-oss-20b`) | ✅ Live; new UI verified in web preview |
-| AI Flashcard Generator | ⚠️ Live server still Gemini-only (invalid key); Groq fallback awaits deploy |
-| Test login (no Firebase OTP) | ✅ Working, persists across restarts |
-| Google sign-in | ⏳ Code done; debug SHA-1 registered and new `google-services.json` installed (gitignored, keep a copy). Needs a test on a phone |
-| Real Phone OTP login | 🙈 Hidden (`kPhoneLoginEnabled = false` in onboarding_screen.dart); needs Firebase billing |
-| Group chat (MySQL + FCM realtime) | ⏳ Written, tested (18 tests) & APK built; **awaiting push/deploy** to Hostinger (and optional `FIREBASE_SERVICE_ACCOUNT_B64` secret for instant FCM push) |
-| Admin console (`/backend/admin/`) | ✅ Live, sidebar + 10 pages (incl. Inbox); password is the `ADMIN_PASSWORD` GitHub secret (see 4.8) |
-| Marketing website (`https://revision.fakepicker.com/`) | ✅ Multi-page: Home, Features, AI tools, Exams, Pricing, FAQ, Download, Contact, legal (see 4.9). **Set the download link and support email in `website/_inc/config.php`** |
-| Pro plan (₹50/month, ₹399/year) + Exam Prep (mock tests, daily quiz, weak topics, study plan, notes → cards, voice doubts) | ✅ Backend live; app built and verified on emulator (2026-12-12). Rebuild the phone APK to get it |
-| UI (compact Telegram style + animations) | ✅ analyze clean, 8 tests pass, APK builds |
-| CI/CD deploy | ✅ Works on push, but push currently blocked (6.0) |
+| Backend API (decks, cards, groups, match, users, profile, practice, chats, schedules, notifications) | ✅ Live on production |
+| AI Tutor (Groq `openai/gpt-oss-20b`), photo doubts (Groq vision), voice doubts (Whisper), on-device OCR scan | ✅ Live |
+| AI flashcards / deck builder / scheduled decks | ✅ Live (Groq first). Gemini fallback key is invalid (6.1) |
+| Pro plan (₹50/30 days, ₹399/year, Razorpay) + Exam Prep (mock tests, daily quiz, weak topics, study plan, notes → cards) | ✅ Live (2026-12-12) |
+| Threads (public feed, comments, replies, likes, hashtags, search/filters, boosts) | ✅ Live |
+| Group chat, polls, DMs, stories (MySQL) | ✅ Live. ⚠️ No FCM push yet: polling fallback only (6.7) |
+| Google sign-in | ✅ Works on the emulator release build. ⏳ Confirm with a Play-installed build (release/Play signing SHA-1s in Firebase) |
+| Play reviewer demo sign-in | ✅ Added 2026-12-15 (`reviewer_play_2026`, Pro, hidden from search) |
+| Play in-app updates | ✅ Added 2026-12-15 (works only for installs from Play) |
+| Phone OTP login | 🙈 Hidden (`kPhoneLoginEnabled = false`); needs Firebase billing |
+| Test-token login (`RD_TEST_BYPASS_2026`) | ⚠️ Still live in production; remove before public launch (4.3) |
+| Admin console (`/backend/admin/`) | ✅ Live (incl. Inbox, Threads moderation, AI usage, System health); see 4.8 |
+| Marketing website (`revision.fakepicker.com`, `revisiondeck.in`) | ✅ Live, multi-page (4.9). ⚠️ Occasional 403/404 after deploys (6.8). Download link and support email not set |
+| UI | ✅ Modern app-wide redesign (2026-12-12), light and dark |
+| CI/CD deploy | ✅ Runs on every push to `main` (and manually via `workflow_dispatch`) |
 
 ---
 
