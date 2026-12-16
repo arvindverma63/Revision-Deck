@@ -105,6 +105,41 @@ const ADMIN_LISTS = [
         'user'    => 'c.user_id',
         'order'   => 'c.created_at DESC',
     ],
+    // Chat monitoring. Attachments: media_path is turned into media_url below while the file is still on the server.
+    'group_messages' => [
+        'select'  => "gm.id, gm.group_id, g.name AS group_name, gm.message, gm.msg_type, gm.image_url, gm.created_at,
+                      gm.user_id, u.name, u.avatar_url, u.blocked_at,
+                      cm.kind AS media_kind, cm.file_name AS media_name, cm.size_bytes AS media_size,
+                      cm.path AS media_path, cm.expires_at AS media_expires_at",
+        'from'    => 'group_messages gm LEFT JOIN users u ON u.id = gm.user_id
+                      LEFT JOIN study_groups g ON g.id = gm.group_id LEFT JOIN chat_media cm ON cm.id = gm.media_id',
+        'search'  => ['gm.message', 'u.name', 'g.name', 'cm.file_name'],
+        'filters' => ['group_id' => ['col' => 'gm.group_id', 'values' => null],
+                      'msg_type' => ['col' => 'gm.msg_type', 'values' => ['text', 'poll', 'quiz', 'video', 'file']]],
+        'user'    => 'gm.user_id',
+        'order'   => 'gm.id DESC',
+    ],
+    'direct_messages' => [
+        'select'  => "d.id, d.message, d.image_url, d.created_at, d.sender_id AS user_id, u.name, u.avatar_url, u.blocked_at,
+                      d.receiver_id, r.name AS receiver_name, r.avatar_url AS receiver_avatar,
+                      cm.kind AS media_kind, cm.file_name AS media_name, cm.size_bytes AS media_size,
+                      cm.path AS media_path, cm.expires_at AS media_expires_at",
+        'from'    => 'direct_messages d LEFT JOIN users u ON u.id = d.sender_id
+                      LEFT JOIN users r ON r.id = d.receiver_id LEFT JOIN chat_media cm ON cm.id = d.media_id',
+        'search'  => ['d.message', 'u.name', 'r.name', 'cm.file_name'],
+        'filters' => [],
+        'user'    => 'd.sender_id',
+        'order'   => 'd.id DESC',
+    ],
+    'stories' => [
+        'select'  => 's.id, s.image_url, s.caption, s.created_at, s.expires_at, s.user_id, u.name, u.avatar_url,
+                      (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id) AS views',
+        'from'    => 'user_stories s LEFT JOIN users u ON u.id = s.user_id',
+        'search'  => ['s.caption', 'u.name'],
+        'filters' => [],
+        'user'    => 's.user_id',
+        'order'   => 's.id DESC',
+    ],
     'schedules' => [
         'select'  => 's.id, s.topic, s.exam, s.quantity, s.level, s.frequency, s.local_time, s.weekday, s.active,
                       s.next_run_at, s.last_run_at, s.created_at, s.user_id, u.name, u.avatar_url',
@@ -169,5 +204,15 @@ try {
 } catch (Throwable $e) {
     sendError('List failed: ' . $e->getMessage(), 422);
 }
+
+// Chat attachments: a download link only while the file is still on the server (2 days).
+$appUrl = rtrim($_ENV['APP_URL'] ?? 'https://revision.fakepicker.com', '/');
+foreach ($rows as &$r) {
+    if (!array_key_exists('media_path', $r)) break;
+    $alive = !empty($r['media_path']) && strtotime($r['media_expires_at'] . ' UTC') > time();
+    $r['media_url'] = $alive ? $appUrl . '/backend/uploads/media/' . $r['media_path'] : null;
+    unset($r['media_path']);
+}
+unset($r);
 
 sendSuccess(['rows' => $rows, 'total' => $total, 'page' => $page, 'per_page' => $perPage]);

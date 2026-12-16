@@ -12,6 +12,23 @@ class ApiService {
     receiveTimeout: const Duration(seconds: 90),
   ));
 
+  ApiService() {
+    _dio.interceptors.add(InterceptorsWrapper(onError: (e, handler) {
+      noteBlocked(e.response?.statusCode, e.response?.data);
+      handler.next(e);
+    }));
+  }
+
+  /// Set when the server says this account was blocked by an admin; the app then shows a blocked screen.
+  static final ValueNotifier<String?> blocked = ValueNotifier<String?>(null);
+
+  static void noteBlocked(int? status, Object? body) {
+    if (status == 403 && body is Map && body['code'] == 'account_blocked') {
+      final msg = (body['error'] ?? '').toString();
+      blocked.value = msg.isEmpty ? 'Your account has been blocked.' : msg;
+    }
+  }
+
   static const String _baseUrl = 'https://revision.fakepicker.com/backend/api';
   static const String _testToken = 'RD_TEST_BYPASS_2026';
   static const String testUid = 'test_user_rd_2026';
@@ -77,6 +94,7 @@ class ApiService {
           : (_hasFirebaseApp ? FirebaseAuth.instance.currentUser?.uid : null));
 
   static void clearSession() {
+    blocked.value = null;
     _me = null;
     _aspirant = null;
     _aspirantLoaded = false;

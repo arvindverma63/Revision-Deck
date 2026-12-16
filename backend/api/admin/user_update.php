@@ -1,5 +1,5 @@
 <?php
-// Admin actions on a user: grant or extend Monthly Standard, or revoke it.
+// Admin actions on a user: grant/extend or revoke Monthly Standard; block or unblock the account.
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/admin.php';
 
@@ -28,9 +28,20 @@ switch ($action) {
     case 'revoke_pro':
         $db->prepare('UPDATE users SET is_pro = 0, pro_expires_at = NULL WHERE id = ?')->execute([$id]);
         break;
+    case 'block':
+        // The account can't use the app any more and disappears from search, stories and the feed.
+        $reason = mb_substr(trim((string) ($input['reason'] ?? '')), 0, 255, 'UTF-8');
+        $db->prepare('UPDATE users SET blocked_at = UTC_TIMESTAMP(), blocked_reason = ? WHERE id = ?')
+           ->execute([$reason !== '' ? $reason : null, $id]);
+        // Stop push notifications to the blocked phone.
+        $db->prepare('UPDATE users SET fcm_token = NULL WHERE id = ?')->execute([$id]);
+        break;
+    case 'unblock':
+        $db->prepare('UPDATE users SET blocked_at = NULL, blocked_reason = NULL WHERE id = ?')->execute([$id]);
+        break;
     default:
         sendError('Unknown action');
 }
 
-$row = adminRows($db, 'SELECT is_pro, pro_expires_at FROM users WHERE id = ?', [$id])[0] ?? [];
+$row = adminRows($db, 'SELECT is_pro, pro_expires_at, blocked_at, blocked_reason FROM users WHERE id = ?', [$id])[0] ?? [];
 sendSuccess($row, 'Updated');

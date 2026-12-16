@@ -21,6 +21,7 @@ $stmt = $db->prepare(
      FROM user_stories s
      JOIN users u ON u.id = s.user_id
      WHERE s.expires_at > UTC_TIMESTAMP()
+       AND u.blocked_at IS NULL
        AND (
            s.user_id = ?
            OR s.user_id IN (

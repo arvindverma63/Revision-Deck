@@ -162,8 +162,9 @@ except `/auth/verify` and `/health`.
 | GET | `/admin/stats` | KPIs, 30-day series (sign-ups, active, practice, AI, messages), breakdowns, recent sign-ups |
 | GET | `/admin/users?q=&filter=all\|new\|active\|inactive\|pro\|free&sort=new\|active\|decks\|name&page=` | User list (50/page) |
 | GET | `/admin/user?id=` | One user: profile, aspirant, counts, decks, practice, AI usage, groups, payments |
-| POST | `/admin/user-update` | `{id, action: grant_pro, days}` or `{id, action: revoke_pro}` |
-| GET | `/admin/list?type=payments\|decks\|groups\|practice\|ai_chats\|ai_users\|schedules\|contact&q=&page=&per_page=&user_id=&<filter>=` | Generic paginated lists (`ai_users` takes `days=1\|7\|30\|90`; `contact` takes `status`, `topic`) |
+| POST | `/admin/user-update` | `{id, action: grant_pro, days}`, `{id, action: revoke_pro}`, `{id, action: block, reason}` or `{id, action: unblock}` |
+| POST | `/admin/content-delete` | `{kind: group_message\|direct_message\|story, id}`: removes it for everyone, with its attachment |
+| GET | `/admin/list?type=payments\|decks\|groups\|practice\|ai_chats\|ai_users\|schedules\|contact\|group_messages\|direct_messages\|stories&q=&page=&per_page=&user_id=&<filter>=` | Generic paginated lists (`ai_users` takes `days=1\|7\|30\|90`; `contact` takes `status`, `topic`) |
 | POST | `/admin/contact-update` | `{id, status: new\|read\|resolved}` |
 | POST | `/public/contact` | **No auth.** Website contact form `{name, email, topic, message, website(honeypot)}`; 5/hour per IP |
 | GET | `/posts/feed?exam=&category=&mine=1&user_id=&before_id=` | Threads feed, 20 per page → `{posts, has_more, before_id}`; hides posts you reported |
@@ -376,6 +377,11 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 ## 7. Changelog
 
 ### 2026-12-16
+- **Admin: monitor user content and block accounts.**
+  - **Chats & stories** page (Content): every group message, direct message and story, newest first, searchable (text, sender, group/receiver, file name), group messages filterable by type. Photos show as thumbnails; videos/files link to the download while the server still has them (2 days), else "expired". **Remove** deletes a message or story for everyone, with its attachment (`POST /admin/content-delete`).
+  - **User page:** new tabs Group messages, Direct messages, Threads (their posts and comments with reports) and Stories; counts for posts, comments, stories and reports on their posts. **Block** (with a reason shown to them) and **Unblock**; Users list has a Blocked filter and pill.
+  - **Blocking** (migration `028_user_blocking.sql`: `users.blocked_at`, `blocked_reason`): every app request from the account returns 403 `code: account_blocked` (checked in `authenticate()`), its push token is cleared, and it is hidden from partner search and suggestions, stories and the Threads feed. Old messages stay unless removed. The app shows a full-screen "Account blocked" page with the reason, Contact us and Sign out.
+  - Privacy: admins can now read direct messages. The privacy policy should say that messages may be reviewed for safety and abuse reports.
 - **Videos, files and a photo editor in chats** (groups and DMs), Telegram/WhatsApp style.
   - **Attach menu:** Photo, Camera, Video, File (groups keep Poll and Quiz too; the DM photo button is now an attach button).
   - **Photo editor** (`pro_image_editor`) opens after picking a photo: crop, rotate, draw, text, emoji, filters, blur.

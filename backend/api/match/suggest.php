@@ -28,6 +28,7 @@ $stmt = $db->prepare(
      FROM users u
      LEFT JOIN aspirant_profiles ap ON ap.user_id = u.id
      WHERE u.id != ?
+       AND u.blocked_at IS NULL
        AND u.is_public = 1
        AND u.name IS NOT NULL AND TRIM(u.name) != ''
        AND NOT EXISTS (

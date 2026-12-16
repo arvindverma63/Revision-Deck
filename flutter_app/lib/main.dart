@@ -8,12 +8,15 @@ import 'services/auth_service.dart';
 import 'services/api_service.dart';
 import 'services/notification_service.dart';
 import 'screens/splash_screen.dart';
+import 'screens/blocked_screen.dart';
 import 'app_theme.dart';
 
 @pragma('vm:entry-point')
 Future<void> _firebaseBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 }
+
+final _navigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -48,6 +51,7 @@ class RevisionDeckApp extends StatelessWidget {
           final density = ThemeController.density.value;
           final textFactor = TgDensity(density).text;
           return MaterialApp(
+            navigatorKey: _navigatorKey,
             title: 'RevisionDeck',
             debugShowCheckedModeBanner: false,
             theme: buildAppTheme(density),
@@ -63,7 +67,18 @@ class RevisionDeckApp extends StatelessWidget {
                   : TextScaler.linear((clamped.scale(14) / 14 * textFactor).clamp(0.8, 1.3));
               return MediaQuery(
                 data: mq.copyWith(textScaler: scaler),
-                child: child!,
+                // An admin-blocked account sees only the blocked screen.
+                // Drawn over the app (the navigator stays mounted so Sign out can reset it).
+                child: ValueListenableBuilder<String?>(
+                  valueListenable: ApiService.blocked,
+                  builder: (_, blocked, __) => Stack(
+                    children: [
+                      child!,
+                      if (blocked != null)
+                        Positioned.fill(child: BlockedScreen(message: blocked, navigatorKey: _navigatorKey)),
+                    ],
+                  ),
+                ),
               );
             },
             home: const SplashScreen(),

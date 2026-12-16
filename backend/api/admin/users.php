@@ -24,6 +24,7 @@ switch ($filter) {
     case 'new':      $where[] = 'u.created_at >= NOW() - INTERVAL 7 DAY'; break;
     case 'active':   $where[] = 'u.last_active >= NOW() - INTERVAL 7 DAY'; break;
     case 'inactive': $where[] = 'u.last_active < NOW() - INTERVAL 30 DAY'; break;
+    case 'blocked':  $where[] = 'u.blocked_at IS NOT NULL'; break;
 }
 $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
@@ -39,7 +40,7 @@ $total = (int) adminScalar($db, "SELECT COUNT(*) FROM users u $whereSql", $param
 $offset = ($page - 1) * $perPage;
 $rows = adminRows($db,
     "SELECT u.id, u.name, u.email, u.phone, u.avatar_url, u.exam, u.target_year, u.city, u.level, u.streak,
-            u.is_public, u.pro_expires_at, u.last_active, u.created_at,
+            u.is_public, u.pro_expires_at, u.last_active, u.created_at, u.blocked_at,
             " . ADMIN_PRO_SQL . " AS pro,
             (SELECT COUNT(*) FROM decks d WHERE d.user_id = u.id) AS deck_count,
             (SELECT COUNT(*) FROM practice_sessions p WHERE p.user_id = u.id) AS practice_count,

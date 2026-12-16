@@ -2,10 +2,12 @@
 import { api } from '../api.js';
 import { mountList } from '../list-page.js';
 import * as ui from '../ui.js';
+import { groupMessageColumns, directMessageColumns, storyColumns, wireRemove } from '../content.js';
 
 export const title = 'User';
 
-const TABS = [['overview', 'Overview'], ['decks', 'Decks'], ['practice', 'Practice'], ['ai', 'AI'], ['groups', 'Groups'], ['payments', 'Payments']];
+const TABS = [['overview', 'Overview'], ['messages', 'Group messages'], ['dms', 'Direct messages'], ['posts', 'Threads'], ['stories', 'Stories'],
+  ['decks', 'Decks'], ['practice', 'Practice'], ['ai', 'AI'], ['groups', 'Groups'], ['payments', 'Payments']];
 
 export async function render(el, ctx) {
   const id = ctx.params[0];
@@ -16,12 +18,17 @@ export async function render(el, ctx) {
   const subj = v => { try { const j = JSON.parse(v); return Array.isArray(j) ? j.join(', ') : v; } catch (_) { return v; } };
   const proNote = u.pro ? (u.pro_expires_at ? `Pro until ${ui.day(u.pro_expires_at)}` : 'Pro, no expiry') : 'Free plan';
 
+  const blocked = !!u.blocked_at;
   el.innerHTML = `
+    ${blocked ? `<div class="card mb" style="border-color:var(--bad);background:var(--bad-soft)"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      ${ui.icon('ban')} <b>Blocked ${ui.stamp(u.blocked_at, true)}</b>
+      <span class="muted">${u.blocked_reason ? 'Reason: ' + ui.esc(u.blocked_reason) : 'No reason given'}</span>
+      <span class="muted">· can't use the app and is hidden from search, stories and the feed</span></div></div>` : ''}
     <div class="card mb">
       <div class="profile-head">
         ${ui.avatar(u.name, u.avatar_url, 'lg')}
         <div style="flex:1;min-width:220px">
-          <h1>${ui.esc(u.name || 'No name')} ${ui.planPill(u.pro)}</h1>
+          <h1>${ui.esc(u.name || 'No name')} ${ui.planPill(u.pro)}${blocked ? ' ' + ui.pill('Blocked', 'bad') : ''}</h1>
           <div class="muted">${ui.esc([u.email, u.phone].filter(Boolean).join(' · ') || 'No contact details')}</div>
           <div class="muted" style="font-size:13px;margin-top:2px">${ui.esc([u.exam, u.target_year, u.city].filter(Boolean).join(' · '))}
             · joined ${ui.day(u.created_at)} · active ${ui.ago(u.last_active)}</div>
@@ -33,11 +40,14 @@ export async function render(el, ctx) {
           </select>
           <button class="btn btn-primary" data-act="grant">${ui.icon('crown')} ${u.pro ? 'Extend Pro' : 'Grant Pro'}</button>
           ${u.pro ? `<button class="btn" data-act="revoke">Revoke</button>` : ''}
+          ${blocked ? `<button class="btn" data-act="unblock">${ui.icon('check')} Unblock</button>`
+                    : `<button class="btn btn-danger" data-act="block">${ui.icon('ban')} Block</button>`}
         </div>
       </div>
       <div class="mini" style="border-top:1px solid var(--line)">
         ${[['Decks', c.decks], ['Cards', c.cards], ['Practice', c.practice_sessions], ['Cards practised', c.cards_practised],
            ['AI chats', c.ai_chats], ['Groups', c.groups], ['Group msgs', c.group_messages], ['DMs sent', c.dms_sent],
+           ['Posts', c.posts], ['Comments', c.comments], ['Stories', c.stories], ['Reports on posts', c.reports_against],
            ['Partners', c.partners], ['Boxes', c.boxes], ['Schedules', c.schedules], ['Streak', u.streak]]
           .map(([k, v]) => `<div><b>${ui.num(v)}</b><span>${k}</span></div>`).join('')}
       </div>
@@ -67,6 +77,43 @@ export async function render(el, ctx) {
             ['Weak subjects', ui.esc(subj(a.weak_subjects))], ['Goal', ui.esc(a.goal)], ['AI language', ui.esc(a.language)],
           ]) : ui.empty('Not filled in yet', 'user'))}
         </div>`;
+        break;
+      case 'messages': {
+        const l = mountList(panel, sub, { type: 'group_messages', fixed, syncUrl: false, search: 'Search this user’s group messages',
+          columns: groupMessageColumns({ showUser: false }), emptyText: 'No group messages' });
+        wireRemove(panel, () => l.reload());
+        break;
+      }
+      case 'dms': {
+        const l = mountList(panel, sub, { type: 'direct_messages', fixed, syncUrl: false, search: 'Search this user’s direct messages',
+          columns: directMessageColumns({ showUser: false }), emptyText: 'No direct messages sent' });
+        wireRemove(panel, () => l.reload());
+        break;
+      }
+      case 'stories': {
+        const l = mountList(panel, sub, { type: 'stories', fixed, syncUrl: false, search: false,
+          columns: storyColumns({ showUser: false }), emptyText: 'No stories' });
+        wireRemove(panel, () => l.reload());
+        break;
+      }
+      case 'posts':
+        panel.innerHTML = '<div data-role="p" class="mb"></div><div data-role="c"></div>';
+        mountList(panel.querySelector('[data-role=p]'), sub, { type: 'posts', fixed, syncUrl: false, title: 'Posts', search: false, perPage: 10, columns: [
+          { label: 'Post', render: x => `<div style="white-space:pre-wrap;max-width:520px">${ui.esc((x.body || '').slice(0, 400))}</div>`
+            + (x.image_url ? `<a href="${ui.esc(x.image_url)}" target="_blank" rel="noopener">Photo</a>` : '') },
+          { label: 'Likes', render: x => ui.num(x.like_count), cls: 'num' },
+          { label: 'Reports', render: x => +x.reports ? ui.pill(x.reports, 'bad') : '0', cls: 'num' },
+          { label: 'Status', render: x => ui.pill(x.status, { visible: 'ok', hidden: 'gold', deleted: 'bad' }[x.status]) },
+          { label: 'Posted', render: x => ui.stamp(x.created_at, true), cls: 'nowrap' },
+        ], emptyText: 'No posts' });
+        mountList(panel.querySelector('[data-role=c]'), sub, { type: 'post_comments', fixed, syncUrl: false, title: 'Comments', search: false, perPage: 10, columns: [
+          { label: 'Comment', render: x => `<div style="white-space:pre-wrap;max-width:520px">${ui.esc((x.body || '').slice(0, 300))}</div>
+            <div class="muted" style="font-size:12px">on: ${ui.esc(x.post_body || '')}</div>` },
+          { label: 'Reports', render: x => +x.reports ? ui.pill(x.reports, 'bad') : '0', cls: 'num' },
+          { label: 'Status', render: x => ui.pill(x.status, { visible: 'ok', hidden: 'gold', deleted: 'bad' }[x.status]) },
+          { label: 'Posted', render: x => ui.stamp(x.created_at, true), cls: 'nowrap' },
+        ], emptyText: 'No comments' });
+        panel.insertAdjacentHTML('beforeend', '<div class="muted" style="font-size:12px;margin-top:8px">Hide or delete posts and comments on the <a href="#/posts">Threads</a> page.</div>');
         break;
       case 'decks':
         mountList(panel, sub, { type: 'decks', fixed, syncUrl: false, search: 'Search this user’s decks', columns: [
@@ -129,6 +176,24 @@ export async function render(el, ctx) {
       message: `Give ${u.name || 'this user'} ${days} days of Monthly Standard${u.pro ? ' on top of their current plan' : ''}?` });
     if (!ok) return;
     try { await api('/admin/user-update', { method: 'POST', body: { id, action: 'grant_pro', days } }); ui.toast('Pro updated'); ctx.refresh(); }
+    catch (err) { ui.toast(err.message, 'bad'); }
+  };
+  const bl = el.querySelector('[data-act=block]');
+  if (bl) bl.onclick = async () => {
+    const reason = await ui.confirmDialog({ title: `Block ${u.name || 'this user'}`, confirmLabel: 'Block', danger: true,
+      message: 'They are signed out of the app on their next request and can\'t use it again until you unblock them. They disappear from partner search, stories and the Threads feed. Their old messages stay unless you remove them.',
+      extra: `<label style="display:block;margin-top:12px">Reason (shown to them)<input data-value type="text" maxlength="255"
+        placeholder="e.g. Spam in study groups" style="width:100%;margin-top:6px"></label>` });
+    if (reason === false) return;
+    try { await api('/admin/user-update', { method: 'POST', body: { id, action: 'block', reason: reason === true ? '' : reason } }); ui.toast('User blocked'); ctx.refresh(); }
+    catch (err) { ui.toast(err.message, 'bad'); }
+  };
+  const ub = el.querySelector('[data-act=unblock]');
+  if (ub) ub.onclick = async () => {
+    const ok = await ui.confirmDialog({ title: 'Unblock', confirmLabel: 'Unblock',
+      message: `${u.name || 'This user'} can use the app again and shows up in search, stories and the feed.` });
+    if (!ok) return;
+    try { await api('/admin/user-update', { method: 'POST', body: { id, action: 'unblock' } }); ui.toast('User unblocked'); ctx.refresh(); }
     catch (err) { ui.toast(err.message, 'bad'); }
   };
   const rv = el.querySelector('[data-act=revoke]');

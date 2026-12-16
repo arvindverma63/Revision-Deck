@@ -10,7 +10,7 @@ if ($id === '') sendError('id is required');
 
 $user = adminRows($db,
     'SELECT u.id, u.name, u.email, u.phone, u.avatar_url, u.exam, u.target_year, u.city, u.area, u.level,
-            u.study_time, u.study_style, u.streak, u.is_public, u.is_pro, u.pro_expires_at, u.last_active, u.created_at,
+            u.study_time, u.study_style, u.streak, u.is_public, u.is_pro, u.pro_expires_at, u.last_active, u.created_at, u.blocked_at, u.blocked_reason,
             (u.fcm_token IS NOT NULL AND u.fcm_token <> \'\') AS push_ready, ' . ADMIN_PRO_SQL . ' AS pro
      FROM users u WHERE u.id = ?', [$id])[0] ?? null;
 if (!$user) sendError('User not found', 404);
@@ -28,6 +28,10 @@ $counts = [
     'groups'            => $n('SELECT COUNT(*) FROM group_members WHERE user_id = ?'),
     'group_messages'    => $n('SELECT COUNT(*) FROM group_messages WHERE user_id = ?'),
     'dms_sent'          => $n('SELECT COUNT(*) FROM direct_messages WHERE sender_id = ?'),
+    'posts'             => $n('SELECT COUNT(*) FROM posts WHERE user_id = ?'),
+    'comments'          => $n('SELECT COUNT(*) FROM post_comments WHERE user_id = ?'),
+    'stories'           => $n('SELECT COUNT(*) FROM user_stories WHERE user_id = ?'),
+    'reports_against'   => $n('SELECT COUNT(*) FROM post_reports r JOIN posts p ON p.id = r.post_id WHERE p.user_id = ?'),
     'schedules'         => $n('SELECT COUNT(*) FROM deck_schedules WHERE user_id = ? AND active = 1'),
     'partners'          => (int) adminScalar($db,
         "SELECT COUNT(*) FROM matches WHERE status = 'accepted' AND (user_id = ? OR matched_user_id = ?)", [$id, $id]),

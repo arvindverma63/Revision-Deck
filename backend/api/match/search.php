@@ -48,7 +48,7 @@ $stmt = $db->prepare(
              ORDER BY m.id DESC LIMIT 1) AS match_initiator
      FROM users u
      LEFT JOIN aspirant_profiles ap ON ap.user_id = u.id
-     WHERE $where
+     WHERE $where AND u.blocked_at IS NULL
      ORDER BY u.last_active DESC
      LIMIT 60"
 );

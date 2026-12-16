@@ -756,6 +756,26 @@ void main() {
     });
   });
 
+  group('Blocked accounts', () {
+    tearDown(() => ApiService.blocked.value = null);
+
+    test('only the account_blocked 403 switches the app to the blocked screen', () {
+      ApiService.noteBlocked(403, {'success': false, 'error': 'Not a member of this group'});
+      expect(ApiService.blocked.value, isNull);
+      ApiService.noteBlocked(401, {'code': 'account_blocked', 'error': 'x'});
+      expect(ApiService.blocked.value, isNull);
+      ApiService.noteBlocked(403, {'code': 'account_blocked', 'error': 'Your account has been blocked: spam.'});
+      expect(ApiService.blocked.value, 'Your account has been blocked: spam.');
+    });
+
+    test('signing out clears it', () {
+      ApiService.noteBlocked(403, {'code': 'account_blocked', 'error': ''});
+      expect(ApiService.blocked.value, 'Your account has been blocked.');
+      ApiService.clearSession();
+      expect(ApiService.blocked.value, isNull);
+    });
+  });
+
   group('Chat videos and files', () {
     Map<String, dynamic> mediaJson({bool expired = false}) => {
           'id': 7,

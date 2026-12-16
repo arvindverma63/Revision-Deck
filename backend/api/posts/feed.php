@@ -17,6 +17,7 @@ if (!empty($_GET['mine'])) $authorId = $uid;
 $limit = 20;
 
 $where  = ["p.status = 'visible'",
+           "NOT EXISTS (SELECT 1 FROM users bu WHERE bu.id = p.user_id AND bu.blocked_at IS NOT NULL)",
            "NOT EXISTS (SELECT 1 FROM post_reports r WHERE r.post_id = p.id AND r.comment_id = 0 AND r.user_id = ?)"];
 $params = [$uid, $uid];
 if ($exam !== '')     { $where[] = 'p.exam = ?';     $params[] = mb_substr($exam, 0, 60); }
