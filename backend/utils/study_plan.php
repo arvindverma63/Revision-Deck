@@ -130,7 +130,8 @@ function applyAutoTasks(array $days, array $settings, string $exam, array $weekl
     foreach ($days as $i => &$day) {
         $day['tasks'] = array_values(array_filter($day['tasks'] ?? [], fn($t) => empty($t['auto'])));
         if (!empty($day['rest'])) continue;
-        if ($settings['daily_quiz']) {
+        $testDay = $settings['weekly_test'] && $i === $lastStudy && $day['date'] >= $today;
+        if ($settings['daily_quiz'] && !$testDay) {
             $topic = $day['focus'] !== '' ? $day['focus'] : ($weeklyTopics[0] ?? '');
             $day['tasks'][] = $kind === 'current_affairs'
                 ? ['id' => 'q' . str_replace('-', '', $day['date']), 'title' => "Daily current-affairs quiz", 'minutes' => 10,
@@ -138,7 +139,7 @@ function applyAutoTasks(array $days, array $settings, string $exam, array $weekl
                 : ['id' => 'q' . str_replace('-', '', $day['date']), 'title' => 'Daily quiz: ' . ($topic ?: 'mixed topics'), 'minutes' => 10,
                    'type' => 'quiz', 'auto' => true, 'quiz' => 'topic', 'topic' => $topic, 'count' => 10];
         }
-        if ($settings['weekly_test'] && $i === $lastStudy && $day['date'] >= $today) {
+        if ($testDay) {
             $topic = implode(', ', array_slice($weeklyTopics, 0, 6));
             $day['tasks'][] = ['id' => 'w' . str_replace('-', '', $day['date']),
                 'title' => 'Weekly test' . ($topic !== '' ? ": $topic" : ''), 'minutes' => 35,
@@ -187,8 +188,8 @@ function generateStudyPlan(PDO $db, string $uid, array $profile, array $stats, ?
     $lines[] = planIntensityLine($settings) . ($quizMin ? " A 10-minute quiz is added to each day separately, so plan about " . max(20, $settings['daily_minutes'] - $quizMin) . ' minutes of other tasks.' : '');
     if ($settings['weekly_topics']) $lines[] = 'This week the student wants to cover: ' . implode(', ', $settings['weekly_topics']) . '. Spread these across the days and make sure every one gets real time.';
     elseif ($weak) $lines[] = 'No topics chosen, so focus on their weakest topics: ' . implode(', ', $weak) . '.';
-    if ($settings['weekly_topics'] && $weak) $lines[] = 'Their weakest topics (fit in short revision if time allows): ' . implode(', ', $weak) . '.';
-    if ($strong) $lines[] = 'Strong topics (light revision only): ' . implode(', ', $strong) . '.';
+    if ($settings['weekly_topics']) $lines[] = 'Stick to these topics only. Do not add other subjects.';
+    if ($strong && !$settings['weekly_topics']) $lines[] = 'Strong topics (light revision only): ' . implode(', ', $strong) . '.';
     if ($settings['goal'] !== '') $lines[] = "Their goal for this week: \"{$settings['goal']}\".";
     if ($settings['weekly_test']) $lines[] = 'A weekly test is added on the last study day separately; keep that day a bit lighter.';
     if ($previous) {
@@ -198,6 +199,7 @@ function generateStudyPlan(PDO $db, string $uid, array $profile, array $stats, ?
     $types = implode('|', $settings['task_types']);
     $lines[] = "Each day: a short focus (2-4 words, usually a topic) and 2-5 concrete, specific tasks using only these types: $types. "
         . 'Name real subtopics (e.g. "Revise Fundamental Rights: Articles 12-35"), not vague tasks. Give minutes for each. '
+        . 'Never add quiz, MCQ or test tasks yourself, and every focus must be a topic, never "Weekly test" or "Revision". '
         . 'Return JSON only: {"summary":"one or two encouraging sentences","focus":["topic",...],'
         . '"days":[{"date":"YYYY-MM-DD","focus":"...","tasks":[{"title":"...","minutes":45,"type":"' . $settings['task_types'][0] . '"}]}]}';
 
@@ -214,7 +216,9 @@ function generateStudyPlan(PDO $db, string $uid, array $profile, array $stats, ?
         $tasks = [];
         if (!$c['rest'] && $src) {
             foreach (array_slice((array) ($src['tasks'] ?? []), 0, 5) as $t) {
-                if (is_array($t) && ($clean = cleanPlanTask($t, $settings['task_types']))) $tasks[] = $clean;
+                if (!is_array($t) || !($clean = cleanPlanTask($t, $settings['task_types']))) continue;
+                if (($settings['daily_quiz'] || $settings['weekly_test']) && preg_match('/\b(quiz|mcqs?|mock test|weekly test)\b/i', $clean['title'])) continue;
+                $tasks[] = $clean;
             }
         }
         $days[] = [
