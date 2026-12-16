@@ -129,7 +129,7 @@ function applyAutoTasks(array $days, array $settings, string $exam, array $weekl
 
     foreach ($days as $i => &$day) {
         $day['tasks'] = array_values(array_filter($day['tasks'] ?? [], fn($t) => empty($t['auto'])));
-        if (!empty($day['rest'])) continue;
+        if (!empty($day['rest']) || preg_match('/^(rest|free|off|break)\b/i', (string) ($day['focus'] ?? ''))) continue;
         $testDay = $settings['weekly_test'] && $i === $lastStudy && $day['date'] >= $today;
         if ($settings['daily_quiz'] && !$testDay) {
             $topic = $day['focus'] !== '' ? $day['focus'] : ($weeklyTopics[0] ?? '');

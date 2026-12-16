@@ -376,6 +376,22 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 
 ## 7. Changelog
 
+### 2026-12-16 (3)
+- **Study plan you set up with AI** (`screens/prep/study_plan_screen.dart`, `backend/utils/study_plan.php`, `api/insights/plan.php`, migration 030 `study_plan_settings`).
+  - **Plan setup screen.**
+    - Easy section: weekly topics (with suggestions from weak topics and recent decks), time per day, study days (other days are rest days), daily quiz (Auto / Current affairs / Topic), weekly test.
+    - Advanced section: intensity (light / balanced / intense), kinds of tasks, goal.
+  - **Plan view.**
+    - Dated day cards with a TODAY badge.
+    - Tap a task to start, edit, move or remove it. "+ Add task" on each day. Tap a day's title to rename its focus.
+    - "Ask AI to adjust" offers quick chips or free text, 5 per day. Only unfinished tasks from today on are changed.
+  - **Automatic tasks.**
+    - Daily quiz (10 min) on each study day. It opens the current-affairs Daily Quiz or a 10-question mock on that day's topic.
+    - Weekly test (30 questions on the week's topics) on the last study day.
+  - **API.** `GET ?v=2`, POST `action` = setup / settings / adjust / edit; ticks use task ids. Old app versions still get the previous behaviour, and old plans keep their ticks. Limit: 5 builds a day.
+  - **Prompt rules.** The AI sticks to the chosen topics and adds no quiz or test tasks of its own; freed days get no quiz.
+  - **Testing.** Local PHP checks pass, and live setup, edit, tick, move and adjust were tested on the server.
+
 ### 2026-12-16 (2)
 - **Settings easier to find** (users couldn't find it): the profile photo at the top-left of every main tab (`widgets/profile_button.dart`) now has a blue gear badge. The first launch after the update shows a one-time "Settings & profile are here" hint (`settings_hint_shown_v1` in SharedPreferences; skipped quietly if storage fails). Verified on the emulator.
 - **Fixes:**
