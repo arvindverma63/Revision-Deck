@@ -17,6 +17,9 @@ typedef PartnerContact = ({
   bool lastFromMe,
   bool hasDm,
   bool isMuted,
+  int unread,
+  ChatPresence? presence,
+  MessageStatus? lastStatus,
 });
 
 typedef PartnerSearchResult = ({
@@ -344,6 +347,14 @@ class ChatService {
           lastFromMe: m['last_from_me'] == true,
           hasDm: m['has_dm'] == true,
           isMuted: m['is_muted'] == true || m['is_muted'] == 1,
+          unread: int.tryParse('${m['unread'] ?? 0}') ?? 0,
+          presence: ChatPresence.tryParse(m['presence']),
+          lastStatus: switch (m['last_status']) {
+            'read' => MessageStatus.read,
+            'delivered' => MessageStatus.delivered,
+            'sent' => MessageStatus.sent,
+            _ => null,
+          },
         );
       }).toList();
     }

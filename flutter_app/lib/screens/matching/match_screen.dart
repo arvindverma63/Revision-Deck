@@ -6,6 +6,7 @@ import '../../models/user_model.dart';
 import '../../services/api_service.dart';
 import '../../services/chat_service.dart';
 import '../../widgets/pro_widgets.dart';
+import '../../widgets/chat_widgets.dart' show TgTicks;
 import '../../widgets/animations.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/profile_button.dart';
@@ -102,30 +103,102 @@ class _MatchScreenState extends State<MatchScreen> {
     }
   }
 
+  // ─── Filters ───
+  String _filter = 'all'; // all | unread | connected | sent
+  String _query = '';
+  bool _searching = false;
+  final _searchCtl = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchCtl.dispose();
+    super.dispose();
+  }
+
+  bool _matchesQuery(UserModel u) {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return u.name.toLowerCase().contains(q) ||
+        u.exam.toLowerCase().contains(q) ||
+        (u.city ?? '').toLowerCase().contains(q);
+  }
+
+  List<PartnerContact> get _visibleContacts => _contacts.where((x) {
+        if (!_matchesQuery(x.user)) return false;
+        return switch (_filter) {
+          'unread' => x.unread > 0,
+          'connected' => x.matchStatus == 'accepted',
+          'sent' => x.matchStatus == 'pending' && x.matchDirection == 'outgoing',
+          _ => true,
+        };
+      }).toList();
+
+  int get _unreadChats => _contacts.where((x) => x.unread > 0).length;
+
   @override
   Widget build(BuildContext context) {
+    final c = context.tg;
     return Scaffold(
       appBar: AppBar(
-        leading: const TgProfileButton(),
-        leadingWidth: kProfileLeadingWidth,
-        titleSpacing: 4,
-        title: const Text('Study partners'),
+        leading: _searching ? null : const TgProfileButton(),
+        leadingWidth: _searching ? null : kProfileLeadingWidth,
+        titleSpacing: _searching ? 0 : 4,
+        automaticallyImplyLeading: false,
+        title: _searching
+            ? TextField(
+                controller: _searchCtl,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                style: tgStyle(16, color: c.text),
+                decoration: InputDecoration(
+                  hintText: 'Search your partners',
+                  hintStyle: tgStyle(16, color: c.hint),
+                  border: InputBorder.none,
+                  prefixIcon: IconButton(
+                    icon: const Icon(Icons.arrow_back),
+                    tooltip: 'Close search',
+                    onPressed: () => setState(() {
+                      _searching = false;
+                      _query = '';
+                      _searchCtl.clear();
+                    }),
+                  ),
+                ),
+                onChanged: (v) => setState(() => _query = v),
+              )
+            : const Text('Study partners'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.search),
-            tooltip: 'Search public partners',
-            onPressed: _openSearch,
-          ),
+          if (!_searching && (_contacts.isNotEmpty || _incoming.isNotEmpty))
+            IconButton(
+              icon: const Icon(Icons.search),
+              tooltip: 'Search your partners',
+              onPressed: () => setState(() => _searching = true),
+            ),
+          if (!_searching)
+            IconButton(
+              icon: const Icon(Icons.person_add_alt_1_outlined),
+              tooltip: 'Find new study partners',
+              onPressed: _openSearch,
+            ),
+          if (_searching && _query.isNotEmpty)
+            IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: 'Clear',
+              onPressed: () => setState(() {
+                _query = '';
+                _searchCtl.clear();
+              }),
+            ),
         ],
       ),
       body: _loading
-          ? const TgSkeletonList(count: 5)
+          ? const TgSkeletonList(count: 6)
           : RefreshIndicator(color: kPrimary, onRefresh: _load, child: _buildBody()),
     );
   }
 
   Widget _buildBody() {
-    if (_error != null) {
+    if (_error != null && _contacts.isEmpty && _incoming.isEmpty) {
       return TgScrollFill(
         child: TgEmptyState(
           icon: Icons.cloud_off_outlined,
@@ -143,132 +216,443 @@ class _MatchScreenState extends State<MatchScreen> {
     if (_incoming.isEmpty && _contacts.isEmpty) {
       return TgScrollFill(
         child: TgEmptyState(
-          icon: Icons.forum_outlined,
-          title: 'No partner chats yet',
-          message: 'Search public aspirants by exam or city to connect and start chatting.',
+          icon: Icons.groups_2_outlined,
+          title: 'Find your study partners',
+          message: 'Connect with aspirants preparing for the same exam, chat, share notes and keep each other on track.',
           actionLabel: 'Find study partners',
           onAction: _openSearch,
         ),
       );
     }
 
+    final requests = _incoming.where((x) => _matchesQuery(x.user)).toList();
+    final visible = _visibleContacts;
+    final sentCount = _contacts.where((x) => x.matchStatus == 'pending' && x.matchDirection == 'outgoing').length;
+    final connectedCount = _contacts.where((x) => x.matchStatus == 'accepted').length;
+
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.only(bottom: 84 + MediaQuery.paddingOf(context).bottom),
       children: [
-        if (_incoming.isNotEmpty) ...[
-          const TgSectionHeader('Connection requests'),
-          for (var i = 0; i < _incoming.length; i++)
-            _incomingRow(_incoming[i], i == _incoming.length - 1),
+        if (!_searching) _FindPartnersRow(onTap: _openSearch),
+        if (requests.isNotEmpty) ...[
+          _SectionLabel('Requests', count: requests.length),
+          for (final r in requests)
+            _RequestCard(
+              item: r,
+              busy: _busyIds.contains(r.user.id),
+              onOpen: () => UserProfileSheet.show(context, userId: r.user.id),
+              onAccept: () => _respond(r.user, 'accept'),
+              onDecline: () => _respond(r.user, 'decline'),
+            ),
         ],
         if (_contacts.isNotEmpty) ...[
-          if (_incoming.isNotEmpty) const TgSectionHeader('Chats & connections'),
-          for (var i = 0; i < _contacts.length; i++)
-            FadeSlideIn(
-              delay: Duration(milliseconds: 25 * (i < 8 ? i : 8)),
-              child: _contactRow(_contacts[i], i == _contacts.length - 1),
+          SizedBox(
+            height: 48,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              children: [
+                _FilterChip('All', selected: _filter == 'all', onTap: () => setState(() => _filter = 'all')),
+                _FilterChip('Unread',
+                    count: _unreadChats,
+                    selected: _filter == 'unread',
+                    onTap: () => setState(() => _filter = 'unread')),
+                if (connectedCount > 0)
+                  _FilterChip('Connected',
+                      selected: _filter == 'connected', onTap: () => setState(() => _filter = 'connected')),
+                if (sentCount > 0)
+                  _FilterChip('Sent',
+                      count: sentCount, selected: _filter == 'sent', onTap: () => setState(() => _filter = 'sent')),
+              ],
             ),
+          ),
+          if (visible.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 40, 24, 24),
+              child: Text(
+                _query.isNotEmpty
+                    ? 'No partners match "$_query"'
+                    : switch (_filter) {
+                        'unread' => "You're all caught up",
+                        'sent' => 'No pending requests',
+                        _ => 'Nothing here yet',
+                      },
+                textAlign: TextAlign.center,
+                style: tgStyle(14.5, color: context.tg.sub),
+              ),
+            )
+          else
+            for (var i = 0; i < visible.length; i++)
+              FadeSlideIn(
+                delay: Duration(milliseconds: 20 * (i < 8 ? i : 8)),
+                child: _PartnerChatRow(
+                  item: visible[i],
+                  last: i == visible.length - 1,
+                  onTap: () => _openDm(visible[i].user),
+                  onAvatarTap: () => UserProfileSheet.show(context, userId: visible[i].user.id),
+                ),
+              ),
         ],
       ],
     );
   }
+}
 
-  Widget _incomingRow(PartnerContact item, bool last) {
-    final u = item.user;
-    final busy = _busyIds.contains(u.id);
-    final sub = [
-      if (u.exam.isNotEmpty) u.exam,
-      if ((u.city ?? '').isNotEmpty) u.city!,
-    ].join(' · ');
+String _displayName(UserModel u) => u.name.trim().isNotEmpty ? u.name.trim() : 'Student';
 
-    return TgListRow(
-      leading: TgAvatar(
-        name: u.name.isNotEmpty ? u.name : '?',
-        imageUrl: u.avatarUrl,
-        hasStory: item.hasStory,
-        onTap: () => UserProfileSheet.show(context, userId: u.id),
-      ),
-      title: u.name.isNotEmpty ? u.name : 'Student',
-      titleBadge: u.isPro ? const ProBadge(size: 9) : null,
-      subtitle: sub.isEmpty ? 'Wants to connect with you' : '$sub · Wants to connect',
-      showDivider: !last,
-      onTap: () => UserProfileSheet.show(context, userId: u.id),
-      trailingCenter: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            height: 32,
-            child: FilledButton(
-              onPressed: busy ? null : () => _respond(u, 'accept'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 32),
-                padding: const EdgeInsets.symmetric(horizontal: 13),
-                shape: const StadiumBorder(),
-                textStyle: tgStyle(13.5, w: FontWeight.w500),
-              ),
-              child: busy
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Text('Accept'),
-            ),
+/// WhatsApp-style time: 14:05 today, Yesterday, a weekday this week, else 12/03/26.
+String partnerChatTime(DateTime t, {DateTime? now}) {
+  final n = now ?? DateTime.now();
+  final today = DateTime(n.year, n.month, n.day);
+  final day = DateTime(t.year, t.month, t.day);
+  final diff = today.difference(day).inDays;
+  String two(int v) => v.toString().padLeft(2, '0');
+  if (diff <= 0) return '${two(t.hour)}:${two(t.minute)}';
+  if (diff == 1) return 'Yesterday';
+  if (diff < 7) return const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][t.weekday - 1];
+  return '${two(t.day)}/${two(t.month)}/${two(t.year % 100)}';
+}
+
+class _FindPartnersRow extends StatelessWidget {
+  final VoidCallback onTap;
+  const _FindPartnersRow({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    final d = context.density;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: d.s(10)),
+        child: Row(children: [
+          Container(
+            width: d.s(48),
+            height: d.s(48),
+            decoration: const BoxDecoration(color: kPrimary, shape: BoxShape.circle),
+            child: const Icon(Icons.person_search_rounded, color: Colors.white, size: 24),
           ),
-          IconButton(
-            icon: Icon(Icons.close, size: 18, color: context.tg.sub),
-            tooltip: 'Decline',
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            onPressed: busy ? null : () => _respond(u, 'decline'),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Find study partners', style: tgStyle(16, w: FontWeight.w600, color: c.text)),
+              const SizedBox(height: 2),
+              Text('Search by exam, city or name', style: tgStyle(13.5, color: c.sub)),
+            ]),
           ),
-        ],
+          Icon(Icons.chevron_right, color: c.hint),
+        ]),
       ),
     );
   }
+}
 
-  Widget _contactRow(PartnerContact item, bool last) {
+class _SectionLabel extends StatelessWidget {
+  final String label;
+  final int? count;
+  const _SectionLabel(this.label, {this.count});
+
+  @override
+  Widget build(BuildContext context) {
     final c = context.tg;
-    final u = item.user;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+      child: Row(children: [
+        Text(label.toUpperCase(), style: tgStyle(12.5, w: FontWeight.w700, color: c.sub, letterSpacing: 0.6)),
+        if (count != null) ...[
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+            decoration: BoxDecoration(color: kPrimary, borderRadius: BorderRadius.circular(9)),
+            child: Text('$count', style: tgStyle(11.5, w: FontWeight.w700, color: Colors.white)),
+          ),
+        ],
+      ]),
+    );
+  }
+}
 
-    String subtitle;
-    if (item.hasDm && item.lastMessage != null) {
-      subtitle = item.lastFromMe ? 'You: ${item.lastMessage!}' : item.lastMessage!;
-    } else if (item.matchStatus == 'accepted') {
-      subtitle = u.exam.isNotEmpty ? '${u.exam} · Connected' : 'Connected · Tap to message';
-    } else {
-      subtitle = u.exam.isNotEmpty ? '${u.exam} · Request sent' : 'Request sent · Tap to message';
-    }
+class _FilterChip extends StatelessWidget {
+  final String label;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+  const _FilterChip(this.label, {required this.selected, required this.onTap, this.count = 0});
 
-    String? meta;
-    Color? metaColor;
-    if (item.hasDm && item.lastAt != null) {
-      meta = timeAgo(item.lastAt!);
-      metaColor = c.hint;
-    } else if (item.matchStatus == 'accepted') {
-      meta = 'Connected';
-      metaColor = kSuccess;
-    } else if (item.matchStatus == 'pending') {
-      meta = 'Sent';
-      metaColor = c.sub;
-    }
-
-    return TgListRow(
-      leading: TgAvatar(
-        name: u.name.isNotEmpty ? u.name : '?',
-        imageUrl: u.avatarUrl,
-        hasStory: item.hasStory,
-        onTap: () => UserProfileSheet.show(context, userId: u.id),
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    final fg = selected ? kPrimary : c.sub;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Material(
+        color: selected ? kPrimary.withValues(alpha: c.isDark ? 0.22 : 0.12) : c.surface,
+        shape: StadiumBorder(side: BorderSide(color: selected ? Colors.transparent : c.divider)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Center(
+              child: Text(
+                count > 0 ? '$label  $count' : label,
+                style: tgStyle(13.5, w: selected ? FontWeight.w600 : FontWeight.w500, color: fg),
+              ),
+            ),
+          ),
+        ),
       ),
-      title: u.name.isNotEmpty ? u.name : 'Student',
-      titleBadge: u.isPro ? const ProBadge(size: 9) : null,
-      titleIcon: item.isMuted ? Icons.notifications_off : null,
-      meta: meta,
-      metaColor: metaColor,
-      subtitle: subtitle,
-      showDivider: !last,
-      onTap: () => _openDm(u),
-      onLongPress: () => UserProfileSheet.show(context, userId: u.id),
+    );
+  }
+}
+
+/// An incoming connection request: who they are, and Accept / Decline.
+class _RequestCard extends StatelessWidget {
+  final PartnerContact item;
+  final bool busy;
+  final VoidCallback onOpen;
+  final VoidCallback onAccept;
+  final VoidCallback onDecline;
+  const _RequestCard({
+    required this.item,
+    required this.busy,
+    required this.onOpen,
+    required this.onAccept,
+    required this.onDecline,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    final d = context.density;
+    final u = item.user;
+    final details = [
+      if (u.exam.isNotEmpty) u.exam,
+      if (u.targetYear != null) '${u.targetYear}',
+      if ((u.city ?? '').isNotEmpty) u.city!,
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: Material(
+        color: c.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: c.divider)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onOpen,
+          child: Padding(
+            padding: EdgeInsets.all(d.s(12)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                TgAvatar(name: _displayName(u), imageUrl: u.avatarUrl, hasStory: item.hasStory, size: d.s(46)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Flexible(
+                        child: Text(_displayName(u),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: tgStyle(15.5, w: FontWeight.w600, color: c.text)),
+                      ),
+                      if (u.isPro) ...[const SizedBox(width: 6), const ProBadge(size: 9)],
+                    ]),
+                    const SizedBox(height: 2),
+                    Text(
+                      details.isEmpty ? 'Wants to study with you' : details,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tgStyle(13, color: c.sub),
+                    ),
+                  ]),
+                ),
+                if (item.lastAt != null)
+                  Text(timeAgo(item.lastAt!), style: tgStyle(12, color: c.hint)),
+              ]),
+              SizedBox(height: d.s(10)),
+              Row(children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: busy ? null : onDecline,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: Size(0, d.s(38)),
+                      side: BorderSide(color: c.divider),
+                      foregroundColor: c.text,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    child: const Text('Decline'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: busy ? null : onAccept,
+                    style: FilledButton.styleFrom(
+                      minimumSize: Size(0, d.s(38)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    child: busy
+                        ? const SizedBox(
+                            width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                        : const Text('Accept'),
+                  ),
+                ),
+              ]),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One partner in the list, like a WhatsApp / Telegram chat row.
+class _PartnerChatRow extends StatelessWidget {
+  final PartnerContact item;
+  final bool last;
+  final VoidCallback onTap;
+  final VoidCallback onAvatarTap;
+  const _PartnerChatRow({required this.item, required this.last, required this.onTap, required this.onAvatarTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tg;
+    final d = context.density;
+    final u = item.user;
+    final unread = item.unread;
+    final online = item.presence?.online == true;
+    final avatarSize = d.s(52);
+
+    // Second line: last message, or where things stand when there's no chat yet.
+    final Widget preview;
+    if (item.hasDm && (item.lastMessage ?? '').isNotEmpty) {
+      preview = Row(children: [
+        if (item.lastFromMe && item.lastStatus != null) ...[
+          TgTicks(status: item.lastStatus!, size: 16),
+          const SizedBox(width: 3),
+        ],
+        Expanded(
+          child: Text(
+            item.lastMessage!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: tgStyle(14, color: unread > 0 ? c.text : c.sub, w: unread > 0 ? FontWeight.w500 : FontWeight.w400),
+          ),
+        ),
+      ]);
+    } else {
+      final pending = item.matchStatus == 'pending';
+      preview = Row(children: [
+        Icon(pending ? Icons.schedule_send_outlined : Icons.waving_hand_outlined,
+            size: 15, color: pending ? c.sub : kPrimary),
+        const SizedBox(width: 5),
+        Expanded(
+          child: Text(
+            pending ? 'Request sent · waiting for reply' : 'Connected · say hi 👋',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: tgStyle(14, color: pending ? c.sub : kPrimary),
+          ),
+        ),
+      ]);
+    }
+
+    final details = [if (u.exam.isNotEmpty) u.exam, if ((u.city ?? '').isNotEmpty) u.city!].join(' · ');
+
+    return InkWell(
+      onTap: onTap,
+      onLongPress: onAvatarTap,
+      child: Padding(
+        padding: EdgeInsets.only(left: 14, top: d.s(9)),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          GestureDetector(
+            onTap: onAvatarTap,
+            child: SizedBox(
+              width: avatarSize,
+              height: avatarSize,
+              child: Stack(clipBehavior: Clip.none, children: [
+                TgAvatar(name: _displayName(u), imageUrl: u.avatarUrl, hasStory: item.hasStory, size: avatarSize),
+                if (online)
+                  Positioned(
+                    right: 1,
+                    bottom: 1,
+                    child: Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        color: kSuccess,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.bg, width: 2.5),
+                      ),
+                    ),
+                  ),
+              ]),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Container(
+              padding: EdgeInsets.only(right: 14, bottom: d.s(10)),
+              decoration: BoxDecoration(
+                border: last ? null : Border(bottom: BorderSide(color: c.divider, width: 0.6)),
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  // The name takes all the room left after the time; badges stay right after it.
+                  Expanded(
+                    child: Row(children: [
+                      Flexible(
+                        child: Text(_displayName(u),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: tgStyle(16, w: unread > 0 ? FontWeight.w700 : FontWeight.w600, color: c.text)),
+                      ),
+                      if (u.isPro) ...[const SizedBox(width: 6), const ProBadge(size: 9)],
+                      if (item.isMuted) ...[
+                        const SizedBox(width: 5),
+                        Icon(Icons.volume_off_rounded, size: 15, color: c.hint),
+                      ],
+                    ]),
+                  ),
+                  const SizedBox(width: 8),
+                  if (item.lastAt != null)
+                    Text(
+                      partnerChatTime(item.lastAt!),
+                      style: tgStyle(12.5,
+                          w: unread > 0 ? FontWeight.w600 : FontWeight.w400,
+                          color: unread > 0 && !item.isMuted ? kPrimary : c.hint),
+                    ),
+                ]),
+                if (details.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Text(details,
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(12.5, color: c.hint)),
+                  ),
+                const SizedBox(height: 3),
+                Row(children: [
+                  Expanded(child: preview),
+                  if (unread > 0) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      constraints: const BoxConstraints(minWidth: 22),
+                      height: 22,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: item.isMuted ? c.hint : kPrimary,
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: Text(unread > 99 ? '99+' : '$unread',
+                          style: tgStyle(12, w: FontWeight.w700, color: Colors.white)),
+                    ),
+                  ],
+                ]),
+              ]),
+            ),
+          ),
+        ]),
+      ),
     );
   }
 }

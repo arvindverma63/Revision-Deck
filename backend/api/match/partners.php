@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/dm.php';
 require_once __DIR__ . '/../../utils/chat_media.php';
+require_once __DIR__ . '/../../utils/chat_meta.php';
 
 $uid = authenticate();
 $db  = getDB();
@@ -46,7 +47,7 @@ if (!empty($dmPairs)) {
     $lastIds = array_map(fn($p) => (int) $p['last_id'], $dmPairs);
     $in      = implode(',', array_fill(0, count($lastIds), '?'));
     $msgStmt = $db->prepare(
-        "SELECT id, sender_id, receiver_id, message, image_url, media_id,
+        "SELECT id, sender_id, receiver_id, message, image_url, media_id, delivered_at, read_at,
                 DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at
          FROM direct_messages WHERE id IN ($in)"
     );
@@ -57,6 +58,26 @@ if (!empty($dmPairs)) {
     }
 }
 
+// 3) Unread messages per peer (sent to me, not yet read).
+$unreadByPeer = [];
+try {
+    $unStmt = $db->prepare(
+        'SELECT sender_id, COUNT(*) AS n FROM direct_messages
+         WHERE receiver_id = ? AND read_at IS NULL AND deleted_by_receiver = 0
+         GROUP BY sender_id'
+    );
+    $unStmt->execute([$uid]);
+    foreach ($unStmt->fetchAll() as $r) $unreadByPeer[$r['sender_id']] = (int) $r['n'];
+} catch (Throwable $e) {}
+
+// My own "last seen" setting: like WhatsApp, if I hide mine I don't see others' either.
+$iShowLastSeen = true;
+try {
+    $meStmt = $db->prepare('SELECT show_last_seen FROM users WHERE id = ?');
+    $meStmt->execute([$uid]);
+    $iShowLastSeen = !empty($meStmt->fetchColumn());
+} catch (Throwable $e) {}
+
 $allPeerIds = array_values(array_unique(array_merge(array_keys($matchByPeer), array_keys($dmByPeer))));
 if (empty($allPeerIds)) {
     sendSuccess(['incoming' => [], 'contacts' => []]);
@@ -66,6 +87,9 @@ $uIn = implode(',', array_fill(0, count($allPeerIds), '?'));
 $uStmt = $db->prepare(
     "SELECT u.id, u.name, u.avatar_url, u.exam, u.target_year, u.city, u.area,
             u.level, u.study_time, u.study_style, u.streak, u.is_public,
+            (u.is_pro = 1 AND (u.pro_expires_at IS NULL OR u.pro_expires_at > UTC_TIMESTAMP())) AS is_pro,
+            u.last_seen_at, u.show_last_seen,
+            (u.last_seen_at IS NOT NULL AND u.last_seen_at >= UTC_TIMESTAMP() - INTERVAL " . ONLINE_WINDOW_SEC . " SECOND) AS is_online,
             EXISTS(SELECT 1 FROM user_stories s WHERE s.user_id = u.id AND s.expires_at > UTC_TIMESTAMP()) AS has_story
      FROM users u WHERE u.id IN ($uIn)"
 );
@@ -73,6 +97,7 @@ $uStmt->execute($allPeerIds);
 $usersById = [];
 foreach ($uStmt->fetchAll() as $u) {
     $u['is_public'] = (bool) ($u['is_public'] ?? 1);
+    $u['is_pro']    = (bool) ($u['is_pro'] ?? 0);
     $usersById[$u['id']] = $u;
 }
 
@@ -85,7 +110,13 @@ foreach ($allPeerIds as $peerId) {
     if (!$user) continue;
 
     $hasStory = (bool) ($user['has_story'] ?? false);
-    unset($user['has_story']);
+    $hidden   = !$iShowLastSeen || empty($user['show_last_seen']);
+    $presence = [
+        'online'    => !$hidden && !empty($user['is_online']),
+        'last_seen' => $hidden ? null : chatIso($user['last_seen_at']),
+        'hidden'    => $hidden,
+    ];
+    unset($user['has_story'], $user['last_seen_at'], $user['show_last_seen'], $user['is_online']);
 
     $match = $matchByPeer[$peerId] ?? null;
     $dm    = $dmByPeer[$peerId] ?? null;
@@ -101,6 +132,12 @@ foreach ($allPeerIds as $peerId) {
         'last_from_me'    => $dm ? ($dm['sender_id'] === $uid) : false,
         'has_dm'          => $dm !== null,
         'is_muted'        => !empty($mutedMap[$peerId]),
+        'unread'          => $unreadByPeer[$peerId] ?? 0,
+        'presence'        => $presence,
+        // Ticks on my last message: sent, delivered or read.
+        'last_status'     => ($dm && $dm['sender_id'] === $uid)
+            ? (!empty($dm['read_at']) ? 'read' : (!empty($dm['delivered_at']) ? 'delivered' : 'sent'))
+            : null,
     ];
 
     if ($match && $match['status'] === 'pending' && $match['direction'] === 'incoming' && !$dm) {
