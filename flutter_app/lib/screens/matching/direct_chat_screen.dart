@@ -15,6 +15,7 @@ import '../../widgets/chat_widgets.dart';
 import '../../widgets/tg_widgets.dart';
 import '../../widgets/user_profile_sheet.dart';
 import '../../widgets/chat_media_widgets.dart';
+import '../../widgets/chat_typing.dart';
 import '../media/media_send.dart';
 import '../groups/group_info_screen.dart' show openChatLink;
 import 'partner_chat_info_screen.dart';
@@ -91,8 +92,28 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     NotificationService.instance.clearPartnersUnread();
     _loadName();
     _initChat();
-    _lifecycle = AppLifecycleListener(onResume: _syncNew);
+    _lifecycle = AppLifecycleListener(onResume: _syncNew, onPause: () => _typingOut.stop());
+    _typingOut = TypingSender(context.read<ApiService>(), {'kind': 'dm', 'peer_id': widget.peer.id});
+    _input.addListener(_onInputChanged);
+    _typing.addListener(() {
+      if (mounted) setState(() {});
+    });
   }
+
+  // Live typing, both ways.
+  final _typing = TypingWatcher();
+  late final TypingSender _typingOut;
+  String _lastInput = '';
+
+  void _onInputChanged() {
+    final text = _input.text;
+    if (text == _lastInput) return;
+    _lastInput = text;
+    if (_editingMessage == null) _typingOut.onChanged(text);
+  }
+
+  void _applyPeerTyping(bool typing) =>
+      _typing.fromServer(typing ? [(id: widget.peer.id, name: widget.peer.name)] : const []);
 
   Future<void> _loadName() async {
     try {
@@ -163,6 +184,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
         _loading = false;
         _error = null;
       });
+      _applyPeerTyping(res.peerTyping);
       _startPollTimer();
     } catch (e) {
       if (!mounted) return;
@@ -198,6 +220,13 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       _syncNew();
       return;
     }
+    if (type == 'chat_typing') {
+      if ('${data['user_id']}' == widget.peer.id) {
+        _typing.set(widget.peer.id, widget.peer.name, data['typing'] == '1');
+      }
+      return;
+    }
+    if (type == 'direct_chat' && '${data['sender_id']}' == widget.peer.id) _typing.clear(widget.peer.id);
     if (type == 'direct_chat_delete') {
       final delId = int.tryParse((data['message_id'] ?? '').toString()) ?? 0;
       if (delId > 0) {
@@ -232,6 +261,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       if (!mounted) return;
       final fcmChanged = res.fcmEnabled != _fcmEnabled;
       final mutedChanged = res.isMuted != _isMuted;
+      _applyPeerTyping(res.peerTyping);
 
       // Apply incoming new messages, edited messages, and remove any deleted-for-everyone IDs
       final activeSet = res.activeIds.toSet();
@@ -380,6 +410,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       await _submitEdit(editing);
       return;
     }
+    _typingOut.stop();
 
     final text = _input.text.trim();
     final imagePath = _pendingImagePath;
@@ -714,6 +745,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             if ((p.city ?? '').isNotEmpty) p.city!,
           ].join(' · ');
     final subIsOnline = presence?.online == true && !presence!.hidden;
+    final peerTyping = !_typing.isEmpty;
 
     return Scaffold(
       appBar: AppBar(
@@ -762,7 +794,9 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                                 ],
                               ],
                             ),
-                            if (sub.isNotEmpty)
+                            if (peerTyping)
+                              const TypingLabel('typing', key: ValueKey('typing'))
+                            else if (sub.isNotEmpty)
                               AnimatedSwitcher(
                                 duration: const Duration(milliseconds: 200),
                                 child: Text(
@@ -1001,6 +1035,9 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     }
     _pollTimer?.cancel();
     _fcmSub?.cancel();
+    _typingOut.dispose();
+    _typing.dispose();
+    _input.removeListener(_onInputChanged);
     _lifecycle?.dispose();
     _input.dispose();
     _searchCtrl.dispose();

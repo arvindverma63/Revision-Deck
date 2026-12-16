@@ -376,6 +376,20 @@ Asset URLs are versioned (`asset()` adds `?v=filemtime`), so CDN-cached 404s of 
 
 ## 7. Changelog
 
+### 2026-12-16 (5)
+- **Background notifications: root cause found.** The server has never sent a push. The repo has no `FIREBASE_SERVICE_ACCOUNT_B64` secret, so every deploy writes an empty key, and `/api/users/push-check` reports `server_configured: false`. The app side (permission, token upload, `chat_messages` channel, background handler) is fine.
+  - **Fix (owner action):** set the secret from a Firebase service-account key, then redeploy.
+  - **Added:** `GET/POST /api/users/push-check` (server key OK? device registered? POST sends a test push), and Settings → **Test notifications**. `fcm.php` now records why a send failed and clears device tokens Firebase reports as unregistered.
+- **Group chat now matches partner chat:** edit your message (shows "edited"); delete for me, or for everyone (the sender, or the group creator as admin; polls and battles excluded); search messages; copy.
+  - **New endpoints:** `/api/groups/edit` and `/api/groups/delete`.
+  - **Migration 031:** `group_messages.edited_at`, plus the `group_message_hides` and `chat_typing` tables.
+  - **Feed:** the group messages feed now returns `edited_messages`, `active_ids` (deletes sync), `typing` and `online_names`.
+- **Live typing ("typing…") in both chats**, like WhatsApp, with animated dots in the chat header.
+  - **DMs:** the header shows "typing".
+  - **Groups:** "Ravi is typing", "Ravi and Asha are typing" or "3 people are typing". When nobody is typing, the group header shows who is online ("Ravi, Asha +2 online").
+  - **How it's sent:** `POST /api/chat/typing` at most every 4 s while typing, and a stop after 5 s idle, on send, or when the app goes to the background. Typing rows expire after 6 s. It is delivered instantly by push when FCM is configured, otherwise on the next poll.
+  - **Files:** `widgets/chat_typing.dart`, `test/chat_typing_test.dart`.
+
 ### 2026-12-16 (4)
 - **Animations, achievements and a learning path** (app only, saved on the device; `services/progress_service.dart`, `widgets/celebrations.dart`, `widgets/daily_quiz_prompt.dart`, `screens/prep/achievements_screen.dart`).
   - **Daily quiz card when the app opens.** An animated card (floating icon, light sweep, streak / XP / level, pulsing Start button) shows once a day on the Decks tab. It is skipped if today's quiz is done or the user chose "Don't show daily". The last exam picked (UPSC/SSC) is remembered.

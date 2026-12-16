@@ -6,6 +6,7 @@ import '../../services/api_cache.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/chat_service.dart';
+import '../../services/notification_service.dart';
 import '../../utils/image_presets.dart';
 import '../../app_theme.dart';
 import '../prep/prep_widgets.dart';
@@ -42,6 +43,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  /// Registers this phone for push again, then asks the server to send it a test notification.
+  Future<void> _testPush() async {
+    final api = context.read<ApiService>();
+    showTgSnack(context, 'Sending a test notification…');
+    String title;
+    String body;
+    try {
+      await NotificationService.instance.registerPush(api);
+      final res = await api.post('/users/push-check', {});
+      final d = Map<String, dynamic>.from(res.data['data'] as Map);
+      if (d['sent'] == true) {
+        title = 'Test sent ✅';
+        body = 'You should see it in a few seconds. Notifications also arrive when the app is closed.';
+      } else if (d['server_configured'] != true || d['server_auth_ok'] != true) {
+        title = 'Not available yet';
+        body = "Notifications aren't set up on our server yet. We're on it.";
+      } else if (d['device_registered'] != true) {
+        title = 'Notifications are off';
+        body = 'Allow notifications for RevisionDeck in your phone settings, then try again.';
+      } else {
+        title = "Couldn't send";
+        body = 'Please try again in a minute.';
+      }
+    } catch (e) {
+      title = "Couldn't send";
+      body = apiErrorMessage(e);
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+      ),
+    );
   }
 
   Future<void> _changePhoto() async {
@@ -403,9 +442,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 TgSettingsRow(
                   icon: Icons.notifications_outlined,
                   title: 'Notifications',
-                  showDivider: false,
                   chevron: true,
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen())),
+                ),
+                TgSettingsRow(
+                  icon: Icons.notifications_active_outlined,
+                  title: 'Test notifications',
+                  subtitle: 'Send a test message to this phone',
+                  showDivider: false,
+                  onTap: _testPush,
                 ),
               ],
             ),

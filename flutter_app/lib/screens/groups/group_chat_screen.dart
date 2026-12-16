@@ -17,6 +17,7 @@ import '../../widgets/chat_widgets.dart';
 import '../../widgets/group_poll_widgets.dart';
 import '../../widgets/user_profile_sheet.dart';
 import '../../widgets/chat_media_widgets.dart';
+import '../../widgets/chat_typing.dart';
 import '../media/media_send.dart';
 import 'group_info_screen.dart';
 
@@ -54,6 +55,136 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   MessageReply? _replyTo;
   int? _highlightId;
   Timer? _highlightTimer;
+
+  // Edit, search, typing and who's online
+  GroupMessage? _editingMessage;
+  final _searchCtrl = TextEditingController();
+  bool _searching = false;
+  String _searchQuery = '';
+  final _typing = TypingWatcher();
+  late final TypingSender _typingOut;
+  String _lastInput = '';
+  List<String> _onlineNames = const [];
+
+  bool get _isGroupAdmin => _group.creatorId.isNotEmpty && _group.creatorId == ApiService.currentUid;
+
+  void _onInputChanged() {
+    final text = _input.text;
+    if (text == _lastInput) return; // cursor moves also notify
+    _lastInput = text;
+    if (_editingMessage == null) _typingOut.onChanged(text);
+  }
+
+  void _startEdit(GroupMessage m) {
+    setState(() {
+      _replyTo = null;
+      _pendingImagePath = null;
+      _editingMessage = m;
+      _input.text = m.message;
+      _input.selection = TextSelection.fromPosition(TextPosition(offset: _input.text.length));
+    });
+    _inputFocus.requestFocus();
+  }
+
+  void _cancelEdit() {
+    _input.clear();
+    setState(() => _editingMessage = null);
+  }
+
+  Future<void> _submitEdit(GroupMessage target) async {
+    final newText = _input.text.trim();
+    if (newText.isEmpty) {
+      showTgSnack(context, 'Message cannot be empty');
+      return;
+    }
+    if (newText == target.message.trim()) {
+      _cancelEdit();
+      return;
+    }
+    final api = context.read<ApiService>();
+    _input.clear();
+    setState(() {
+      _editingMessage = null;
+      _messages = [for (final m in _messages) m.id == target.id ? m.copyWith(message: newText, edited: true) : m];
+    });
+    try {
+      final saved = await _chat.editGroupMessage(api, messageId: target.id, message: newText);
+      if (!mounted) return;
+      setState(() {
+        _messages = [
+          for (final m in _messages)
+            m.id == saved.id ? m.copyWith(message: saved.message, edited: true) : m,
+        ];
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _messages = [for (final m in _messages) m.id == target.id ? target : m]);
+      showTgSnack(context, apiErrorMessage(e, 'Could not edit message.'));
+    }
+  }
+
+  Future<void> _deleteMessage(GroupMessage m) async {
+    if (m.pending || m.id <= 0) return;
+    final isMe = m.userId == ApiService.currentUid;
+    final canForEveryone = (isMe || _isGroupAdmin) && m.poll == null;
+    String? choice;
+    if (canForEveryone) {
+      choice = await showModalBottomSheet<String>(
+        context: context,
+        useRootNavigator: true,
+        backgroundColor: context.tg.surface,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+        builder: (ctx) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const TgSheetHandle(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Delete message', style: tgStyle(18, w: FontWeight.w600)),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_forever_outlined, color: kDanger),
+              title: Text('Delete for everyone', style: tgStyle(15.5, color: kDanger)),
+              subtitle: Text(isMe ? 'Remove it for all group members' : 'As group admin, remove it for all members',
+                  style: tgStyle(12.5, color: ctx.tg.sub)),
+              onTap: () => Navigator.pop(ctx, 'everyone'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: Text('Delete for me', style: tgStyle(15.5)),
+              subtitle: Text('Only hides it in your chat', style: tgStyle(12.5, color: ctx.tg.sub)),
+              onTap: () => Navigator.pop(ctx, 'me'),
+            ),
+            const SizedBox(height: 6),
+          ]),
+        ),
+      );
+    } else {
+      final ok = await confirmTg(
+        context,
+        title: 'Delete message',
+        message: 'Remove this message from your chat?',
+        confirmLabel: 'Delete for me',
+        danger: true,
+      );
+      if (ok) choice = 'me';
+    }
+    if (choice == null || !mounted) return;
+    final forEveryone = choice == 'everyone';
+    final prev = _messages;
+    if (_editingMessage?.id == m.id) _cancelEdit();
+    setState(() => _messages = _messages.where((x) => x.id != m.id).toList());
+    try {
+      await _chat.deleteGroupMessage(context.read<ApiService>(), messageId: m.id, forEveryone: forEveryone);
+      if (mounted) showTgSnack(context, forEveryone ? 'Deleted for everyone' : 'Deleted for you');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _messages = prev);
+      showTgSnack(context, apiErrorMessage(e));
+    }
+  }
 
 
   void _startReply(GroupMessage m) {
@@ -136,6 +267,9 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
             await Clipboard.setData(ClipboardData(text: m.message));
             if (mounted) showTgSnack(context, 'Message copied');
           }),
+        if (isMe && m.message.isNotEmpty && m.poll == null)
+          TgAction(Icons.edit_outlined, 'Edit message', () => _startEdit(m)),
+        TgAction(Icons.delete_outline, 'Delete message', () => _deleteMessage(m), danger: true),
       ],
     );
   }
@@ -151,7 +285,12 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     NotificationService.instance.clearGroupsUnread();
     _loadName();
     _initChat();
-    _lifecycle = AppLifecycleListener(onResume: _syncNew);
+    _lifecycle = AppLifecycleListener(onResume: _syncNew, onPause: () => _typingOut.stop());
+    _typingOut = TypingSender(context.read<ApiService>(), {'kind': 'group', 'group_id': widget.group.id});
+    _input.addListener(_onInputChanged);
+    _typing.addListener(() {
+      if (mounted) setState(() {});
+    });
   }
 
   Future<void> _loadName() async {
@@ -224,10 +363,12 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         );
         _receipts = res.receipts;
         _onlineCount = res.onlineCount;
+        _onlineNames = res.onlineNames;
         _fcmEnabled = res.fcmEnabled;
         _loading = false;
         _error = null;
       });
+      _typing.fromServer(res.typing);
       _startPollTimer();
     } catch (e) {
       if (!mounted) return;
@@ -260,6 +401,26 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       _syncNew();
       return;
     }
+    if (type == 'chat_typing') {
+      _typing.set('${data['user_id'] ?? ''}', '${data['user_name'] ?? ''}', data['typing'] == '1');
+      return;
+    }
+    if (type == 'group_chat_edit') {
+      final id = int.tryParse('${data['message_id'] ?? ''}') ?? 0;
+      final text = '${data['message'] ?? ''}';
+      if (id > 0) {
+        setState(() {
+          _messages = [for (final m in _messages) m.id == id ? m.copyWith(message: text, edited: true) : m];
+        });
+      }
+      return;
+    }
+    if (type == 'group_chat_delete') {
+      final id = int.tryParse('${data['message_id'] ?? ''}') ?? 0;
+      if (id > 0) setState(() => _messages = _messages.where((m) => m.id != id).toList());
+      return;
+    }
+    if (type == 'group_chat') _typing.clear('${data['user_id'] ?? ''}');
     if (type == 'group_poll_vote') {
       final pollId = int.tryParse((data['poll_id'] ?? '').toString()) ?? 0;
       if (pollId > 0) _refreshSinglePoll(pollId);
@@ -302,17 +463,49 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       );
       if (!mounted) return;
       final fcmChanged = res.fcmEnabled != _fcmEnabled;
-      var next = GroupMessage.mergeMessages(_messages, res.messages);
+      _typing.fromServer(res.typing);
+      var edited = false;
+      var base = _messages;
+      // Messages deleted by others: anything in the server's latest window that it no longer has.
+      if (res.activeIds.isNotEmpty) {
+        final active = res.activeIds.toSet();
+        final minId = res.activeIds.reduce((a, b) => a < b ? a : b);
+        final kept = base.where((m) => m.pending || m.id < minId || active.contains(m.id)).toList();
+        if (kept.length != base.length) {
+          base = kept;
+          edited = true;
+        }
+      }
+      if (res.editedMessages.isNotEmpty) {
+        final byId = {for (final m in res.editedMessages) m.id: m};
+        base = [
+          for (final m in base)
+            if (byId[m.id] != null && (byId[m.id]!.message != m.message || !m.edited))
+              (() {
+                edited = true;
+                return m.copyWith(message: byId[m.id]!.message, edited: true);
+              })()
+            else
+              m,
+        ];
+      }
+      for (final m in res.messages) {
+        _typing.clear(m.userId);
+      }
+      var next = GroupMessage.mergeMessages(base, res.messages);
       next = GroupMessage.applyUpdatedPolls(next, res.polls);
       next = GroupMessage.applyReactions(next, res.reactions, fromId: res.reactionsFromId);
       final reactionsChanged = res.messages.isEmpty && res.polls.isEmpty &&
           !identical(GroupMessage.applyReactions(_messages, res.reactions, fromId: res.reactionsFromId), _messages);
-      final metaChanged = res.receipts != _receipts || res.onlineCount != _onlineCount;
-      if (res.messages.isNotEmpty || res.polls.isNotEmpty || fcmChanged || reactionsChanged || metaChanged) {
+      final metaChanged = res.receipts != _receipts ||
+          res.onlineCount != _onlineCount ||
+          res.onlineNames.join(',') != _onlineNames.join(',');
+      if (edited || res.messages.isNotEmpty || res.polls.isNotEmpty || fcmChanged || reactionsChanged || metaChanged) {
         setState(() {
           _messages = next;
           _receipts = res.receipts;
           _onlineCount = res.onlineCount;
+          _onlineNames = res.onlineNames;
           _fcmEnabled = res.fcmEnabled;
         });
         if (fcmChanged) _startPollTimer();
@@ -456,6 +649,12 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   }
 
   Future<void> _send() async {
+    final editing = _editingMessage;
+    if (editing != null) {
+      await _submitEdit(editing);
+      return;
+    }
+    _typingOut.stop();
     final text = _input.text.trim();
     final imagePath = _pendingImagePath;
     final uid = ApiService.currentUid;
@@ -529,16 +728,37 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   Widget build(BuildContext context) {
     final g = _group;
     final myUid = ApiService.currentUid ?? '';
+    final online = _onlineNames.isEmpty
+        ? (_onlineCount > 0 ? '$_onlineCount online' : '')
+        : (_onlineCount > _onlineNames.length
+            ? '${_onlineNames.join(', ')} +${_onlineCount - _onlineNames.length} online'
+            : '${_onlineNames.join(', ')} online');
     final subtitle = [
       '${g.memberCount} ${g.memberCount == 1 ? 'member' : 'members'}',
-      if (_onlineCount > 0) '$_onlineCount online',
-      if (g.streak > 0) '${g.streak}-day streak',
+      if (online.isNotEmpty) online,
+      if (online.isEmpty && g.streak > 0) '${g.streak}-day streak',
     ].join(' · ');
+    final typingText = _typing.label(group: true);
 
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
-        title: InkWell(
+        title: _searching
+            ? TextField(
+                controller: _searchCtrl,
+                autofocus: true,
+                style: tgStyle(17, color: context.tg.text),
+                cursorColor: kPrimary,
+                decoration: InputDecoration(
+                  hintText: 'Search messages...',
+                  hintStyle: tgStyle(16, color: context.tg.hint),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                ),
+                onChanged: (v) => setState(() => _searchQuery = v.trim()),
+              )
+            : InkWell(
           borderRadius: BorderRadius.circular(8),
           onTap: () async {
             final updated = await Navigator.push<GroupModel>(
@@ -563,10 +783,16 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: tgStyle(16.5, w: FontWeight.w700, color: context.tg.text)),
-                      Text(subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tgStyle(13, color: context.tg.sub)),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        child: typingText.isNotEmpty
+                            ? TypingLabel(typingText, key: const ValueKey('typing'))
+                            : Text(subtitle,
+                                key: ValueKey(subtitle),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tgStyle(13, color: online.isNotEmpty ? kPrimary : context.tg.sub)),
+                      ),
                     ],
                   ),
                 ),
@@ -574,7 +800,26 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
             ),
           ),
         ),
-        actions: [
+        actions: _searching
+            ? [
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  tooltip: 'Close search',
+                  onPressed: () {
+                    _searchCtrl.clear();
+                    setState(() {
+                      _searching = false;
+                      _searchQuery = '';
+                    });
+                  },
+                ),
+              ]
+            : [
+          IconButton(
+            icon: const Icon(Icons.search),
+            tooltip: 'Search messages',
+            onPressed: () => setState(() => _searching = true),
+          ),
           IconButton(
             icon: const Icon(Icons.emoji_events_outlined),
             tooltip: 'Leaderboard & quiz battles',
@@ -606,7 +851,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (_replyTo != null)
+                  if (_editingMessage != null) _buildEditBanner(),
+                  if (_replyTo != null && _editingMessage == null)
                     TgReplyBar(
                       reply: _replyTo!,
                       myUid: myUid,
@@ -622,12 +868,20 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                     focusNode: _inputFocus,
                     onSend: _send,
                     canSendEmpty: _pendingImagePath != null,
-                    hint: _pendingImagePath != null ? 'Add a caption...' : 'Message',
-                    leading: IconButton(
-                      icon: Icon(Icons.add_circle_outline, color: context.tg.sub),
-                      tooltip: 'Share poll, quiz or photo',
-                      onPressed: _openAttachMenu,
-                    ),
+                    hint: _editingMessage != null
+                        ? 'Edit message...'
+                        : (_pendingImagePath != null ? 'Add a caption...' : 'Message'),
+                    leading: _editingMessage != null
+                        ? IconButton(
+                            icon: const Icon(Icons.edit_outlined, color: kPrimary),
+                            tooltip: 'Cancel edit',
+                            onPressed: _cancelEdit,
+                          )
+                        : IconButton(
+                            icon: Icon(Icons.add_circle_outline, color: context.tg.sub),
+                            tooltip: 'Share photo, video, file, poll or quiz',
+                            onPressed: _openAttachMenu,
+                          ),
                   ),
                 ],
               ),
@@ -661,8 +915,19 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         message: 'Say hello, or tap + to share a photo, poll or AI quiz.',
       );
     }
+    final visible = _searchQuery.isEmpty
+        ? _messages
+        : _messages
+            .where((m) =>
+                m.message.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+                m.userName.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+                (m.poll?.question.toLowerCase().contains(_searchQuery.toLowerCase()) ?? false))
+            .toList();
+    if (visible.isEmpty) {
+      return TgServicePill(title: 'No matches for "$_searchQuery"', message: 'Try another keyword or clear search.');
+    }
     return _MessageList(
-      messages: _messages,
+      messages: visible,
       myUid: myUid,
       votingPollIds: _votingPollIds,
       onVotePoll: _votePoll,
@@ -676,8 +941,32 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       onReactionsTap: _showReactions,
       bottomInset: 74 +
           (_pendingImagePath != null ? 58 : 0) +
-          (_replyTo != null ? 58 : 0) +
+          ((_replyTo != null || _editingMessage != null) ? 58 : 0) +
           MediaQuery.paddingOf(context).bottom,
+    );
+  }
+
+  Widget _buildEditBanner() {
+    final c = context.tg;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 0, 10, 4),
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: c.divider),
+      ),
+      child: Row(children: [
+        Container(width: 3, height: 32, decoration: BoxDecoration(color: kPrimary, borderRadius: BorderRadius.circular(2))),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Edit message', style: tgStyle(12.5, w: FontWeight.w600, color: kPrimary)),
+            Text(_editingMessage!.message, maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(13.5, color: c.sub)),
+          ]),
+        ),
+        IconButton(icon: Icon(Icons.close, size: 19, color: c.hint), onPressed: _cancelEdit, tooltip: 'Cancel edit'),
+      ]),
     );
   }
 
@@ -690,6 +979,10 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     _pollTimer?.cancel();
     _fcmSub?.cancel();
     _lifecycle?.dispose();
+    _typingOut.dispose();
+    _typing.dispose();
+    _searchCtrl.dispose();
+    _input.removeListener(_onInputChanged);
     _input.dispose();
     _scroll.dispose();
     _inputFocus.dispose();
@@ -774,6 +1067,7 @@ class _MessageList extends StatelessWidget {
             senderName: !isMe && firstOfRun ? m.userName : null,
             time: time,
             pending: m.pending,
+            edited: m.edited,
             tail: lastOfRun,
             showAvatarSpace: true,
             avatar: TgAvatar(

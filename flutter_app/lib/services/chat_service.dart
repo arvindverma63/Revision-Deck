@@ -6,6 +6,7 @@ import '../models/group_model.dart';
 import '../models/social_models.dart';
 import '../models/user_model.dart';
 import 'api_service.dart';
+import '../widgets/chat_typing.dart' show parseTyping;
 
 typedef PartnerContact = ({
   UserModel user,
@@ -42,6 +43,10 @@ class ChatService {
         int reactionsFromId,
         ChatReceipts? receipts,
         int onlineCount,
+        List<GroupMessage> editedMessages,
+        List<int> activeIds,
+        List<({String id, String name})> typing,
+        List<String> onlineNames,
       })> fetchMessages(
     ApiService api,
     int groupId, {
@@ -64,7 +69,26 @@ class ChatService {
       reactionsFromId: int.tryParse('${data['reactions_from_id'] ?? 0}') ?? 0,
       receipts: ChatReceipts.tryParse(data['receipts']),
       onlineCount: int.tryParse('${data['online_count'] ?? 0}') ?? 0,
+      editedMessages: ((data['edited_messages'] as List?) ?? const [])
+          .map((j) => GroupMessage.fromJson(Map<String, dynamic>.from(j as Map)))
+          .toList(),
+      activeIds: ((data['active_ids'] as List?) ?? const [])
+          .map((e) => e is num ? e.toInt() : int.tryParse('$e') ?? 0)
+          .where((id) => id > 0)
+          .toList(),
+      typing: parseTyping(data['typing']),
+      onlineNames: ((data['online_names'] as List?) ?? const []).map((e) => '$e').toList(),
     );
+  }
+
+  Future<GroupMessage> editGroupMessage(ApiService api, {required int messageId, required String message}) async {
+    final res = await api.post('/groups/edit', {'message_id': messageId, 'message': message});
+    final data = Map<String, dynamic>.from(res.data['data'] as Map);
+    return GroupMessage.fromJson(Map<String, dynamic>.from(data['message'] as Map));
+  }
+
+  Future<void> deleteGroupMessage(ApiService api, {required int messageId, required bool forEveryone}) async {
+    await api.post('/groups/delete', {'message_id': messageId, 'for_everyone': forEveryone});
   }
 
   /// Sets, changes or (same emoji again / empty) removes my reaction. Returns the message's reactions.
@@ -305,7 +329,8 @@ class ChatService {
     return FirebaseMessaging.onMessage
         .map((m) => m.data)
         .where((d) =>
-            const {'group_chat', 'group_poll_vote', 'group_receipt', 'chat_reaction'}.contains(d['type']) &&
+            const {'group_chat', 'group_poll_vote', 'group_receipt', 'chat_reaction', 'group_chat_edit', 'group_chat_delete', 'chat_typing'}
+                .contains(d['type']) &&
             d['group_id']?.toString() == '$groupId');
   }
 
@@ -404,6 +429,7 @@ class ChatService {
         Map<int, List<MessageReaction>> reactions,
         ChatReceipts? receipts,
         ChatPresence? presence,
+        bool peerTyping,
       })> fetchDmMessages(
     ApiService api,
     String peerId, {
@@ -430,6 +456,7 @@ class ChatService {
       reactions: MessageReaction.mapFrom(data['reactions']),
       receipts: ChatReceipts.tryParse(data['receipts']),
       presence: ChatPresence.tryParse(data['presence']),
+      peerTyping: data['typing'] == true,
     );
   }
 
@@ -550,6 +577,7 @@ class ChatService {
             'direct_chat_delete',
             'direct_chat_receipt',
             'chat_reaction',
+            'chat_typing',
           }.contains(type);
           return isDmEvent && d['dm_topic']?.toString() == topic;
         });
