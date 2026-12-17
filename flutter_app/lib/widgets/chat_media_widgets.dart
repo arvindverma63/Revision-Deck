@@ -809,7 +809,7 @@ Widget? chatMessageMedia(GroupMessage m, {required bool isMe}) {
         : ChatFileBubble(media: media, isMe: isMe, localPath: local, uploadKey: key);
   }
   if (m.imageUrl != null || m.localImagePath != null) {
-    return ChatBubbleImage(imageUrl: m.imageUrl, localPath: m.localImagePath);
+    return ChatBubbleImage(imageUrl: m.imageUrl, localPath: m.localImagePath, message: m);
   }
   return null;
 }

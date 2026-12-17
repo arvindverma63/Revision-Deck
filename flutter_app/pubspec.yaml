@@ -52,6 +52,7 @@ dependencies:
   gal: ^3.0.2
   image: '>=4.5.0 <4.11.0'
   cached_network_image: ^3.4.1
+  flutter_cache_manager: ^3.4.1
 
 dependency_overrides:
   image: '>=4.5.0 <4.11.0'

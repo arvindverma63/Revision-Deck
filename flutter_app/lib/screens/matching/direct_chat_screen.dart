@@ -18,6 +18,7 @@ import '../../widgets/chat_media_widgets.dart';
 import '../../widgets/chat_typing.dart';
 import '../media/media_send.dart';
 import '../groups/group_info_screen.dart' show openChatLink;
+import '../../widgets/chat_photo_viewer.dart';
 import 'partner_chat_info_screen.dart';
 
 /// 1-on-1 Telegram-style direct chat between any two study partners.
@@ -58,7 +59,6 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   MessageReply? _replyTo;
   int? _highlightId;
   Timer? _highlightTimer;
-
 
   void _startReply(GroupMessage m) {
     if (m.pending || m.id <= 0) return;
@@ -149,8 +149,8 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
         final saved = await _chat.fetchDmMessages(api.cacheOnly, widget.peer.id);
         if (mounted && _messages.isEmpty && saved.messages.isNotEmpty) {
           setState(() {
-            _messages = GroupMessage.applyReactions(saved.messages, saved.reactions,
-                fromId: _windowStart(saved.activeIds));
+            _messages =
+                GroupMessage.applyReactions(saved.messages, saved.reactions, fromId: _windowStart(saved.activeIds));
             _receipts = saved.receipts;
             _presence = saved.presence;
             _isMuted = saved.isMuted;
@@ -200,8 +200,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   }
 
   /// The oldest message id the server sent reactions for (it covers the latest 100).
-  static int _windowStart(List<int> activeIds) =>
-      activeIds.isEmpty ? 0 : activeIds.reduce((a, b) => a < b ? a : b);
+  static int _windowStart(List<int> activeIds) => activeIds.isEmpty ? 0 : activeIds.reduce((a, b) => a < b ? a : b);
 
   void _startPollTimer() {
     _pollTimer?.cancel();
@@ -485,8 +484,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     setState(() {
       _editingMessage = null;
       _messages = [
-        for (final m in _messages)
-          m.id == target.id ? m.copyWith(message: newText, edited: true) : m,
+        for (final m in _messages) m.id == target.id ? m.copyWith(message: newText, edited: true) : m,
       ];
     });
     try {
@@ -545,8 +543,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
               ListTile(
                 leading: const Icon(Icons.delete_forever_outlined, color: kDanger),
                 title: Text('Delete for everyone', style: tgStyle(15.5, color: kDanger)),
-                subtitle: Text('Remove for both you and ${widget.peer.name}',
-                    style: tgStyle(12.5, color: ctx.tg.sub)),
+                subtitle: Text('Remove for both you and ${widget.peer.name}', style: tgStyle(12.5, color: ctx.tg.sub)),
                 onTap: () => Navigator.pop(ctx, 'everyone'),
               ),
               ListTile(
@@ -648,8 +645,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             await Clipboard.setData(ClipboardData(text: m.message));
             if (mounted) showTgSnack(context, 'Message copied');
           }),
-        if (isMe && m.message.isNotEmpty)
-          TgAction(Icons.edit_outlined, 'Edit message', () => _startEdit(m)),
+        if (isMe && m.message.isNotEmpty) TgAction(Icons.edit_outlined, 'Edit message', () => _startEdit(m)),
         TgAction(Icons.delete_outline, 'Delete message', () => _deleteMessage(m, isMe: isMe), danger: true),
       ],
     );
@@ -904,7 +900,8 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       ),
       child: Row(
         children: [
-          Container(width: 3, height: 32, decoration: BoxDecoration(color: kPrimary, borderRadius: BorderRadius.circular(2))),
+          Container(
+              width: 3, height: 32, decoration: BoxDecoration(color: kPrimary, borderRadius: BorderRadius.circular(2))),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -966,64 +963,72 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     }
 
     final reversed = visible.reversed.toList();
-    final extraBanner = (_pendingImagePath != null ? 58.0 : 0.0) +
-        ((_editingMessage != null || _replyTo != null) ? 58.0 : 0.0);
+    final extraBanner =
+        (_pendingImagePath != null ? 58.0 : 0.0) + ((_editingMessage != null || _replyTo != null) ? 58.0 : 0.0);
     final bottomInset = 74.0 + extraBanner + MediaQuery.paddingOf(context).bottom;
-    return ListView.builder(
-      controller: _scroll,
-      reverse: true,
-      padding: EdgeInsets.fromLTRB(8, 8, 8, bottomInset),
-      itemCount: reversed.length,
-      findChildIndexCallback: chatRowIndexFinder(reversed),
-      itemBuilder: (_, i) {
-        final m = reversed[i];
-        final newer = i > 0 ? reversed[i - 1] : null;
-        final older = i < reversed.length - 1 ? reversed[i + 1] : null;
-        final isMe = m.userId == myUid;
-        final lastOfRun = newer == null || newer.userId != m.userId;
-        final showDate = older == null || !isSameDay(older.createdAt, m.createdAt);
+    return ChatPhotoScope(
+      photos: ChatPhotoScope.photosOf(_messages),
+      myUid: myUid,
+      senderName: (_) => widget.peer.name,
+      onReply: _startReply,
+      onDelete: (m) => _deleteMessage(m, isMe: m.userId == myUid),
+      onShowInChat: (m) => _jumpTo(m.id),
+      child: ListView.builder(
+        controller: _scroll,
+        reverse: true,
+        padding: EdgeInsets.fromLTRB(8, 8, 8, bottomInset),
+        itemCount: reversed.length,
+        findChildIndexCallback: chatRowIndexFinder(reversed),
+        itemBuilder: (_, i) {
+          final m = reversed[i];
+          final newer = i > 0 ? reversed[i - 1] : null;
+          final older = i < reversed.length - 1 ? reversed[i + 1] : null;
+          final isMe = m.userId == myUid;
+          final lastOfRun = newer == null || newer.userId != m.userId;
+          final showDate = older == null || !isSameDay(older.createdAt, m.createdAt);
 
-        final row = Column(
-          children: [
-            if (showDate) TgDatePill(formatDay(m.createdAt)),
-            TgSwipeToReply(
-              onReply: m.pending || m.id <= 0 ? null : () => _startReply(m),
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: () => _showMessageMenu(m, isMe),
-                onLongPress: () => _showMessageMenu(m, isMe),
-                child: TgBubble(
-                  text: m.message,
-                  isMe: isMe,
-                  time: m.createdAt,
-                  pending: m.pending,
-                  edited: m.edited,
-                  tail: lastOfRun,
-                  onLinkTap: (url) => openChatLink(context, url),
-                  media: chatMessageMedia(m, isMe: isMe),
-                  replyTo: m.replyTo,
-                  myUid: myUid,
-                  highlighted: _highlightId == m.id,
-                  onReplyTap: m.replyTo != null ? () => _jumpTo(m.replyTo!.id) : null,
-                  status: isMe ? (_receipts ?? const ChatReceipts()).statusOf(m) : null,
-                ),
-              ),
-            ),
-            if (m.reactions.isNotEmpty)
-              Align(
-                alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-                child: Transform.translate(
-                  offset: const Offset(0, -7),
-                  child: Padding(
-                    padding: EdgeInsets.only(left: isMe ? 0 : 10, right: isMe ? 10 : 0),
-                    child: TgReactionsPill(reactions: m.reactions, onTap: () => _showReactions(m)),
+          final row = Column(
+            children: [
+              if (showDate) TgDatePill(formatDay(m.createdAt)),
+              TgSwipeToReply(
+                onReply: m.pending || m.id <= 0 ? null : () => _startReply(m),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: () => _showMessageMenu(m, isMe),
+                  onLongPress: () => _showMessageMenu(m, isMe),
+                  child: TgBubble(
+                    text: m.message,
+                    isMe: isMe,
+                    time: m.createdAt,
+                    pending: m.pending,
+                    edited: m.edited,
+                    tail: lastOfRun,
+                    onLinkTap: (url) => openChatLink(context, url),
+                    media: chatMessageMedia(m, isMe: isMe),
+                    replyTo: m.replyTo,
+                    myUid: myUid,
+                    highlighted: _highlightId == m.id,
+                    onReplyTap: m.replyTo != null ? () => _jumpTo(m.replyTo!.id) : null,
+                    status: isMe ? (_receipts ?? const ChatReceipts()).statusOf(m) : null,
                   ),
                 ),
               ),
-          ],
-        );
-        return ChatAnchor(key: ValueKey<int>(m.id), anchors: _anchors, id: m.id, child: row);
-      },
+              if (m.reactions.isNotEmpty)
+                Align(
+                  alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                  child: Transform.translate(
+                    offset: const Offset(0, -7),
+                    child: Padding(
+                      padding: EdgeInsets.only(left: isMe ? 0 : 10, right: isMe ? 10 : 0),
+                      child: TgReactionsPill(reactions: m.reactions, onTap: () => _showReactions(m)),
+                    ),
+                  ),
+                ),
+            ],
+          );
+          return ChatAnchor(key: ValueKey<int>(m.id), anchors: _anchors, id: m.id, child: row);
+        },
+      ),
     );
   }
 

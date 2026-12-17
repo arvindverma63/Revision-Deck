@@ -164,6 +164,21 @@ class MediaCache {
     await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], text: text));
   }
 
+  /// Saves a photo to the phone's gallery (album "RevisionDeck"). Returns an error message or null.
+  Future<String?> saveImageToGallery(File file) async {
+    try {
+      if (!await Gal.hasPermission(toAlbum: true) && !await Gal.requestPermission(toAlbum: true)) {
+        return 'Allow photo access to save photos.';
+      }
+      await Gal.putImage(file.path, album: 'RevisionDeck');
+      return null;
+    } on GalException catch (e) {
+      return e.type == GalExceptionType.notEnoughSpace ? 'Not enough storage space.' : 'Could not save the photo.';
+    } catch (_) {
+      return 'Could not save the photo.';
+    }
+  }
+
   /// Saves a video to the phone's gallery (album "RevisionDeck"). Returns an error message or null.
   Future<String?> saveVideoToGallery(File file) async {
     try {

@@ -19,6 +19,7 @@ import '../../widgets/user_profile_sheet.dart';
 import '../../widgets/chat_media_widgets.dart';
 import '../../widgets/chat_typing.dart';
 import '../media/media_send.dart';
+import '../../widgets/chat_photo_viewer.dart';
 import 'group_info_screen.dart';
 
 class GroupChatScreen extends StatefulWidget {
@@ -112,8 +113,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       if (!mounted) return;
       setState(() {
         _messages = [
-          for (final m in _messages)
-            m.id == saved.id ? m.copyWith(message: saved.message, edited: true) : m,
+          for (final m in _messages) m.id == saved.id ? m.copyWith(message: saved.message, edited: true) : m,
         ];
       });
     } catch (e) {
@@ -185,7 +185,6 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       showTgSnack(context, apiErrorMessage(e));
     }
   }
-
 
   void _startReply(GroupMessage m) {
     if (m.pending || m.id <= 0) return;
@@ -495,7 +494,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       var next = GroupMessage.mergeMessages(base, res.messages);
       next = GroupMessage.applyUpdatedPolls(next, res.polls);
       next = GroupMessage.applyReactions(next, res.reactions, fromId: res.reactionsFromId);
-      final reactionsChanged = res.messages.isEmpty && res.polls.isEmpty &&
+      final reactionsChanged = res.messages.isEmpty &&
+          res.polls.isEmpty &&
           !identical(GroupMessage.applyReactions(_messages, res.reactions, fromId: res.reactionsFromId), _messages);
       final metaChanged = res.receipts != _receipts ||
           res.onlineCount != _onlineCount ||
@@ -759,47 +759,47 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                 onChanged: (v) => setState(() => _searchQuery = v.trim()),
               )
             : InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: () async {
-            final updated = await Navigator.push<GroupModel>(
-              context,
-              MaterialPageRoute(builder: (_) => GroupInfoScreen(group: g)),
-            );
-            if (updated != null && mounted) {
-              setState(() => _group = updated);
-            }
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(
-              children: [
-                TgAvatar(name: g.name, size: 40, imageUrl: g.avatarUrl),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                borderRadius: BorderRadius.circular(8),
+                onTap: () async {
+                  final updated = await Navigator.push<GroupModel>(
+                    context,
+                    MaterialPageRoute(builder: (_) => GroupInfoScreen(group: g)),
+                  );
+                  if (updated != null && mounted) {
+                    setState(() => _group = updated);
+                  }
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
                     children: [
-                      Text(g.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tgStyle(16.5, w: FontWeight.w700, color: context.tg.text)),
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 200),
-                        child: typingText.isNotEmpty
-                            ? TypingLabel(typingText, key: const ValueKey('typing'))
-                            : Text(subtitle,
-                                key: ValueKey(subtitle),
+                      TgAvatar(name: g.name, size: 40, imageUrl: g.avatarUrl),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(g.name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: tgStyle(13, color: online.isNotEmpty ? kPrimary : context.tg.sub)),
+                                style: tgStyle(16.5, w: FontWeight.w700, color: context.tg.text)),
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 200),
+                              child: typingText.isNotEmpty
+                                  ? TypingLabel(typingText, key: const ValueKey('typing'))
+                                  : Text(subtitle,
+                                      key: ValueKey(subtitle),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: tgStyle(13, color: online.isNotEmpty ? kPrimary : context.tg.sub)),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
-              ],
-            ),
-          ),
-        ),
+              ),
         actions: _searching
             ? [
                 IconButton(
@@ -815,30 +815,31 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                 ),
               ]
             : [
-          IconButton(
-            icon: const Icon(Icons.search),
-            tooltip: 'Search messages',
-            onPressed: () => setState(() => _searching = true),
-          ),
-          IconButton(
-            icon: const Icon(Icons.emoji_events_outlined),
-            tooltip: 'Leaderboard & quiz battles',
-            onPressed: () async {
-              final started = await showGroupLeaderboard(context, groupId: widget.group.id, groupName: widget.group.name);
-              if (started) _syncNew();
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.poll_outlined),
-            tooltip: 'New quiz or poll',
-            onPressed: () => _openPollSheet(initialQuiz: true),
-          ),
-          IconButton(
-            icon: const Icon(Icons.local_fire_department_outlined),
-            tooltip: 'Daily check-in',
-            onPressed: _checkIn,
-          ),
-        ],
+                IconButton(
+                  icon: const Icon(Icons.search),
+                  tooltip: 'Search messages',
+                  onPressed: () => setState(() => _searching = true),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.emoji_events_outlined),
+                  tooltip: 'Leaderboard & quiz battles',
+                  onPressed: () async {
+                    final started =
+                        await showGroupLeaderboard(context, groupId: widget.group.id, groupName: widget.group.name);
+                    if (started) _syncNew();
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(Icons.poll_outlined),
+                  tooltip: 'New quiz or poll',
+                  onPressed: () => _openPollSheet(initialQuiz: true),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.local_fire_department_outlined),
+                  tooltip: 'Daily check-in',
+                  onPressed: _checkIn,
+                ),
+              ],
       ),
       body: TgChatBackground(
         child: Stack(
@@ -926,23 +927,31 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     if (visible.isEmpty) {
       return TgServicePill(title: 'No matches for "$_searchQuery"', message: 'Try another keyword or clear search.');
     }
-    return _MessageList(
-      messages: visible,
+    return ChatPhotoScope(
+      photos: ChatPhotoScope.photosOf(_messages),
       myUid: myUid,
-      votingPollIds: _votingPollIds,
-      onVotePoll: _votePoll,
-      controller: _scroll,
-      anchors: _anchors,
-      highlightId: _highlightId,
+      senderName: (m) => m.userName,
       onReply: _startReply,
-      onMenu: _showMessageMenu,
-      onQuoteTap: _jumpTo,
-      receipts: _receipts,
-      onReactionsTap: _showReactions,
-      bottomInset: 74 +
-          (_pendingImagePath != null ? 58 : 0) +
-          ((_replyTo != null || _editingMessage != null) ? 58 : 0) +
-          MediaQuery.paddingOf(context).bottom,
+      onDelete: _deleteMessage,
+      onShowInChat: (m) => _jumpTo(m.id),
+      child: _MessageList(
+        messages: visible,
+        myUid: myUid,
+        votingPollIds: _votingPollIds,
+        onVotePoll: _votePoll,
+        controller: _scroll,
+        anchors: _anchors,
+        highlightId: _highlightId,
+        onReply: _startReply,
+        onMenu: _showMessageMenu,
+        onQuoteTap: _jumpTo,
+        receipts: _receipts,
+        onReactionsTap: _showReactions,
+        bottomInset: 74 +
+            (_pendingImagePath != null ? 58 : 0) +
+            ((_replyTo != null || _editingMessage != null) ? 58 : 0) +
+            MediaQuery.paddingOf(context).bottom,
+      ),
     );
   }
 
@@ -957,12 +966,14 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         border: Border.all(color: c.divider),
       ),
       child: Row(children: [
-        Container(width: 3, height: 32, decoration: BoxDecoration(color: kPrimary, borderRadius: BorderRadius.circular(2))),
+        Container(
+            width: 3, height: 32, decoration: BoxDecoration(color: kPrimary, borderRadius: BorderRadius.circular(2))),
         const SizedBox(width: 10),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Edit message', style: tgStyle(12.5, w: FontWeight.w600, color: kPrimary)),
-            Text(_editingMessage!.message, maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(13.5, color: c.sub)),
+            Text(_editingMessage!.message,
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: tgStyle(13.5, color: c.sub)),
           ]),
         ),
         IconButton(icon: Icon(Icons.close, size: 19, color: c.hint), onPressed: _cancelEdit, tooltip: 'Cancel edit'),

@@ -16,6 +16,7 @@ import '../services/api_service.dart';
 import 'pro_widgets.dart';
 import 'tg_widgets.dart';
 import 'chat_wallpaper.dart';
+import 'chat_photo_viewer.dart';
 
 const _kMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -1871,7 +1872,8 @@ class AttachmentPreviewBar extends StatelessWidget {
 class ChatBubbleImage extends StatelessWidget {
   final String? imageUrl;
   final String? localPath;
-  const ChatBubbleImage({super.key, this.imageUrl, this.localPath});
+  final GroupMessage? message;
+  const ChatBubbleImage({super.key, this.imageUrl, this.localPath, this.message});
 
   @override
   Widget build(BuildContext context) {
@@ -1923,10 +1925,7 @@ class ChatBubbleImage extends StatelessWidget {
     return GestureDetector(
       onTap: imageUrl == null && (localPath == null || kIsWeb)
           ? null
-          : () => showDialog<void>(
-                context: context,
-                builder: (_) => _FullImageDialog(imageUrl: imageUrl, localPath: localPath),
-              ),
+          : () => openChatPhoto(context, message: message, imageUrl: imageUrl, localPath: localPath),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(10),
         child: img,
@@ -1935,33 +1934,3 @@ class ChatBubbleImage extends StatelessWidget {
   }
 }
 
-class _FullImageDialog extends StatelessWidget {
-  final String? imageUrl;
-  final String? localPath;
-  const _FullImageDialog({this.imageUrl, this.localPath});
-
-  @override
-  Widget build(BuildContext context) {
-    final child = localPath != null && !kIsWeb
-        ? Image.file(File(localPath!), fit: BoxFit.contain)
-        : cachedImage(imageUrl!, fit: BoxFit.contain);
-    return Dialog.fullscreen(
-      backgroundColor: Colors.black,
-      child: Stack(
-        children: [
-          Center(child: InteractiveViewer(child: child)),
-          Positioned(
-            top: 12,
-            right: 12,
-            child: SafeArea(
-              child: IconButton(
-                icon: const Icon(Icons.close, color: Colors.white, size: 28),
-                onPressed: () => Navigator.pop(context),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
