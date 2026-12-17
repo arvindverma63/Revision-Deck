@@ -4,6 +4,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../widgets/pro_widgets.dart';
+import 'pdf_indic.dart';
 
 /// One multiple-choice question for a printed paper.
 class PaperQuestion {
@@ -92,14 +93,23 @@ const _soft = PdfColor.fromInt(0xFFF1F5F9);
 const _green = PdfColor.fromInt(0xFF15803D);
 const _red = PdfColor.fromInt(0xFFB91C1C);
 
-String _num(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2).replaceAll(RegExp(r'0+$'), '');
+String _num(double v) =>
+    v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2).replaceAll(RegExp(r'0+$'), '');
 String _letter(int i) => String.fromCharCode(97 + i); // a, b, c…
 
 /// Builds the paper as PDF bytes.
-/// [theme] is only for tests (the default downloads Noto fonts once and caches them).
-Future<Uint8List> buildPaperPdf(PaperSpec spec, List<PaperQuestion> qs, {pw.ThemeData? theme}) async {
+/// [theme] and [shaper] are only for tests (the defaults download Noto fonts once and cache them).
+/// Hindi and other Indian-script text goes through [PdfShaper] so its letters join correctly.
+Future<Uint8List> buildPaperPdf(PaperSpec spec, List<PaperQuestion> qs,
+    {pw.ThemeData? theme, PdfShaper? shaper}) async {
   theme ??= await _paperTheme();
+  final sh = shaper ?? PdfShaper.noto();
+  return sh.buildShaped(() => _paperDoc(spec, qs, theme!, sh.text));
+}
 
+typedef _Txt = pw.Widget Function(String s, pw.TextStyle style, {pw.TextAlign? textAlign});
+
+pw.Document _paperDoc(PaperSpec spec, List<PaperQuestion> qs, pw.ThemeData theme, _Txt t) {
   final date = spec.date ?? DateTime.now();
   final maxMarks = qs.length * spec.marks;
   final penalty = spec.marks * spec.negative;
@@ -128,7 +138,8 @@ Future<Uint8List> buildPaperPdf(PaperSpec spec, List<PaperQuestion> qs, {pw.Them
               angle: 0.55,
               child: pw.Opacity(
                 opacity: 0.045,
-                child: pw.Text('RevisionDeck', style: pw.TextStyle(fontSize: 78, fontWeight: pw.FontWeight.bold, color: _navy)),
+                child: pw.Text('RevisionDeck',
+                    style: pw.TextStyle(fontSize: 78, fontWeight: pw.FontWeight.bold, color: _navy)),
               ),
             ),
           ),
@@ -140,10 +151,11 @@ Future<Uint8List> buildPaperPdf(PaperSpec spec, List<PaperQuestion> qs, {pw.Them
         padding: const pw.EdgeInsets.only(top: 5),
         decoration: const pw.BoxDecoration(border: pw.Border(top: pw.BorderSide(color: _line, width: 0.6))),
         child: pw.Row(children: [
-          pw.Text('${spec.exam} · ${spec.title}', style: const pw.TextStyle(color: _grey, fontSize: 8)),
+          pw.Flexible(child: t('${spec.exam} · ${spec.title}', const pw.TextStyle(color: _grey, fontSize: 8))),
           pw.Spacer(),
           pw.Text('RevisionDeck', style: pw.TextStyle(color: _blue, fontSize: 8, fontWeight: pw.FontWeight.bold)),
-          pw.Text('   Page ${ctx.pageNumber} of ${ctx.pagesCount}', style: const pw.TextStyle(color: _grey, fontSize: 8)),
+          pw.Text('   Page ${ctx.pageNumber} of ${ctx.pagesCount}',
+              style: const pw.TextStyle(color: _grey, fontSize: 8)),
         ]),
       );
 
@@ -152,10 +164,11 @@ Future<Uint8List> buildPaperPdf(PaperSpec spec, List<PaperQuestion> qs, {pw.Them
       : pw.Container(
           margin: const pw.EdgeInsets.only(bottom: 10),
           child: pw.Row(children: [
-            pw.Text(spec.exam.toUpperCase(),
-                style: pw.TextStyle(color: _navy, fontSize: 8, fontWeight: pw.FontWeight.bold, letterSpacing: 1)),
-            pw.Spacer(),
-            pw.Text(spec.title, style: const pw.TextStyle(color: _grey, fontSize: 8)),
+            t(spec.exam.toUpperCase(),
+                pw.TextStyle(color: _navy, fontSize: 8, fontWeight: pw.FontWeight.bold, letterSpacing: 1)),
+            pw.SizedBox(width: 12),
+            pw.Expanded(
+                child: t(spec.title, const pw.TextStyle(color: _grey, fontSize: 8), textAlign: pw.TextAlign.right)),
           ]),
         );
 
@@ -202,14 +215,15 @@ Future<Uint8List> buildPaperPdf(PaperSpec spec, List<PaperQuestion> qs, {pw.Them
           child: pw.Row(children: [
             pw.Expanded(
               child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-                pw.Text(spec.exam.toUpperCase(),
-                    style:
-                        pw.TextStyle(color: PdfColors.white, fontSize: 10, fontWeight: pw.FontWeight.bold, letterSpacing: 1.6)),
+                t(
+                    spec.exam.toUpperCase(),
+                    pw.TextStyle(
+                        color: PdfColors.white, fontSize: 10, fontWeight: pw.FontWeight.bold, letterSpacing: 1.6)),
                 pw.SizedBox(height: 3),
-                pw.Text(spec.title, style: pw.TextStyle(color: PdfColors.white, fontSize: 19, fontWeight: pw.FontWeight.bold)),
+                t(spec.title, pw.TextStyle(color: PdfColors.white, fontSize: 19, fontWeight: pw.FontWeight.bold)),
                 if (spec.subtitle.isNotEmpty) ...[
                   pw.SizedBox(height: 2),
-                  pw.Text(spec.subtitle, style: const pw.TextStyle(color: PdfColor.fromInt(0xFFBFDBFE), fontSize: 9.5)),
+                  t(spec.subtitle, const pw.TextStyle(color: PdfColor.fromInt(0xFFBFDBFE), fontSize: 9.5)),
                 ],
               ]),
             ),
@@ -219,9 +233,11 @@ Future<Uint8List> buildPaperPdf(PaperSpec spec, List<PaperQuestion> qs, {pw.Them
                   border: pw.Border.all(color: PdfColors.white, width: 0.8), borderRadius: pw.BorderRadius.circular(4)),
               child: pw.Column(children: [
                 pw.Text(spec.showMyAnswers ? 'ANSWER' : 'PRACTICE',
-                    style: pw.TextStyle(color: PdfColors.white, fontSize: 7, fontWeight: pw.FontWeight.bold, letterSpacing: 1)),
+                    style: pw.TextStyle(
+                        color: PdfColors.white, fontSize: 7, fontWeight: pw.FontWeight.bold, letterSpacing: 1)),
                 pw.Text(spec.showMyAnswers ? 'REVIEW' : 'PAPER',
-                    style: pw.TextStyle(color: PdfColors.white, fontSize: 7, fontWeight: pw.FontWeight.bold, letterSpacing: 1)),
+                    style: pw.TextStyle(
+                        color: PdfColors.white, fontSize: 7, fontWeight: pw.FontWeight.bold, letterSpacing: 1)),
               ]),
             ),
           ]),
@@ -237,7 +253,8 @@ Future<Uint8List> buildPaperPdf(PaperSpec spec, List<PaperQuestion> qs, {pw.Them
           pw.Row(children: [
             blank('Name', flex: 3),
             blank('Roll no.', flex: 2),
-            pw.Text('Date: ${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}',
+            pw.Text(
+                'Date: ${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}',
                 style: const pw.TextStyle(fontSize: 9.5, color: _grey)),
           ]),
           pw.SizedBox(height: 12),
@@ -253,7 +270,8 @@ Future<Uint8List> buildPaperPdf(PaperSpec spec, List<PaperQuestion> qs, {pw.Them
                   padding: const pw.EdgeInsets.only(top: 2),
                   child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
                     pw.SizedBox(width: 14, child: pw.Text('${i + 1}.', style: const pw.TextStyle(fontSize: 9))),
-                    pw.Expanded(child: pw.Text(instructions[i], style: const pw.TextStyle(fontSize: 9, lineSpacing: 1.5))),
+                    pw.Expanded(
+                        child: pw.Text(instructions[i], style: const pw.TextStyle(fontSize: 9, lineSpacing: 1.5))),
                   ]),
                 ),
             ]),
@@ -272,8 +290,8 @@ Future<Uint8List> buildPaperPdf(PaperSpec spec, List<PaperQuestion> qs, {pw.Them
         child: pw.Row(children: [
           pw.Text('SECTION $letter',
               style: pw.TextStyle(color: _navy, fontSize: 9.5, fontWeight: pw.FontWeight.bold, letterSpacing: 1)),
-          pw.Text('   $name', style: pw.TextStyle(color: _ink, fontSize: 10.5, fontWeight: pw.FontWeight.bold)),
-          pw.Spacer(),
+          pw.SizedBox(width: 8),
+          pw.Expanded(child: t(name, pw.TextStyle(color: _ink, fontSize: 10.5, fontWeight: pw.FontWeight.bold))),
           pw.Text('Q${numberOf[idx.first]}–Q${numberOf[idx.last]}  ·  ${_num(idx.length * spec.marks)} marks',
               style: const pw.TextStyle(color: _grey, fontSize: 8.5)),
         ]),
@@ -286,9 +304,12 @@ Future<Uint8List> buildPaperPdf(PaperSpec spec, List<PaperQuestion> qs, {pw.Them
     return pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
       pw.Text('(${_letter(o)}) ', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: color)),
       pw.Expanded(
-        child: pw.Text(text,
-            style: pw.TextStyle(
-                fontSize: 10, color: color, fontWeight: (isCorrect || isWrongPick) ? pw.FontWeight.bold : pw.FontWeight.normal)),
+        child: t(
+            text,
+            pw.TextStyle(
+                fontSize: 10,
+                color: color,
+                fontWeight: (isCorrect || isWrongPick) ? pw.FontWeight.bold : pw.FontWeight.normal)),
       ),
     ]);
   }
@@ -325,14 +346,15 @@ Future<Uint8List> buildPaperPdf(PaperSpec spec, List<PaperQuestion> qs, {pw.Them
               : (right
                   ? 'Your answer (${_letter(q.choice!)}) is correct'
                   : 'Your answer: (${_letter(q.choice!)})  ·  Correct answer: (${_letter(q.correct)})'),
-          style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: skipped ? _grey : (right ? _green : _red)),
+          style: pw.TextStyle(
+              fontSize: 9, fontWeight: pw.FontWeight.bold, color: skipped ? _grey : (right ? _green : _red)),
         ),
       ));
       if (q.explanation.isNotEmpty) {
         review.add(pw.Padding(
           padding: const pw.EdgeInsets.only(top: 2),
-          child: pw.Text(q.explanation,
-              style: pw.TextStyle(fontSize: 9, color: _grey, fontStyle: pw.FontStyle.italic, lineSpacing: 1.4)),
+          child: t(
+              q.explanation, pw.TextStyle(fontSize: 9, color: _grey, fontStyle: pw.FontStyle.italic, lineSpacing: 1.4)),
         ));
       }
     }
@@ -341,12 +363,12 @@ Future<Uint8List> buildPaperPdf(PaperSpec spec, List<PaperQuestion> qs, {pw.Them
       child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
         pw.SizedBox(
           width: 24,
-          child: pw.Text('${numberOf[i]}.', style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold, color: _navy)),
+          child: pw.Text('${numberOf[i]}.',
+              style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold, color: _navy)),
         ),
         pw.Expanded(
           child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Text(q.question,
-                style: pw.TextStyle(fontSize: 10.5, color: _ink, lineSpacing: 1.6, fontWeight: pw.FontWeight.bold)),
+            t(q.question, pw.TextStyle(fontSize: 10.5, color: _ink, lineSpacing: 1.6, fontWeight: pw.FontWeight.bold)),
             pw.SizedBox(height: 2),
             ...opts,
             ...review,
@@ -379,7 +401,8 @@ Future<Uint8List> buildPaperPdf(PaperSpec spec, List<PaperQuestion> qs, {pw.Them
       }
       out.add(pw.Padding(
         padding: const pw.EdgeInsets.only(top: 8),
-        child: pw.Center(child: pw.Text('— End of question paper —', style: const pw.TextStyle(color: _grey, fontSize: 9))),
+        child: pw.Center(
+            child: pw.Text('— End of question paper —', style: const pw.TextStyle(color: _grey, fontSize: 9))),
       ));
       return out;
     },
@@ -389,7 +412,8 @@ Future<Uint8List> buildPaperPdf(PaperSpec spec, List<PaperQuestion> qs, {pw.Them
   if (spec.omr && !spec.showMyAnswers) {
     doc.addPage(pw.Page(
       pageTheme: pageTheme(),
-      build: (ctx) => _omrSheet(spec, order.length, qs.map((q) => q.options.length).fold(4, (a, b) => b > a ? b : a), blank),
+      build: (ctx) =>
+          _omrSheet(spec, order.length, qs.map((q) => q.options.length).fold(4, (a, b) => b > a ? b : a), blank, t),
     ));
   }
 
@@ -404,7 +428,8 @@ Future<Uint8List> buildPaperPdf(PaperSpec spec, List<PaperQuestion> qs, {pw.Them
           padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           color: _navy,
           child: pw.Text('ANSWER KEY',
-              style: pw.TextStyle(color: PdfColors.white, fontSize: 13, fontWeight: pw.FontWeight.bold, letterSpacing: 1.4)),
+              style: pw.TextStyle(
+                  color: PdfColors.white, fontSize: 13, fontWeight: pw.FontWeight.bold, letterSpacing: 1.4)),
         ),
         pw.SizedBox(height: 10),
         _keyGrid([for (final i in order) qs[i].correct]),
@@ -423,8 +448,8 @@ Future<Uint8List> buildPaperPdf(PaperSpec spec, List<PaperQuestion> qs, {pw.Them
                       style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: _green)),
                 ),
                 pw.Expanded(
-                  child: pw.Text(qs[i].explanation.isEmpty ? qs[i].options[qs[i].correct] : qs[i].explanation,
-                      style: const pw.TextStyle(fontSize: 9.5, lineSpacing: 1.4)),
+                  child: t(qs[i].explanation.isEmpty ? qs[i].options[qs[i].correct] : qs[i].explanation,
+                      const pw.TextStyle(fontSize: 9.5, lineSpacing: 1.4)),
                 ),
               ]),
             ),
@@ -433,7 +458,7 @@ Future<Uint8List> buildPaperPdf(PaperSpec spec, List<PaperQuestion> qs, {pw.Them
     ));
   }
 
-  return doc.save();
+  return doc;
 }
 
 pw.Widget _scoreBox(PaperSpec spec, List<PaperQuestion> qs) {
@@ -486,7 +511,7 @@ pw.Widget _keyGrid(List<int> answers) {
 }
 
 /// OMR sheet: 25 rows per column, circles a–d (or more) to darken.
-pw.Widget _omrSheet(PaperSpec spec, int count, int optionCount, pw.Widget Function(String, {int flex}) blank) {
+pw.Widget _omrSheet(PaperSpec spec, int count, int optionCount, pw.Widget Function(String, {int flex}) blank, _Txt t) {
   const perCol = 25;
   final cols = (count / perCol).ceil();
   pw.Widget bubble(String l) => pw.Container(
@@ -503,15 +528,19 @@ pw.Widget _omrSheet(PaperSpec spec, int count, int optionCount, pw.Widget Functi
       color: _navy,
       child: pw.Row(children: [
         pw.Text('OMR ANSWER SHEET',
-            style: pw.TextStyle(color: PdfColors.white, fontSize: 13, fontWeight: pw.FontWeight.bold, letterSpacing: 1.4)),
-        pw.Spacer(),
-        pw.Text(spec.title, style: const pw.TextStyle(color: PdfColors.white, fontSize: 9)),
+            style:
+                pw.TextStyle(color: PdfColors.white, fontSize: 13, fontWeight: pw.FontWeight.bold, letterSpacing: 1.4)),
+        pw.SizedBox(width: 12),
+        pw.Expanded(
+            child:
+                t(spec.title, const pw.TextStyle(color: PdfColors.white, fontSize: 9), textAlign: pw.TextAlign.right)),
       ]),
     ),
     pw.SizedBox(height: 12),
     pw.Row(children: [blank('Name', flex: 3), blank('Roll no.', flex: 2), blank('Signature', flex: 2)]),
     pw.SizedBox(height: 8),
-    pw.Text('Use a black or blue ball-point pen. Darken one circle completely for each question. Do not make stray marks.',
+    pw.Text(
+        'Use a black or blue ball-point pen. Darken one circle completely for each question. Do not make stray marks.',
         style: const pw.TextStyle(fontSize: 8.5, color: _grey)),
     pw.SizedBox(height: 12),
     pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
@@ -530,7 +559,8 @@ pw.Widget _omrSheet(PaperSpec spec, int count, int optionCount, pw.Widget Functi
                     pw.SizedBox(
                       width: 20,
                       child: pw.Text('${c * perCol + r + 1}',
-                          textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+                          textAlign: pw.TextAlign.right,
+                          style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
                     ),
                     pw.SizedBox(width: 5),
                     for (var o = 0; o < optionCount.clamp(2, 6); o++) bubble(_letter(o)),
@@ -573,7 +603,8 @@ Future<void> openPaperPdf(BuildContext context, PaperSpec spec, List<PaperQuesti
     return;
   }
   if (questions.isEmpty) return;
-  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaperPreviewScreen(spec: spec, questions: questions)));
+  await Navigator.of(context)
+      .push(MaterialPageRoute(builder: (_) => PaperPreviewScreen(spec: spec, questions: questions)));
 }
 
 /// The server stores 1/3 negative marking as 0.33; print it as an exact third.
