@@ -78,13 +78,10 @@ class GroupPoll {
       allowsMultiple: json['allows_multiple'] == true || json['allows_multiple'] == 1,
       totalVoters: rawVoters is num ? rawVoters.toInt() : int.tryParse(rawVoters.toString()) ?? 0,
       myVotes: rawMy.map((e) => e is num ? e.toInt() : int.tryParse(e.toString()) ?? -1).where((e) => e >= 0).toList(),
-      correctOption: rawCorrect == null
-          ? null
-          : (rawCorrect is num ? rawCorrect.toInt() : int.tryParse(rawCorrect.toString())),
+      correctOption:
+          rawCorrect == null ? null : (rawCorrect is num ? rawCorrect.toInt() : int.tryParse(rawCorrect.toString())),
       explanation: rawExp.isEmpty ? null : rawExp,
-      options: rawOpts
-          .map((o) => GroupPollOption.fromJson(Map<String, dynamic>.from(o as Map)))
-          .toList(),
+      options: rawOpts.map((o) => GroupPollOption.fromJson(Map<String, dynamic>.from(o as Map))).toList(),
     );
   }
 }
@@ -136,8 +133,7 @@ class MessageReply {
         id: m.id,
         userId: m.userId,
         userName: m.userName,
-        message: m.poll?.question ??
-            ((m.message.isEmpty && m.media?.kind == 'file') ? m.media!.name : m.message),
+        message: m.poll?.question ?? ((m.message.isEmpty && m.media?.kind == 'file') ? m.media!.name : m.message),
         msgType: m.msgType,
         imageUrl: m.imageUrl,
       );
@@ -321,6 +317,7 @@ class ChatMedia {
   final int? durationMs;
   final int? width;
   final int? height;
+
   /// Small base64 JPEG preview (videos).
   final String? thumb;
   final String? url;
@@ -427,8 +424,12 @@ class GroupMessage {
   final bool edited;
   final MessageReply? replyTo;
   final List<MessageReaction> reactions;
+
   /// A video or file (kept on the server for 2 days; phones keep their own copy).
   final ChatMedia? media;
+
+  /// Original author's name when this message was forwarded ("Forwarded from Riya").
+  final String? forwardedFrom;
 
   const GroupMessage({
     required this.id,
@@ -447,6 +448,7 @@ class GroupMessage {
     this.replyTo,
     this.reactions = const [],
     this.media,
+    this.forwardedFrom,
   });
 
   /// The same message with [media] replaced (copyWith can't clear or swap it by design).
@@ -467,6 +469,7 @@ class GroupMessage {
         replyTo: m.replyTo,
         reactions: m.reactions,
         media: media,
+        forwardedFrom: m.forwardedFrom,
       );
 
   GroupMessage copyWith({
@@ -493,6 +496,7 @@ class GroupMessage {
         replyTo: replyTo ?? this.replyTo,
         reactions: reactions ?? this.reactions,
         media: media,
+        forwardedFrom: forwardedFrom,
       );
 
   factory GroupMessage.fromJson(Map<String, dynamic> json) {
@@ -508,9 +512,7 @@ class GroupMessage {
       id: rawId is num ? rawId.toInt() : int.tryParse(rawId.toString()) ?? 0,
       groupId: rawGroupId is num ? rawGroupId.toInt() : int.tryParse(rawGroupId.toString()) ?? 0,
       userId: (json['user_id'] ?? json['sender_id'] ?? '').toString(),
-      userName: ((json['user_name'] ?? '').toString().trim().isEmpty)
-          ? 'Student'
-          : json['user_name'].toString(),
+      userName: ((json['user_name'] ?? '').toString().trim().isEmpty) ? 'Student' : json['user_name'].toString(),
       userAvatar: rawAv.isEmpty ? null : rawAv,
       message: (json['message'] ?? '').toString(),
       msgType: (media != null && type == 'text') ? media.kind : type,
@@ -519,6 +521,8 @@ class GroupMessage {
       poll: rawPoll is Map ? GroupPoll.fromJson(Map<String, dynamic>.from(rawPoll)) : null,
       edited: json['edited'] == true || json['edited'] == 1,
       replyTo: MessageReply.tryParse(json['reply_to']),
+      forwardedFrom:
+          (json['forwarded_from'] ?? '').toString().trim().isEmpty ? null : json['forwarded_from'].toString(),
       createdAt: (parsedDate ?? DateTime.now()).toLocal(),
     );
   }

@@ -20,8 +20,7 @@ import 'chat_photo_viewer.dart';
 
 const _kMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-String formatTime(DateTime t) =>
-    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+String formatTime(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
 String formatDay(DateTime t) {
   final now = DateTime.now();
@@ -51,9 +50,7 @@ String _flattenTables(String text) {
   final out = <String>[];
   var i = 0;
   while (i < lines.length) {
-    final isTable = lines[i].trim().startsWith('|') &&
-        i + 1 < lines.length &&
-        _isTableSeparator(lines[i + 1]);
+    final isTable = lines[i].trim().startsWith('|') && i + 1 < lines.length && _isTableSeparator(lines[i + 1]);
     if (!isTable) {
       out.add(lines[i]);
       i++;
@@ -78,13 +75,54 @@ String _flattenTables(String text) {
 }
 
 const _kLatexSymbols = {
-  'cap': '∩', 'cup': '∪', 'times': '×', 'cdot': '·', 'div': '÷', 'pm': '±', 'le': '≤', 'leq': '≤',
-  'ge': '≥', 'geq': '≥', 'neq': '≠', 'ne': '≠', 'approx': '≈', 'infty': '∞', 'sum': 'Σ', 'prod': 'Π',
-  'int': '∫', 'sqrt': '√', 'alpha': 'α', 'beta': 'β', 'gamma': 'γ', 'delta': 'δ', 'Delta': 'Δ',
-  'theta': 'θ', 'lambda': 'λ', 'mu': 'μ', 'pi': 'π', 'sigma': 'σ', 'Sigma': 'Σ', 'omega': 'ω',
-  'Omega': 'Ω', 'epsilon': 'ε', 'phi': 'φ', 'rho': 'ρ', 'rightarrow': '→', 'to': '→', 'leftarrow': '←',
-  'Rightarrow': '⇒', 'iff': '⇔', 'in': '∈', 'notin': '∉', 'subset': '⊂', 'forall': '∀', 'exists': '∃',
-  'partial': '∂', 'nabla': '∇', 'degree': '°', 'circ': '°',
+  'cap': '∩',
+  'cup': '∪',
+  'times': '×',
+  'cdot': '·',
+  'div': '÷',
+  'pm': '±',
+  'le': '≤',
+  'leq': '≤',
+  'ge': '≥',
+  'geq': '≥',
+  'neq': '≠',
+  'ne': '≠',
+  'approx': '≈',
+  'infty': '∞',
+  'sum': 'Σ',
+  'prod': 'Π',
+  'int': '∫',
+  'sqrt': '√',
+  'alpha': 'α',
+  'beta': 'β',
+  'gamma': 'γ',
+  'delta': 'δ',
+  'Delta': 'Δ',
+  'theta': 'θ',
+  'lambda': 'λ',
+  'mu': 'μ',
+  'pi': 'π',
+  'sigma': 'σ',
+  'Sigma': 'Σ',
+  'omega': 'ω',
+  'Omega': 'Ω',
+  'epsilon': 'ε',
+  'phi': 'φ',
+  'rho': 'ρ',
+  'rightarrow': '→',
+  'to': '→',
+  'leftarrow': '←',
+  'Rightarrow': '⇒',
+  'iff': '⇔',
+  'in': '∈',
+  'notin': '∉',
+  'subset': '⊂',
+  'forall': '∀',
+  'exists': '∃',
+  'partial': '∂',
+  'nabla': '∇',
+  'degree': '°',
+  'circ': '°',
 };
 
 /// Converts common inline LaTeX into readable Unicode text.
@@ -112,8 +150,7 @@ String normalizeAiText(String text) {
   t = t.replaceAll(RegExp(r'</?(p|div|ul|ol|li|b|strong|i|em)[^>]*>', caseSensitive: false), '');
   t = t.replaceAll('&nbsp;', ' ').replaceAll('&amp;', '&').replaceAll('&lt;', '<').replaceAll('&gt;', '>');
   t = t
-      .replaceAllMapped(RegExp(r'^#{1,6}\s*(.+)$', multiLine: true),
-          (m) => '**${m[1]!.replaceAll('**', '').trim()}**')
+      .replaceAllMapped(RegExp(r'^#{1,6}\s*(.+)$', multiLine: true), (m) => '**${m[1]!.replaceAll('**', '').trim()}**')
       .replaceAll(r'\(', '')
       .replaceAll(r'\)', '')
       .replaceAll(r'\[', '')
@@ -185,12 +222,11 @@ class TgServicePill extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(title, textAlign: TextAlign.center,
-                  style: tgStyle(15, w: FontWeight.w500, color: Colors.white)),
+              Text(title, textAlign: TextAlign.center, style: tgStyle(15, w: FontWeight.w500, color: Colors.white)),
               if (message != null) ...[
                 const SizedBox(height: 4),
-                Text(message!, textAlign: TextAlign.center,
-                    style: tgStyle(13.5, color: Colors.white.withValues(alpha: 0.92))),
+                Text(message!,
+                    textAlign: TextAlign.center, style: tgStyle(13.5, color: Colors.white.withValues(alpha: 0.92))),
               ],
             ],
           ),
@@ -202,6 +238,9 @@ class TgBubble extends StatelessWidget {
   final String text;
   final bool isMe;
   final String? senderName;
+
+  /// Original author when forwarded: shows "Forwarded from …" at the top of the bubble.
+  final String? forwardedFrom;
   final DateTime? time;
   final bool pending;
   final bool tail;
@@ -225,6 +264,7 @@ class TgBubble extends StatelessWidget {
     required this.text,
     required this.isMe,
     this.senderName,
+    this.forwardedFrom,
     this.time,
     this.pending = false,
     this.tail = true,
@@ -291,8 +331,32 @@ class TgBubble extends StatelessWidget {
           if (senderName != null && !isMe)
             Padding(
               padding: const EdgeInsets.only(bottom: 2),
-              child: Text(senderName!,
-                  style: tgStyle(14, w: FontWeight.w500, color: avatarColors(senderName!).last)),
+              child: Text(senderName!, style: tgStyle(14, w: FontWeight.w500, color: avatarColors(senderName!).last)),
+            ),
+          if (forwardedFrom != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 3),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Transform.flip(
+                    flipX: true,
+                    child: Icon(Icons.reply_rounded, size: 15, color: isMe ? c.bubbleOutMeta : kPrimary),
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text.rich(
+                      TextSpan(children: [
+                        const TextSpan(text: 'Forwarded from '),
+                        TextSpan(text: forwardedFrom, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      ]),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tgStyle(13, color: isMe ? c.bubbleOutMeta : kPrimary),
+                    ),
+                  ),
+                ],
+              ),
             ),
           if (replyTo != null)
             Padding(
@@ -356,8 +420,7 @@ class TgTicks extends StatelessWidget {
   final double size;
   const TgTicks({super.key, required this.status, this.size = 15});
 
-  static Color readColor(BuildContext context) =>
-      context.tg.isDark ? const Color(0xFF4FC3F7) : const Color(0xFF0EA5E9);
+  static Color readColor(BuildContext context) => context.tg.isDark ? const Color(0xFF4FC3F7) : const Color(0xFF0EA5E9);
 
   @override
   Widget build(BuildContext context) {
@@ -377,10 +440,54 @@ const kQuickReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
 /// More emoji behind the "+" button.
 const kMoreReactions = [
-  '👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '👏', '🎉', '💯', '✅', '❌',
-  '😍', '🤩', '😎', '🤔', '😅', '🙌', '💪', '🤝', '👌', '✌️', '🙂', '😊',
-  '😁', '🥳', '😴', '😤', '😡', '🤯', '😱', '🥺', '😇', '🤗', '🫡', '👀',
-  '📚', '📝', '🧠', '⭐', '🏆', '🎯', '💡', '⏰', '☕', '🚀', '💙', '💔',
+  '👍',
+  '❤️',
+  '😂',
+  '😮',
+  '😢',
+  '🙏',
+  '🔥',
+  '👏',
+  '🎉',
+  '💯',
+  '✅',
+  '❌',
+  '😍',
+  '🤩',
+  '😎',
+  '🤔',
+  '😅',
+  '🙌',
+  '💪',
+  '🤝',
+  '👌',
+  '✌️',
+  '🙂',
+  '😊',
+  '😁',
+  '🥳',
+  '😴',
+  '😤',
+  '😡',
+  '🤯',
+  '😱',
+  '🥺',
+  '😇',
+  '🤗',
+  '🫡',
+  '👀',
+  '📚',
+  '📝',
+  '🧠',
+  '⭐',
+  '🏆',
+  '🎯',
+  '💡',
+  '⏰',
+  '☕',
+  '🚀',
+  '💙',
+  '💔',
 ];
 
 /// The emoji row at the top of the message menu. [selected] is my current reaction.
@@ -578,9 +685,7 @@ Future<void> showReactionsSheet(
                     ListTile(
                       leading: TgAvatar(name: row.name, size: 38),
                       title: Text(row.id == myUid ? 'You' : row.name, style: tgStyle(15.5, w: FontWeight.w500)),
-                      subtitle: row.id == myUid
-                          ? Text('Tap to remove', style: tgStyle(13, color: ctx.tg.sub))
-                          : null,
+                      subtitle: row.id == myUid ? Text('Tap to remove', style: tgStyle(13, color: ctx.tg.sub)) : null,
                       trailing: Text(row.emoji, style: const TextStyle(fontSize: 24)),
                       onTap: row.id == myUid
                           ? () {
@@ -629,7 +734,9 @@ class TgReplyQuote extends StatelessWidget {
     final c = context.tg;
     final mine = myUid != null && reply.userId == myUid;
     final accent = mine ? kPrimary : avatarColors(reply.userName).last;
-    final bg = isMe ? Colors.black.withValues(alpha: c.isDark ? 0.18 : 0.05) : accent.withValues(alpha: c.isDark ? 0.16 : 0.08);
+    final bg = isMe
+        ? Colors.black.withValues(alpha: c.isDark ? 0.18 : 0.05)
+        : accent.withValues(alpha: c.isDark ? 0.16 : 0.08);
     return Material(
       color: bg,
       borderRadius: BorderRadius.circular(8),
@@ -663,8 +770,8 @@ class TgReplyQuote extends StatelessWidget {
                 ),
               ),
               if (reply.imageUrl != null && !reply.isPoll)
-                cachedImage(reply.imageUrl!, width: 44, fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const SizedBox(width: 0)),
+                cachedImage(reply.imageUrl!,
+                    width: 44, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox(width: 0)),
             ],
           ),
         ),
@@ -690,8 +797,8 @@ class _TgSwipeToReplyState extends State<TgSwipeToReply> with SingleTickerProvid
   // Created on first swipe only: most rows are never swiped, and creating it lazily inside
   // dispose() (as scrolling removes rows) threw "deactivated widget's ancestor" errors.
   AnimationController? _backCtl;
-  AnimationController get _back => _backCtl ??=
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 220))
+  AnimationController get _back =>
+      _backCtl ??= AnimationController(vsync: this, duration: const Duration(milliseconds: 220))
         ..addListener(() {
           if (mounted) setState(() => _dx = _from * (1 - Curves.easeOut.transform(_backCtl!.value)));
         });
@@ -784,7 +891,8 @@ class TgReplyBar extends StatelessWidget {
         children: [
           const Icon(Icons.reply_rounded, color: kPrimary, size: 22),
           const SizedBox(width: 8),
-          Container(width: 3, height: 34, decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(2))),
+          Container(
+              width: 3, height: 34, decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(2))),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -805,8 +913,8 @@ class TgReplyBar extends StatelessWidget {
               padding: const EdgeInsets.only(left: 6),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(6),
-                child: cachedImage(reply.imageUrl!, width: 36, height: 36, fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                child: cachedImage(reply.imageUrl!,
+                    width: 36, height: 36, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
               ),
             ),
           IconButton(
@@ -884,7 +992,8 @@ Future<bool> scrollToChatMessage(ScrollController controller, BuildContext? Func
   for (var i = 0; i < 40; i++) {
     final ctx = find();
     if (ctx != null && ctx.mounted) {
-      await Scrollable.ensureVisible(ctx, alignment: 0.5, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+      await Scrollable.ensureVisible(ctx,
+          alignment: 0.5, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
       return true;
     }
     if (!controller.hasClients) return false;
@@ -933,8 +1042,8 @@ class TgTypingBubble extends StatefulWidget {
 }
 
 class _TgTypingBubbleState extends State<TgTypingBubble> with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))..repeat();
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))
+    ..repeat();
 
   @override
   Widget build(BuildContext context) {
@@ -1183,10 +1292,7 @@ class _CustomFieldSheetState extends State<_CustomFieldSheet> {
       final res = await api.post('/ai/suggest-fields', {'query': _ctrl.text.trim()});
       final data = res.data['data'];
       final raw = data is Map ? (data['fields'] as List?) : null;
-      final fields = (raw ?? const [])
-          .map((e) => e.toString().trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
+      final fields = (raw ?? const []).map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList();
       if (!mounted) return;
       setState(() {
         if (fields.isNotEmpty) _suggestions = fields;
@@ -1284,7 +1390,8 @@ class _CustomFieldSheetState extends State<_CustomFieldSheet> {
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       icon: const Icon(Icons.auto_awesome, size: 15, color: kPrimary),
-                      label: Text(_fromAi ? 'Refresh AI' : 'Suggest with AI', style: tgStyle(13, w: FontWeight.w500, color: kPrimary)),
+                      label: Text(_fromAi ? 'Refresh AI' : 'Suggest with AI',
+                          style: tgStyle(13, w: FontWeight.w500, color: kPrimary)),
                     ),
                   ],
                 ),
@@ -1436,9 +1543,7 @@ Future<void> showAiQuotaSheet(BuildContext context) async {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                isPro
-                                    ? expText
-                                    : 'Basics stay free. Pro unlocks bigger limits.',
+                                isPro ? expText : 'Basics stay free. Pro unlocks bigger limits.',
                                 style: tgStyle(13.5, color: c.sub),
                               ),
                             ],
@@ -1534,9 +1639,7 @@ class _QuotaBarRow extends StatelessWidget {
     final c = context.tg;
     final remaining = (limit - used).clamp(0, limit);
     final fraction = limit > 0 ? (used / limit).clamp(0.0, 1.0) : 0.0;
-    final color = remaining <= 0
-        ? kDanger
-        : (remaining <= (limit >= 30 ? 5 : 2) ? kWarning : kPrimary);
+    final color = remaining <= 0 ? kDanger : (remaining <= (limit >= 30 ? 5 : 2) ? kWarning : kPrimary);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1803,8 +1906,7 @@ class _PaymentVerifyDialogState extends State<_PaymentVerifyDialog> {
               child: CircularProgressIndicator(),
             ),
           Text(
-            _statusMsg ??
-                'Finish the payment in Razorpay, then return here. Pro status updates automatically.',
+            _statusMsg ?? 'Finish the payment in Razorpay, then return here. Pro status updates automatically.',
             style: tgStyle(14, color: context.tg.sub, height: 1.4),
           ),
         ],
@@ -1933,4 +2035,3 @@ class ChatBubbleImage extends StatelessWidget {
     );
   }
 }
-

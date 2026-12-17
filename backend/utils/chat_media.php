@@ -186,6 +186,17 @@ function saveChatMedia(PDO $db, string $uid, array $file, array $meta): array {
  * Deletes server copies older than the TTL (and their empty day folders). Cheap to call often:
  * it runs on a share of uploads and from cron/cleanup_media.php, whichever comes first.
  */
+/** Expires a video/file once no message uses it any more (forwarded copies share the original's media). */
+function expireChatMediaIfUnused(PDO $db, int $mediaId): void {
+    if ($mediaId < 1) return;
+    $g = $db->prepare('SELECT COUNT(*) FROM group_messages WHERE media_id = ?');
+    $g->execute([$mediaId]);
+    $d = $db->prepare('SELECT COUNT(*) FROM direct_messages WHERE media_id = ?');
+    $d->execute([$mediaId]);
+    if ((int) $g->fetchColumn() + (int) $d->fetchColumn() > 0) return;
+    $db->prepare('UPDATE chat_media SET expires_at = UTC_TIMESTAMP() - INTERVAL 1 SECOND WHERE id = ?')->execute([$mediaId]);
+}
+
 function cleanupExpiredChatMedia(PDO $db, int $limit = 200): int {
     try {
         $st = $db->prepare(

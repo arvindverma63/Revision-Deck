@@ -19,6 +19,7 @@ import '../../widgets/chat_typing.dart';
 import '../media/media_send.dart';
 import '../groups/group_info_screen.dart' show openChatLink;
 import '../../widgets/chat_photo_viewer.dart';
+import '../../widgets/chat_selection.dart';
 import 'partner_chat_info_screen.dart';
 
 /// 1-on-1 Telegram-style direct chat between any two study partners.
@@ -227,9 +228,15 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     }
     if (type == 'direct_chat' && '${data['sender_id']}' == widget.peer.id) _typing.clear(widget.peer.id);
     if (type == 'direct_chat_delete') {
-      final delId = int.tryParse((data['message_id'] ?? '').toString()) ?? 0;
-      if (delId > 0) {
-        setState(() => _messages = _messages.where((m) => m.id != delId).toList());
+      final ids = {
+        for (final s in '${data['message_ids'] ?? data['message_id'] ?? ''}'.split(','))
+          if ((int.tryParse(s.trim()) ?? 0) > 0) int.parse(s.trim()),
+      };
+      if (ids.isNotEmpty) {
+        setState(() {
+          _messages = _messages.where((m) => !ids.contains(m.id)).toList();
+          _selected.removeAll(ids);
+        });
       }
       return;
     }
@@ -640,6 +647,8 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       ),
       actions: [
         TgAction(Icons.reply_rounded, 'Reply', () => _startReply(m)),
+        TgAction(Icons.shortcut_rounded, 'Forward', () => _forward([m])),
+        TgAction(Icons.check_circle_outline_rounded, 'Select', () => _toggleSelect(m)),
         if (m.message.isNotEmpty)
           TgAction(Icons.copy_outlined, 'Copy text', () async {
             await Clipboard.setData(ClipboardData(text: m.message));
@@ -649,6 +658,64 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
         TgAction(Icons.delete_outline, 'Delete message', () => _deleteMessage(m, isMe: isMe), danger: true),
       ],
     );
+  }
+
+  // ---- Multi-select (Telegram-style): long-press a message, then tap others ----
+  final Set<int> _selected = {};
+  bool get _selecting => _selected.isNotEmpty;
+
+  List<GroupMessage> get _selectedMessages =>
+      _messages.where((m) => _selected.contains(m.id)).toList()..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+  void _toggleSelect(GroupMessage m) {
+    if (!chatMessageSelectable(m)) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      if (!_selected.remove(m.id)) _selected.add(m.id);
+    });
+  }
+
+  void _clearSelection() => setState(_selected.clear);
+
+  String _nameOf(GroupMessage m) => m.userId == ApiService.currentUid ? 'You' : widget.peer.name;
+
+  Future<void> _forward(List<GroupMessage> list) async {
+    if (list.isEmpty) return;
+    final ok = await openForwardPicker(context, dmIds: [for (final m in list) m.id]);
+    if (ok && mounted) _clearSelection();
+  }
+
+  Future<void> _deleteSelected() async {
+    final list = _selectedMessages;
+    if (list.isEmpty) return;
+    final allMine = list.every((m) => m.userId == ApiService.currentUid);
+    final choice = await askDeleteMessages(
+      context,
+      count: list.length,
+      canForEveryone: allMine,
+      everyoneSubtitle: 'Remove them for both you and ${widget.peer.name}',
+      everyoneNote: 'Some were sent by ${widget.peer.name}, so they can be deleted only for you',
+    );
+    if (choice == null || !mounted) return;
+    final forEveryone = choice == 'everyone';
+    final ids = {for (final m in list) m.id};
+    final prev = _messages;
+    if (ids.contains(_editingMessage?.id)) _cancelEdit();
+    setState(() {
+      _messages = _messages.where((x) => !ids.contains(x.id)).toList();
+      _selected.clear();
+    });
+    try {
+      await _chat.deleteDmMessages(context.read<ApiService>(), ids: ids.toList(), forEveryone: forEveryone);
+      if (mounted) {
+        final what = ids.length == 1 ? 'Message' : '${ids.length} messages';
+        showTgSnack(context, forEveryone ? '$what deleted for everyone' : '$what deleted for you');
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _messages = prev);
+      showTgSnack(context, apiErrorMessage(e));
+    }
   }
 
   Future<void> _toggleMute() async {
@@ -743,146 +810,170 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     final subIsOnline = presence?.online == true && !presence!.hidden;
     final peerTyping = !_typing.isEmpty;
 
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: _searching
-            ? TextField(
-                controller: _searchCtrl,
-                autofocus: true,
-                style: tgStyle(17, color: context.tg.text),
-                cursorColor: kPrimary,
-                decoration: InputDecoration(
-                  hintText: 'Search messages...',
-                  hintStyle: tgStyle(16, color: context.tg.hint),
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                ),
-                onChanged: (v) => setState(() => _searchQuery = v.trim()),
+    return PopScope(
+      canPop: !_selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selecting) _clearSelection();
+      },
+      child: Scaffold(
+        appBar: _selecting
+            ? ChatSelectionBar(
+                count: _selected.length,
+                onClose: _clearSelection,
+                onCopy: () => copyChatMessages(context, _selectedMessages, _nameOf),
+                onDelete: _deleteSelected,
               )
-            : InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: _openPartnerInfo,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      TgAvatar(name: p.name.isNotEmpty ? p.name : '?', size: 40, imageUrl: p.avatarUrl),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    p.name.isNotEmpty ? p.name : 'Student',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: tgStyle(17, w: FontWeight.w500, color: context.tg.text),
-                                  ),
-                                ),
-                                if (_isMuted) ...[
-                                  const SizedBox(width: 5),
-                                  Icon(Icons.notifications_off, size: 15, color: context.tg.sub),
-                                ],
-                              ],
-                            ),
-                            if (peerTyping)
-                              const TypingLabel('typing', key: ValueKey('typing'))
-                            else if (sub.isNotEmpty)
-                              AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 200),
-                                child: Text(
-                                  sub,
-                                  key: ValueKey(sub),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: tgStyle(13, color: subIsOnline ? kPrimary : context.tg.sub),
+            : AppBar(
+                titleSpacing: 0,
+                title: _searching
+                    ? TextField(
+                        controller: _searchCtrl,
+                        autofocus: true,
+                        style: tgStyle(17, color: context.tg.text),
+                        cursorColor: kPrimary,
+                        decoration: InputDecoration(
+                          hintText: 'Search messages...',
+                          hintStyle: tgStyle(16, color: context.tg.hint),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                        ),
+                        onChanged: (v) => setState(() => _searchQuery = v.trim()),
+                      )
+                    : InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: _openPartnerInfo,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            children: [
+                              TgAvatar(name: p.name.isNotEmpty ? p.name : '?', size: 40, imageUrl: p.avatarUrl),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            p.name.isNotEmpty ? p.name : 'Student',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: tgStyle(17, w: FontWeight.w500, color: context.tg.text),
+                                          ),
+                                        ),
+                                        if (_isMuted) ...[
+                                          const SizedBox(width: 5),
+                                          Icon(Icons.notifications_off, size: 15, color: context.tg.sub),
+                                        ],
+                                      ],
+                                    ),
+                                    if (peerTyping)
+                                      const TypingLabel('typing', key: ValueKey('typing'))
+                                    else if (sub.isNotEmpty)
+                                      AnimatedSwitcher(
+                                        duration: const Duration(milliseconds: 200),
+                                        child: Text(
+                                          sub,
+                                          key: ValueKey(sub),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: tgStyle(13, color: subIsOnline ? kPrimary : context.tg.sub),
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
+                actions: _searching
+                    ? [
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          tooltip: 'Close search',
+                          onPressed: () {
+                            _searchCtrl.clear();
+                            setState(() {
+                              _searching = false;
+                              _searchQuery = '';
+                            });
+                          },
+                        ),
+                      ]
+                    : [
+                        IconButton(
+                          icon: const Icon(Icons.search),
+                          tooltip: 'Search messages',
+                          onPressed: () => setState(() => _searching = true),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.more_vert),
+                          tooltip: 'Chat options',
+                          onPressed: _showChatMenu,
+                        ),
+                      ],
               ),
-        actions: _searching
-            ? [
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: 'Close search',
-                  onPressed: () {
-                    _searchCtrl.clear();
-                    setState(() {
-                      _searching = false;
-                      _searchQuery = '';
-                    });
-                  },
-                ),
-              ]
-            : [
-                IconButton(
-                  icon: const Icon(Icons.search),
-                  tooltip: 'Search messages',
-                  onPressed: () => setState(() => _searching = true),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.more_vert),
-                  tooltip: 'Chat options',
-                  onPressed: _showChatMenu,
-                ),
-              ],
-      ),
-      body: TgChatBackground(
-        child: Stack(
-          children: [
-            Positioned.fill(child: _buildBody(myUid)),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_editingMessage != null) _buildEditBanner(),
-                  if (_replyTo != null && _editingMessage == null)
-                    TgReplyBar(
-                      reply: _replyTo!,
-                      myUid: myUid,
-                      onClose: () => setState(() => _replyTo = null),
-                    ),
-                  if (_pendingImagePath != null)
-                    AttachmentPreviewBar(
-                      path: _pendingImagePath!,
-                      onClear: () => setState(() => _pendingImagePath = null),
-                    ),
-                  TgChatInput(
-                    controller: _input,
-                    focusNode: _inputFocus,
-                    onSend: _send,
-                    canSendEmpty: _pendingImagePath != null,
-                    hint: _editingMessage != null
-                        ? 'Edit message...'
-                        : (_pendingImagePath != null ? 'Add a caption...' : 'Message'),
-                    leading: _editingMessage != null
-                        ? IconButton(
-                            icon: const Icon(Icons.edit_outlined, color: kPrimary),
-                            onPressed: _cancelEdit,
-                          )
-                        : IconButton(
-                            icon: Icon(Icons.attach_file_rounded, color: context.tg.sub),
-                            tooltip: 'Attach photo, video or file',
-                            onPressed: _openAttachMenu,
+        body: TgChatBackground(
+          child: Stack(
+            children: [
+              Positioned.fill(child: _buildBody(myUid)),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: _selecting
+                    ? ChatSelectionBottomBar(
+                        onReply: _selected.length == 1
+                            ? () {
+                                final m = _selectedMessages.first;
+                                _clearSelection();
+                                _startReply(m);
+                              }
+                            : null,
+                        onForward: () => _forward(_selectedMessages),
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_editingMessage != null) _buildEditBanner(),
+                          if (_replyTo != null && _editingMessage == null)
+                            TgReplyBar(
+                              reply: _replyTo!,
+                              myUid: myUid,
+                              onClose: () => setState(() => _replyTo = null),
+                            ),
+                          if (_pendingImagePath != null)
+                            AttachmentPreviewBar(
+                              path: _pendingImagePath!,
+                              onClear: () => setState(() => _pendingImagePath = null),
+                            ),
+                          TgChatInput(
+                            controller: _input,
+                            focusNode: _inputFocus,
+                            onSend: _send,
+                            canSendEmpty: _pendingImagePath != null,
+                            hint: _editingMessage != null
+                                ? 'Edit message...'
+                                : (_pendingImagePath != null ? 'Add a caption...' : 'Message'),
+                            leading: _editingMessage != null
+                                ? IconButton(
+                                    icon: const Icon(Icons.edit_outlined, color: kPrimary),
+                                    onPressed: _cancelEdit,
+                                  )
+                                : IconButton(
+                                    icon: Icon(Icons.attach_file_rounded, color: context.tg.sub),
+                                    tooltip: 'Attach photo, video or file',
+                                    onPressed: _openAttachMenu,
+                                  ),
                           ),
-                  ),
-                ],
+                        ],
+                      ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -990,40 +1081,50 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
           final row = Column(
             children: [
               if (showDate) TgDatePill(formatDay(m.createdAt)),
-              TgSwipeToReply(
-                onReply: m.pending || m.id <= 0 ? null : () => _startReply(m),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onTap: () => _showMessageMenu(m, isMe),
-                  onLongPress: () => _showMessageMenu(m, isMe),
-                  child: TgBubble(
-                    text: m.message,
-                    isMe: isMe,
-                    time: m.createdAt,
-                    pending: m.pending,
-                    edited: m.edited,
-                    tail: lastOfRun,
-                    onLinkTap: (url) => openChatLink(context, url),
-                    media: chatMessageMedia(m, isMe: isMe),
-                    replyTo: m.replyTo,
-                    myUid: myUid,
-                    highlighted: _highlightId == m.id,
-                    onReplyTap: m.replyTo != null ? () => _jumpTo(m.replyTo!.id) : null,
-                    status: isMe ? (_receipts ?? const ChatReceipts()).statusOf(m) : null,
-                  ),
-                ),
-              ),
-              if (m.reactions.isNotEmpty)
-                Align(
-                  alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-                  child: Transform.translate(
-                    offset: const Offset(0, -7),
-                    child: Padding(
-                      padding: EdgeInsets.only(left: isMe ? 0 : 10, right: isMe ? 10 : 0),
-                      child: TgReactionsPill(reactions: m.reactions, onTap: () => _showReactions(m)),
+              ChatSelectableRow(
+                selecting: _selecting,
+                selected: _selected.contains(m.id),
+                selectable: chatMessageSelectable(m),
+                onToggle: () => _toggleSelect(m),
+                child: Column(children: [
+                  TgSwipeToReply(
+                    onReply: _selecting || m.pending || m.id <= 0 ? null : () => _startReply(m),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      // Telegram: tap opens the menu (reactions, reply, forward…), long-press starts selecting.
+                      onTap: () => _showMessageMenu(m, isMe),
+                      onLongPress: chatMessageSelectable(m) ? () => _toggleSelect(m) : () => _showMessageMenu(m, isMe),
+                      child: TgBubble(
+                        forwardedFrom: m.forwardedFrom,
+                        text: m.message,
+                        isMe: isMe,
+                        time: m.createdAt,
+                        pending: m.pending,
+                        edited: m.edited,
+                        tail: lastOfRun,
+                        onLinkTap: (url) => openChatLink(context, url),
+                        media: chatMessageMedia(m, isMe: isMe),
+                        replyTo: m.replyTo,
+                        myUid: myUid,
+                        highlighted: _highlightId == m.id,
+                        onReplyTap: m.replyTo != null ? () => _jumpTo(m.replyTo!.id) : null,
+                        status: isMe ? (_receipts ?? const ChatReceipts()).statusOf(m) : null,
+                      ),
                     ),
                   ),
-                ),
+                  if (m.reactions.isNotEmpty)
+                    Align(
+                      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                      child: Transform.translate(
+                        offset: const Offset(0, -7),
+                        child: Padding(
+                          padding: EdgeInsets.only(left: isMe ? 0 : 10, right: isMe ? 10 : 0),
+                          child: TgReactionsPill(reactions: m.reactions, onTap: () => _showReactions(m)),
+                        ),
+                      ),
+                    ),
+                ]),
+              ),
             ],
           );
           return ChatAnchor(key: ValueKey<int>(m.id), anchors: _anchors, id: m.id, child: row);

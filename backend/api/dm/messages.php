@@ -35,7 +35,7 @@ if (markDmsRead($db, $uid, $peerId) > 0) {
 
 $visWhere  = dmVisibleWhereSql();
 $visParams = [$uid, $peerId, $peerId, $uid];
-$cols      = 'id, sender_id, receiver_id, message, image_url, reply_to_id, media_id, edited_at, created_at';
+$cols      = 'id, sender_id, receiver_id, message, image_url, reply_to_id, media_id, forwarded_from, edited_at, created_at';
 
 if ($afterId > 0) {
     $stmt = $db->prepare(

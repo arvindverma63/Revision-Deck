@@ -41,7 +41,7 @@ $db->prepare('UPDATE direct_messages SET message = ?, edited_at = UTC_TIMESTAMP(
    ->execute([$message, $messageId, $uid]);
 
 $refetch = $db->prepare(
-    'SELECT id, sender_id, receiver_id, message, image_url, reply_to_id, media_id, edited_at, created_at FROM direct_messages WHERE id = ?'
+    'SELECT id, sender_id, receiver_id, message, image_url, reply_to_id, media_id, forwarded_from, edited_at, created_at FROM direct_messages WHERE id = ?'
 );
 $refetch->execute([$messageId]);
 $updated = withChatMedia($db, [$refetch->fetch()])[0];

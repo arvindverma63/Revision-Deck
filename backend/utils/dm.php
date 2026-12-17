@@ -79,6 +79,7 @@ function formatDmMessageRow(array $row, ?string $senderName = null, ?string $sen
         'edited_at'   => $editedIso,
         'reply_to'    => $replyTo,
         'media'       => $row['media'] ?? null,
+        'forwarded_from' => ($row['forwarded_from'] ?? '') !== '' ? $row['forwarded_from'] : null,
         'created_at'  => $iso,
     ];
 }

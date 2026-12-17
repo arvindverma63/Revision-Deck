@@ -91,6 +91,38 @@ class ChatService {
     await api.post('/groups/delete', {'message_id': messageId, 'for_everyone': forEveryone});
   }
 
+  /// Deletes several messages of one group at once (multi-select).
+  Future<void> deleteGroupMessages(ApiService api, {required List<int> ids, required bool forEveryone}) async {
+    await api.post('/groups/delete', {'message_ids': ids, 'for_everyone': forEveryone});
+  }
+
+  /// Deletes several partner-chat messages at once (multi-select).
+  Future<void> deleteDmMessages(ApiService api, {required List<int> ids, required bool forEveryone}) async {
+    await api.post('/dm/delete', {'message_ids': ids, 'for_everyone': forEveryone});
+  }
+
+  /// Forwards messages ([groupIds] from group chats, [dmIds] from partner chats) to groups and
+  /// partners. Returns the server's confirmation text, e.g. "Forwarded 3 messages to 2 chats".
+  Future<String> forwardMessages(
+    ApiService api, {
+    List<int> groupIds = const [],
+    List<int> dmIds = const [],
+    List<int> toGroups = const [],
+    List<String> toPeers = const [],
+  }) async {
+    final res = await api.post('/chat/forward', {
+      'items': [
+        for (final id in groupIds) {'source': 'group', 'id': id},
+        for (final id in dmIds) {'source': 'dm', 'id': id},
+      ],
+      'targets': [
+        for (final id in toGroups) {'type': 'group', 'id': id},
+        for (final id in toPeers) {'type': 'dm', 'id': id},
+      ],
+    });
+    return (res.data['message'] ?? 'Forwarded').toString();
+  }
+
   /// Sets, changes or (same emoji again / empty) removes my reaction. Returns the message's reactions.
   Future<List<MessageReaction>> react(
     ApiService api, {
@@ -326,12 +358,17 @@ class ChatService {
   /// Emits FCM data payloads for this group (chat message, poll creation notice, or poll vote).
   Stream<Map<String, dynamic>> realtimeEvents(int groupId) {
     if (kIsWeb) return const Stream.empty();
-    return FirebaseMessaging.onMessage
-        .map((m) => m.data)
-        .where((d) =>
-            const {'group_chat', 'group_poll_vote', 'group_receipt', 'chat_reaction', 'group_chat_edit', 'group_chat_delete', 'chat_typing'}
-                .contains(d['type']) &&
-            d['group_id']?.toString() == '$groupId');
+    return FirebaseMessaging.onMessage.map((m) => m.data).where((d) =>
+        const {
+          'group_chat',
+          'group_poll_vote',
+          'group_receipt',
+          'chat_reaction',
+          'group_chat_edit',
+          'group_chat_delete',
+          'chat_typing'
+        }.contains(d['type']) &&
+        d['group_id']?.toString() == '$groupId');
   }
 
   static String topicForDm(String uidA, String uidB) {
@@ -353,8 +390,7 @@ class ChatService {
     return data is Map ? (data['status'] ?? 'pending').toString() : 'pending';
   }
 
-  Future<({List<PartnerContact> incoming, List<PartnerContact> contacts})> fetchPartnerContacts(
-      ApiService api) async {
+  Future<({List<PartnerContact> incoming, List<PartnerContact> contacts})> fetchPartnerContacts(ApiService api) async {
     final res = await api.get('/match/partners');
     final data = Map<String, dynamic>.from(res.data['data'] as Map);
     List<PartnerContact> parseList(String key) {
@@ -445,12 +481,9 @@ class ChatService {
     final rawIds = (data['active_ids'] as List?) ?? const [];
     return (
       messages: raw.map((j) => GroupMessage.fromJson(Map<String, dynamic>.from(j as Map))).toList(),
-      editedMessages:
-          rawEdited.map((j) => GroupMessage.fromJson(Map<String, dynamic>.from(j as Map))).toList(),
-      activeIds: rawIds
-          .map((e) => e is num ? e.toInt() : int.tryParse(e.toString()) ?? 0)
-          .where((id) => id > 0)
-          .toList(),
+      editedMessages: rawEdited.map((j) => GroupMessage.fromJson(Map<String, dynamic>.from(j as Map))).toList(),
+      activeIds:
+          rawIds.map((e) => e is num ? e.toInt() : int.tryParse(e.toString()) ?? 0).where((id) => id > 0).toList(),
       isMuted: data['is_muted'] == true || data['is_muted'] == 1,
       fcmEnabled: data['fcm_enabled'] == true,
       reactions: MessageReaction.mapFrom(data['reactions']),
@@ -500,7 +533,7 @@ class ChatService {
     return data['muted'] == true || data['muted'] == 1;
   }
 
-/// Uploads a video or file for a chat (kept on the server for 2 days). Send it with mediaId.
+  /// Uploads a video or file for a chat (kept on the server for 2 days). Send it with mediaId.
   Future<ChatMedia> uploadChatMedia(
     ApiService api, {
     required String filePath,
@@ -567,19 +600,17 @@ class ChatService {
   Stream<Map<String, dynamic>> dmRealtimeEvents(String myUid, String peerUid) {
     if (kIsWeb) return const Stream.empty();
     final topic = topicForDm(myUid, peerUid);
-    return FirebaseMessaging.onMessage
-        .map((m) => m.data)
-        .where((d) {
-          final type = d['type']?.toString();
-          final isDmEvent = const {
-            'direct_chat',
-            'direct_chat_edit',
-            'direct_chat_delete',
-            'direct_chat_receipt',
-            'chat_reaction',
-            'chat_typing',
-          }.contains(type);
-          return isDmEvent && d['dm_topic']?.toString() == topic;
-        });
+    return FirebaseMessaging.onMessage.map((m) => m.data).where((d) {
+      final type = d['type']?.toString();
+      final isDmEvent = const {
+        'direct_chat',
+        'direct_chat_edit',
+        'direct_chat_delete',
+        'direct_chat_receipt',
+        'chat_reaction',
+        'chat_typing',
+      }.contains(type);
+      return isDmEvent && d['dm_topic']?.toString() == topic;
+    });
   }
 }

@@ -30,6 +30,7 @@ match (true) {
     $uri === '/api/users/push-check'           => require 'api/users/push_check.php',
     $uri === '/api/chat/updates'               && $method === 'GET'  => require 'api/chat/updates.php',
     $uri === '/api/chat/react'                 && $method === 'POST' => require 'api/chat/react.php',
+    $uri === '/api/chat/forward'               && $method === 'POST' => require 'api/chat/forward.php',
     $uri === '/api/chat/typing'                && $method === 'POST' => require 'api/chat/typing.php',
     in_array($uri, ['/api/papers/list', '/api/papers/get', '/api/papers/generate', '/api/papers/delete'], true) => require 'api/papers/papers.php',
     $uri === '/api/chat/upload'                && $method === 'POST' => require 'api/chat/upload.php',
