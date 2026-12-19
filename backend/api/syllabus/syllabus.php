@@ -266,6 +266,7 @@ switch ($action) {
         $notes = sharedNotes($db, $examKey, $topicKey, $lang);
         if ($notes === null) {
             assertAiQuota($db, $uid, 'chat');
+            unset($GLOBALS['AI_USER_PRO']); // shared notes are read by every student: always the best model
             try {
                 $notes = generateNotes($exam, $subject, $topic, $points, $lang, $syl);
             } catch (RuntimeException $e) {

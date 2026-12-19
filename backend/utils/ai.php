@@ -166,6 +166,8 @@ function geminiVision(array $messages, string $prompt, string $mime, string $bas
  * @throws RuntimeException
  */
 function groqDeep(array $messages, int $maxTokens = 3000, bool $json = false, string $effort = 'medium'): string {
+    // Free users run on the small model (half the price); Pro users and shared content (no user check) get the large one.
+    if (($GLOBALS['AI_USER_PRO'] ?? null) === false) return groqChat($messages, $maxTokens, $json, $effort === 'high' ? 'high' : 'medium');
     $payload = [
         'model'            => $_ENV['GROQ_DEEP_MODEL'] ?? 'openai/gpt-oss-120b',
         'messages'         => $messages,

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/response.php';
+require_once __DIR__ . '/ai_budget.php';
 
 /**
  * Daily allowances per plan. 'mock' on Free is per 7 days (see mockUsage()); everything else resets daily at 00:00 UTC.
@@ -188,6 +189,12 @@ function aiKindLabel(string $kind): string {
 function assertAiQuota(PDO $db, string $uid, string $kind = 'chat', int $units = 1): array {
     $quota = getAiQuotaStatus($db, $uid);
     $units = max(1, $units);
+    // Free users get the cheaper models (see groqDeep), and pause when today's AI budget is used up.
+    $GLOBALS['AI_USER_PRO'] = (bool) $quota['is_pro'];
+    if (!$quota['is_pro'] && aiBudgetStatus($db)['free_paused']) {
+        sendError('Free AI is resting for today because of high demand. It comes back at midnight UTC (5:30 AM IST), '
+            . 'or upgrade to Pro (' . PRO_PRICE_LABEL . ') to keep using it now.', 429);
+    }
 
     $rem   = (int) ($quota["{$kind}_remaining"] ?? 0);
     $limit = (int) ($quota["{$kind}_limit"] ?? 0);

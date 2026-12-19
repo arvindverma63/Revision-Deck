@@ -27,6 +27,15 @@ function meter(label, used, limit, note) {
     ${note ? `<div class="muted" style="font-size:12px;margin-top:4px">${note}</div>` : ''}</div>`;
 }
 
+/** A bar for money: label, spent of budget, coloured by how full it is. */
+function moneyMeter(label, spent, budget, note) {
+  const p = budget ? Math.min(100, spent / budget * 100) : 0;
+  const color = p >= 90 ? 'var(--bad)' : p >= 70 ? 'var(--warn)' : 'var(--ok)';
+  return `<div class="hbar"><div class="top"><span>${label}</span><b>${p.toFixed(0)}%</b></div>
+    <div class="track" style="height:9px"><div class="fill" style="width:${p.toFixed(1)}%;background:${color}"></div></div>
+    <div class="muted" style="font-size:12px;margin-top:4px">${note}</div></div>`;
+}
+
 /** Provider section: live Groq limits, tokens by model and feature, tokens per day, failures, estimated cost. */
 async function mountProviders(box, ctx) {
   let days = [1, 7, 30].includes(+ctx.query.tdays) ? +ctx.query.tdays : 1;
@@ -64,7 +73,32 @@ async function mountProviders(box, ctx) {
     const geminiRows = d.by_model.filter(r => r.provider === 'gemini');
     const featMax = Math.max(1, ...d.by_feature.map(f => +f.tokens));
 
+    const b = d.budget || {};
+    const inr = v => '₹' + (+v || 0).toLocaleString('en-IN', { maximumFractionDigits: (+v || 0) < 100 ? 2 : 0 });
+    const margin = (+b.pro_income_30d_inr || 0) - (+b.ai_cost_30d_inr || 0);
+    const budgetCard = ui.card('Daily AI budget', `
+      ${b.free_paused ? `<div class="alert bad">${ui.icon('alert')}<div><b>Free AI is paused for today.</b> The budget is used up;
+        Free users see a "try again after midnight UTC or go Pro" message. Pro users are not affected.</div></div>` : ''}
+      ${+b.budget_inr > 0
+        ? moneyMeter(`Spent today (UTC): ${inr(b.spent_inr)} of ${inr(b.budget_inr)}`, +b.spent_inr, +b.budget_inr,
+            `Free AI pauses at ${inr(b.budget_inr)} and comes back at midnight UTC (5:30 AM IST). Pro users always keep AI.`)
+        : `<div class="muted">No daily limit: Free users are never paused. Today so far: <b>${inr(b.spent_inr)}</b>.</div>`}
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px">
+        <label class="muted" for="budgetIn">Daily budget (₹, 0 = no limit)</label>
+        <input id="budgetIn" type="number" min="0" step="5" value="${+b.budget_inr || 0}" style="width:110px" class="input">
+        <button class="btn btn-primary" data-role="saveBudget">Save</button>
+      </div>
+      <div class="grid g-kpi" style="margin-top:14px;gap:0">
+        ${[['Pro income (30 days)', inr(b.pro_income_30d_inr), 'Paid orders'],
+           ['AI cost (30 days)', inr(b.ai_cost_30d_inr), 'At paid Groq prices'],
+           [margin >= 0 ? 'Left after AI' : 'Loss on AI', `<span style="color:var(${margin >= 0 ? '--ok' : '--bad'})">${inr(Math.abs(margin))}</span>`, 'Before payment fees'],
+           ['Average AI cost a day', inr(b.avg_daily_cost_inr), `Last 7 days · suggested budget ${inr(Math.max(10, (b.pro_income_30d_inr || 0) / 30 * 0.5))}/day`]]
+          .map(([k, v, n]) => `<div style="padding:4px 0"><div class="kpi-label">${k}</div><div class="kpi-value" style="font-size:20px">${v}</div><div class="kpi-note">${n}</div></div>`).join('')}
+      </div>`, { sub: 'Keeps AI spending under control: when the day\'s budget is used, only Free users pause' });
+
     box.innerHTML = `
+      ${budgetCard}
+      <div style="height:16px"></div>
       ${ui.card('Groq limits (live)', `<div class="grid g-2" style="gap:12px">${groqCards}</div>
         <div class="muted" style="font-size:12px;margin-top:10px">Groq sends these numbers with every reply. The request limit is per day and the
           token limit is per minute, for the whole app. On the paid plan they are much higher.</div>`,
@@ -110,6 +144,14 @@ async function mountProviders(box, ctx) {
         { label: 'Error', render: r => `<span style="font-size:12.5px">${ui.esc(r.error || '')}</span>` },
       ], d.failures, { emptyText: 'No failed AI calls' }), { pad: false, sub: 'Rate limits show up here as errors from the provider' })}`;
 
+    box.querySelector('[data-role=saveBudget]').onclick = async e => {
+      const btn = e.currentTarget, v = +box.querySelector('#budgetIn').value;
+      if (!(v >= 0)) { ui.toast('Enter 0 or more', 'bad'); return; }
+      btn.disabled = true;
+      try { await api('/admin/ai-usage', { method: 'POST', body: { action: 'budget', daily_inr: v } }); ui.toast(v ? `Daily budget set to ₹${v}` : 'Daily limit turned off', 'ok'); }
+      catch (err) { ui.toast(err.message, 'bad'); }
+      draw();
+    };
     box.querySelector('[data-role=check]').onclick = async e => {
       const b = e.currentTarget; b.disabled = true; b.textContent = 'Checking…';
       try { await api('/admin/ai-usage', { method: 'POST', body: { action: 'check' } }); ui.toast('Limits updated', 'ok'); }

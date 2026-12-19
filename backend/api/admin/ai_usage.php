@@ -6,15 +6,10 @@ require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/admin.php';
 require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/ai.php';
+require_once __DIR__ . '/../../utils/ai_budget.php';
 
 requireAdmin();
 $db = getDB();
-
-/** Paid list prices in USD per million tokens [input, output]. Estimates only: check the providers' pricing pages. */
-const AI_PRICES = [
-    'openai/gpt-oss-120b' => [0.15, 0.60],
-    'openai/gpt-oss-20b'  => [0.075, 0.30],
-];
 
 $groqModels = array_values(array_unique([
     $_ENV['GROQ_DEEP_MODEL'] ?? 'openai/gpt-oss-120b',
@@ -22,6 +17,17 @@ $groqModels = array_values(array_unique([
 ]));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $in = json_decode(file_get_contents('php://input'), true) ?: [];
+    if (($in['action'] ?? '') === 'budget') {
+        $inr = (float) ($in['daily_inr'] ?? -1);
+        if ($inr < 0 || $inr > 100000) sendError('Enter a daily budget between ₹0 and ₹1,00,000 (0 = no limit)');
+        try {
+            setAppSetting($db, 'ai_daily_budget_inr', (string) round($inr, 2));
+        } catch (Throwable $e) {
+            sendError('Settings table is not ready yet. Deploy migrations and try again.', 500);
+        }
+        sendSuccess(['budget' => aiBudgetStatus($db)]);
+    }
     $GLOBALS['AI_FEATURE'] = 'admin/limit-check';
     $checked = [];
     foreach ($groqModels as $m) {
@@ -79,6 +85,12 @@ $month = adminRows($db, 'SELECT model, SUM(prompt_tokens) AS input_tokens, SUM(c
 
 $firstLog = adminScalar($db, 'SELECT MIN(created_at) FROM ai_calls', [], null);
 
+// Pro income vs AI cost over the last 30 days, so the budget can follow income.
+$proIncomeInr = (float) adminScalar($db, "SELECT COALESCE(SUM(amount_paise), 0) / 100 FROM payments
+                                          WHERE status = 'paid' AND paid_at >= UTC_TIMESTAMP() - INTERVAL 30 DAY", [], 0);
+$dailyCost = adminRows($db, 'SELECT DATE(created_at) AS date, SUM(' . aiCostSql() . ') AS usd FROM ai_calls
+                             WHERE created_at >= UTC_DATE() - INTERVAL 6 DAY GROUP BY DATE(created_at)');
+
 sendSuccess([
     'days'         => $days,
     'groq_models'  => $groqModels,
@@ -91,5 +103,11 @@ sendSuccess([
     'cost_usd'     => ['period' => round($cost($byModel), 4), 'last_30d' => round($cost($month), 4)],
     'prices'       => AI_PRICES,
     'logging_since' => $firstLog,
+    'budget'       => aiBudgetStatus($db) + [
+        'pro_income_30d_inr' => round($proIncomeInr, 2),
+        'ai_cost_30d_inr'    => round($cost($month) * AI_USD_INR, 2),
+        'avg_daily_cost_inr' => $dailyCost ? round(array_sum(array_column($dailyCost, 'usd')) / count($dailyCost) * AI_USD_INR, 2) : 0,
+        'usd_inr'            => AI_USD_INR,
+    ],
     'gemini_configured' => trim((string) ($_ENV['GEMINI_API_KEY'] ?? '')) !== '',
 ]);
