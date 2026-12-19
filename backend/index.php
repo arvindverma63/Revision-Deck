@@ -32,6 +32,7 @@ match (true) {
     $uri === '/api/chat/react'                 && $method === 'POST' => require 'api/chat/react.php',
     $uri === '/api/chat/forward'               && $method === 'POST' => require 'api/chat/forward.php',
     $uri === '/api/chat/typing'                && $method === 'POST' => require 'api/chat/typing.php',
+    in_array($uri, ['/api/syllabus', '/api/syllabus/notes', '/api/syllabus/customize', '/api/syllabus/reset', '/api/syllabus/progress'], true) => require 'api/syllabus/syllabus.php',
     in_array($uri, ['/api/papers/list', '/api/papers/get', '/api/papers/generate', '/api/papers/delete'], true) => require 'api/papers/papers.php',
     $uri === '/api/chat/upload'                && $method === 'POST' => require 'api/chat/upload.php',
     $uri === '/api/users/avatar'               && $method === 'POST' => require 'api/users/avatar.php',

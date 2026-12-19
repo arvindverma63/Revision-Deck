@@ -8,6 +8,7 @@ import 'achievements_screen.dart';
 import 'daily_quiz_screen.dart';
 import 'insights_screen.dart';
 import 'study_plan_screen.dart';
+import 'syllabus_screen.dart';
 import 'mock_screens.dart';
 import 'notes_to_deck_screen.dart';
 import 'question_paper_screen.dart';
@@ -136,6 +137,8 @@ class _PrepTool {
 }
 
 final _tools = <_PrepTool>[
+  _PrepTool('syllabus', Icons.menu_book_outlined, 'My syllabus', 'Every topic with AI notes',
+      const [Color(0xFF38BDF8), Color(0xFF0284C7)], () => const SyllabusScreen()),
   _PrepTool('achievements', Icons.emoji_events_outlined, 'Achievements', 'Your path, badges & XP',
       const [Color(0xFFFBBF24), Color(0xFFF97316)], () => const AchievementsScreen()),
   _PrepTool('mock', Icons.timer_outlined, 'Mock test', 'Timed, with score report',

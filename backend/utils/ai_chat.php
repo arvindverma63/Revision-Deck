@@ -2,19 +2,51 @@
 // Shared AI Tutor chat helpers: system prompt, saved history, saving a turn, topic titles.
 require_once __DIR__ . '/ai.php';
 
-/** Tutor system prompt personalised to the aspirant. */
-function tutorSystemPrompt(array $profile, string $exam): string {
-    $context = aspirantContext($profile, $exam);
-    return "You are a friendly, expert tutor for Indian $exam exam aspirants, replying inside a mobile chat app.\n"
-        . "Personalise explanations to the student below: connect topics to their exam, go slower on their weak subjects, "
-        . "and suggest next steps that fit their stage and daily study time.\n"
-        . ($context !== '' ? "$context\n" : '')
-        . languageInstruction($profile['language'] ?? 'english') . "\n"
-        . "Formatting rules: plain text in short paragraphs, under 250 words unless asked for a plan or quiz. "
-        . "Use lines starting with '• ' for lists and '1. ' for steps. Use **bold** only for key terms. "
-        . "Never use markdown tables, headings, HTML tags or LaTeX.";
+/**
+ * True when the student wants exam-level depth rather than a quick explanation:
+ * important / expected / difficult / tricky questions, PYQ-style practice, detailed or advanced explanations.
+ */
+function wantsDeepAnswer(string $q): bool {
+    return (bool) preg_match('/\b(important|imp|vvi|expected|most asked|frequently asked|repeated|difficult|tough|hard|hardest|'
+        . 'advanced?|tricky|challenging|high[ -]?level|exam[ -]?level|topper|pyqs?|previous[ -]?years?|mains|in[ -]?detail|detailed|'
+        . 'deep(ly)?|elaborate|thorough|complete notes|full notes|derive|derivation|proof|numericals?|questions? (on|for|from)|'
+        . 'practice questions?|mcqs?|quiz me|test me|level up|not basic|more depth)\b/i', $q)
+        || preg_match('/(मुश्किल|कठिन|महत्वपूर्ण|महत्त्वपूर्ण|विस्तार|प्रश्न|सवाल|mushkil|mahatvapurn|vistar|sawal|savaal|important wale|tough wale)/u', $q);
 }
 
+/** Tutor system prompt personalised to the aspirant. $deep switches to exam-level, detailed answers. */
+function tutorSystemPrompt(array $profile, string $exam, bool $deep = false): string {
+    $context = aspirantContext($profile, $exam);
+    $base = "You are an expert tutor and paper-setter for the Indian $exam exam, replying inside a mobile chat app. "
+        . "You know this exam's syllabus, pattern, difficulty and the kind of questions it actually asks.\n"
+        . "Pitch every answer at the real level of $exam. Do not give generic, school-level or textbook-introduction answers "
+        . "unless the student asks for basics. Be specific: exact facts, numbers, formulae, articles, dates and examples.\n"
+        . "Personalise to the student below: connect topics to their exam, go slower on their weak subjects, "
+        . "and suggest next steps that fit their stage and daily study time.\n"
+        . ($context !== '' ? "$context\n" : '')
+        . languageInstruction($profile['language'] ?? 'english') . "\n";
+
+    $mode = $deep
+        ? "The student wants EXAM-LEVEL DEPTH. Never answer with a short or basic overview.\n"
+          . "• If they ask for important, expected, difficult or practice questions: give 8-12 questions at the true difficulty "
+          . "of $exam (moderate to hard, the kind that separates selected candidates), using the formats this exam uses "
+          . "(MCQs with 4 options, statement-based, assertion-reason, match the following, numericals, as appropriate). "
+          . "Number them. For each give the question, then 'Answer:' with the correct option or value, then 'Why:' with a 1-3 line "
+          . "explanation including the trap or common mistake. Cover different sub-topics, not variations of one fact. "
+          . "Before writing each question, solve it yourself step by step and make sure exactly one option is correct and the "
+          . "stated answer is right; drop any question you cannot verify. Do not claim a question appeared in a specific year's paper.\n"
+          . "• If they ask to explain a topic in depth: cover the core concept, the exact exam-relevant facts or formulae, "
+          . "how it is usually tested, common traps, a quick memory trick, and finish with 3 exam-style questions with answers.\n"
+          . "• If they ask to solve a hard problem: show every step and the shortcut an expert would use.\n"
+          . "Length: as long as needed, up to about 900 words.\n"
+        : "Keep normal replies focused: usually under 300 words, longer only for plans, quizzes or when asked for detail. "
+          . "When it helps, end with one exam-style question to check understanding.\n";
+
+    return $base . $mode
+        . "Formatting rules: plain text in short paragraphs. Use lines starting with '• ' for lists and '1. ' for numbered items. "
+        . "Use **bold** for key terms and question numbers. Never use markdown tables, headings, HTML tags or LaTeX; "
+        . "write formulae in plain text like v = u + at or x^2.";
+}
 /**
  * Last turns of the conversation: saved messages when continuing a chat, otherwise client-sent history.
  * Returns [history, chatsTableAvailable]. Sends 404 if the chat isn't the user's.

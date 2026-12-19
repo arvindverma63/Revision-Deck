@@ -11,6 +11,7 @@ import '../../widgets/tg_widgets.dart';
 import '../../widgets/chat_widgets.dart';
 import 'vibe_check_screen.dart';
 import '../home/home_screen.dart';
+import '../prep/syllabus_screen.dart';
 
 /// Phone-number OTP login is hidden for now (needs Firebase billing).
 /// Flip to true to show it under the Google button again.
@@ -51,6 +52,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     FocusScope.of(context).unfocus();
     _pages.animateToPage(page, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
     setState(() => _page = page);
+  }
+
+  /// New students land on their exam's syllabus first (built by AI for any exam), then go back to Home.
+  void _goHomeWithSyllabus() {
+    final nav = Navigator.of(context);
+    nav.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const HomeScreen()), (_) => false);
+    if (_exam.trim().isNotEmpty && _exam != 'Other') {
+      nav.push(MaterialPageRoute(builder: (_) => const SyllabusScreen(welcome: true)));
+    }
   }
 
   void _goHome() {
@@ -250,7 +260,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               onExam: (v) => setState(() => _exam = v),
               onYear: (v) => setState(() => _targetYear = v),
             ),
-            VibeCheckScreen(buttonLabel: 'Start studying', onComplete: _goHome),
+            VibeCheckScreen(buttonLabel: 'Start studying', onComplete: _goHomeWithSyllabus),
           ],
         ),
         floatingActionButton: (_page == 1 || (_page == 0 && _usePhone))

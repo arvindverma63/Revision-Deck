@@ -40,7 +40,7 @@ $profile = loadAspirant($db, $uid);
 $exam    = trim((string) ($_POST['exam'] ?? '')) ?: ($profile['exam'] ?? 'General');
 
 [$history, $hasChats] = loadTutorHistory($db, $uid, $chatId, $clientHistory);
-$messages = [['role' => 'system', 'content' => tutorSystemPrompt($profile, $exam)], ...historyMessages($history)];
+$messages = [['role' => 'system', 'content' => tutorSystemPrompt($profile, $exam, $deep = wantsDeepAnswer($note ?? ''))], ...historyMessages($history)];
 
 $prompt = "The student sent a photo of a question for $exam. It may be printed or handwritten, and may include maths, "
     . "a diagram or a table.\n"

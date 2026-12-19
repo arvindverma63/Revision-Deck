@@ -24,11 +24,12 @@ $exam    = trim($input['exam'] ?? '') ?: ($profile['exam'] ?? 'General');
 
 [$history, $hasChats] = loadTutorHistory($db, $uid, $chatId, $input['history'] ?? null);
 
-$messages = [['role' => 'system', 'content' => tutorSystemPrompt($profile, $exam)], ...historyMessages($history)];
+$messages = [['role' => 'system', 'content' => tutorSystemPrompt($profile, $exam, $deep = wantsDeepAnswer($question ?? ''))], ...historyMessages($history)];
 $messages[] = ['role' => 'user', 'content' => $question];
 
 try {
-    $answer = groqChat($messages, 1500);
+    // Exam-level requests get the larger model and a bigger budget; quick doubts stay fast.
+    $answer = $deep ? deepAnswer($messages, 8000) : groqChat($messages, 1800, false, 'medium');
 } catch (RuntimeException $e) {
     sendError($e->getMessage(), 422);
 }

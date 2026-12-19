@@ -41,7 +41,7 @@ function languageInstruction(?string $lang): string {
     return match ($lang) {
         'hinglish' => 'Reply in Hinglish (Hindi written in Roman script, mixed naturally with English technical terms).',
         'hindi'    => 'Reply in simple Hindi (Devanagari), keeping standard English technical terms where natural.',
-        default    => 'Reply in clear, simple English.',
+        default    => 'Reply in clear English.',
     };
 }
 
@@ -158,6 +158,27 @@ function geminiVision(array $messages, string $prompt, string $mime, string $bas
     return $text;
 }
 
+/**
+ * Larger reasoning model for work where quality matters more than speed (exam-level answers, syllabi, notes).
+ * Falls back to the default model if the large one is unavailable or slow.
+ * @throws RuntimeException
+ */
+function groqDeep(array $messages, int $maxTokens = 3000, bool $json = false, string $effort = 'medium'): string {
+    $payload = [
+        'model'            => $_ENV['GROQ_DEEP_MODEL'] ?? 'openai/gpt-oss-120b',
+        'messages'         => $messages,
+        'temperature'      => 0.5,
+        'max_tokens'       => $maxTokens,
+        'reasoning_effort' => $effort,
+    ];
+    if ($json) $payload['response_format'] = ['type' => 'json_object'];
+    try {
+        return groqRequest($payload, 90);
+    } catch (RuntimeException $e) {
+        return groqChat($messages, $maxTokens, $json, 'medium');
+    }
+}
+
 /** @throws RuntimeException with a user-presentable message */
 function groqRequest(array $payload, int $timeout = 60): string {
     $ch = curl_init('https://api.groq.com/openai/v1/chat/completions');
@@ -206,6 +227,83 @@ function geminiText(string $prompt): string {
     if ($text === '') {
         throw new RuntimeException('AI service error: ' . ($result['error']['message'] ?? $curlErr ?: 'empty response'));
     }
+    return $text;
+}
+
+/**
+ * Gemini chat (system + text turns) with thinking: much better than the Groq models at exam-level reasoning,
+ * so it answers "important / difficult questions" requests. @throws RuntimeException
+ */
+function geminiChat(array $messages, int $maxTokens = 8000, int $timeout = 75): string {
+    $key = $_ENV['GEMINI_API_KEY'] ?? '';
+    if ($key === '') throw new RuntimeException('Gemini is not configured');
+    $model = $_ENV['GEMINI_DEEP_MODEL'] ?? ($_ENV['GEMINI_MODEL'] ?? 'gemini-2.5-flash');
+    $system = '';
+    $contents = [];
+    foreach ($messages as $m) {
+        if ($m['role'] === 'system') { $system .= $m['content'] . "\n"; continue; }
+        $contents[] = ['role' => $m['role'] === 'assistant' ? 'model' : 'user', 'parts' => [['text' => (string) $m['content']]]];
+    }
+    $body = ['contents' => $contents, 'generationConfig' => ['temperature' => 0.4, 'maxOutputTokens' => $maxTokens]];
+    if ($system !== '') $body['system_instruction'] = ['parts' => [['text' => trim($system)]]];
+    $ch = curl_init("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent");
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => json_encode($body),
+        CURLOPT_TIMEOUT        => $timeout,
+        CURLOPT_HTTPHEADER     => ['Content-Type: application/json', "x-goog-api-key: $key"],
+    ]);
+    $response = curl_exec($ch);
+    $curlErr  = curl_error($ch);
+    curl_close($ch);
+    $result = json_decode($response ?: '', true);
+    $text = '';
+    foreach ($result['candidates'][0]['content']['parts'] ?? [] as $part) {
+        if (empty($part['thought'])) $text .= $part['text'] ?? '';
+    }
+    if (trim($text) === '') throw new RuntimeException('AI service error: ' . ($result['error']['message'] ?? $curlErr ?: 'empty response'));
+    return $text;
+}
+
+/** Best available model for exam-level answers: Gemini, then the large Groq model. @throws RuntimeException */
+function deepAnswer(array $messages, int $maxTokens = 8000): string {
+    try {
+        return geminiChat($messages, $maxTokens);
+    } catch (RuntimeException $e) {
+        return groqDeep($messages, $maxTokens, false, 'high');
+    }
+}
+/**
+ * Gemini with Google Search grounding: for facts that must be current and official (exam syllabi and patterns).
+ * Returns the model text (grounding can't be combined with JSON mode, so ask for JSON in the prompt and parse it).
+ * @throws RuntimeException
+ */
+function geminiGrounded(string $system, string $prompt, int $timeout = 90): string {
+    $key = $_ENV['GEMINI_API_KEY'] ?? '';
+    if ($key === '') throw new RuntimeException('Gemini is not configured');
+    $model = $_ENV['GEMINI_MODEL'] ?? 'gemini-2.5-flash';
+    $body = [
+        'system_instruction' => ['parts' => [['text' => $system]]],
+        'contents'           => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
+        'tools'              => [['google_search' => new stdClass()]],
+        'generationConfig'   => ['temperature' => 0.2],
+    ];
+    $ch = curl_init("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent");
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => json_encode($body),
+        CURLOPT_TIMEOUT        => $timeout,
+        CURLOPT_HTTPHEADER     => ['Content-Type: application/json', "x-goog-api-key: $key"],
+    ]);
+    $response = curl_exec($ch);
+    $curlErr  = curl_error($ch);
+    curl_close($ch);
+    $result = json_decode($response ?: '', true);
+    $text = '';
+    foreach ($result['candidates'][0]['content']['parts'] ?? [] as $part) $text .= $part['text'] ?? '';
+    if (trim($text) === '') throw new RuntimeException('AI service error: ' . ($result['error']['message'] ?? $curlErr ?: 'empty response'));
     return $text;
 }
 
