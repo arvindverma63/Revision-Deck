@@ -1,7 +1,7 @@
 <?php
 // Exam syllabus with AI notes for every topic.
 //
-// GET  /api/syllabus?exam=                          → syllabus for the exam (AI-generated once per exam and shared),
+// GET  /api/syllabus/get?exam=                        → syllabus for the exam (AI-generated once per exam and shared),
 //                                                     plus this student's progress and which notes are ready
 // GET  /api/syllabus/notes?exam=&topic_key=         → notes for one topic: the student's customised version if any,
 //                                                     else the shared notes (AI-generated on first request, per language)
@@ -198,7 +198,7 @@ if (!$syl) {
     $syl = findSyllabus($db, $examKey) ?? $syl;
 }
 
-if ($action === 'syllabus') {
+if ($action === 'get') {
     $st = $db->prepare('SELECT topic_key, done_at IS NOT NULL AS done, content IS NOT NULL AS custom FROM user_topic_notes WHERE user_id = ? AND exam_key = ?');
     $st->execute([$uid, $examKey]);
     $progress = [];

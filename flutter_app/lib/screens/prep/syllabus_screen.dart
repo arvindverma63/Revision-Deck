@@ -47,7 +47,7 @@ class _SyllabusScreenState extends State<SyllabusScreen> {
   Future<void> _load() async {
     setState(() => _error = null);
     try {
-      final res = await context.read<ApiService>().get('/syllabus');
+      final res = await context.read<ApiService>().get('/syllabus/get');
       final d = Map<String, dynamic>.from(res.data['data'] as Map);
       if (!mounted) return;
       setState(() {
