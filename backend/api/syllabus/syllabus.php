@@ -6,6 +6,10 @@
 // GET  /api/syllabus/notes?exam=&topic_key=         → notes for one topic: the student's customised version if any,
 //                                                     else the shared notes (AI-generated on first request, per language)
 // POST /api/syllabus/customize {exam, topic_key, instruction} → AI rewrites the notes as asked; saved for this student
+// POST /api/syllabus/ask {topic_key, message, intent?: auto|answer|add|rewrite, history?} -> answer or updated notes
+//      (a request for a test returns intent=test and the app opens the test setup)
+// POST /api/syllabus/append {topic_key, text, heading?} | /save {topic_key, content} (undo)
+// POST /api/syllabus/test {topic_key, count 5-25, difficulty easy|medium|hard|mixed, focus?} -> MCQs
 // POST /api/syllabus/reset {exam, topic_key}        → back to the shared notes
 // POST /api/syllabus/progress {exam, topic_key, done}
 require_once __DIR__ . '/../../config/database.php';
@@ -14,6 +18,8 @@ require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/ai.php';
 require_once __DIR__ . '/../../utils/ai_quota.php';
 require_once __DIR__ . '/../../utils/exam_blueprints.php';
+require_once __DIR__ . '/../../utils/ai_chat.php';
+require_once __DIR__ . '/../../utils/mcq.php';
 
 @set_time_limit(180);
 $uid     = authenticate();
@@ -211,10 +217,46 @@ if ($action === 'get') {
 
 $topicKey = mb_substr(trim((string) ($input['topic_key'] ?? '')), 0, 160);
 [$subject, $topic, $points] = topicOf($syl, $topicKey);
-$respond = function (?string $content, bool $custom, ?string $instruction) use ($db, $uid, $examKey, $topicKey, $subject, $topic) {
+$respond = function (?string $content, bool $custom, ?string $instruction, array $extra = []) use ($db, $uid, $examKey, $topicKey, $subject, $topic) {
     $row = progressRow($db, $uid, $examKey, $topicKey);
     sendSuccess(['topic_key' => $topicKey, 'subject' => $subject, 'topic' => $topic, 'content' => $content,
-        'custom' => $custom, 'instruction' => $instruction, 'done' => !empty($row['done_at'])]);
+        'custom' => $custom, 'instruction' => $instruction, 'done' => !empty($row['done_at'])] + $extra);
+};
+/** The student's notes for this topic: their own version if they have one, else the shared notes. */
+$currentNotes = function () use ($db, $uid, $examKey, $topicKey, $lang): ?string {
+    $row = progressRow($db, $uid, $examKey, $topicKey);
+    return ($row['content'] ?? null) ?? sharedNotes($db, $examKey, $topicKey, $lang);
+};
+$saveCustom = function (string $notes, string $instruction) use ($db, $uid, $examKey, $topicKey): void {
+    $db->prepare('INSERT INTO user_topic_notes (user_id, exam_key, topic_key, content, instruction, updated_at)
+                  VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP())
+                  ON DUPLICATE KEY UPDATE content = VALUES(content), instruction = VALUES(instruction), updated_at = UTC_TIMESTAMP()')
+       ->execute([$uid, $examKey, $topicKey, $notes, mb_substr($instruction, 0, 300)]);
+};
+$langFor = fn(string $text) => preg_match('/\b(hindi)\b|हिंदी|हिन्दी/iu', $text) ? 'hindi'
+    : (preg_match('/hinglish/i', $text) ? 'hinglish' : (preg_match('/\benglish\b/i', $text) ? 'english' : $lang));
+
+/** Whole-notes rewrite (shorter, easier, another language, restructure ...). @throws RuntimeException */
+$rewrite = function (string $current, string $instruction) use ($exam, $topic, $subject, $langFor): string {
+    return trim(deepAnswer([
+        ['role' => 'system', 'content' => "You edit study notes for an Indian $exam aspirant. You return the complete updated notes only, with no preface."],
+        ['role' => 'user', 'content' => "Topic: $topic ($subject), exam: $exam.\nStudent's request: $instruction\n\n"
+            . "Rewrite the notes below to do exactly what the student asked. Keep everything accurate, keep useful content unless "
+            . "asked to remove it, and keep the '## Section' structure (you may add or rename sections).\n"
+            . NOTES_FORMAT . "\n" . NOTES_ACCURACY . "\n" . languageInstruction($langFor($instruction))
+            . "\n\nCURRENT NOTES:\n" . mb_substr($current, 0, 14000)],
+    ], 8000));
+};
+
+/** New sections only, appended to the notes (faster and safer than rewriting everything). @throws RuntimeException */
+$addition = function (string $current, string $request) use ($exam, $topic, $subject, $langFor): string {
+    return trim(deepAnswer([
+        ['role' => 'system', 'content' => "You add to study notes for an Indian $exam aspirant. You return only the new content, with no preface."],
+        ['role' => 'user', 'content' => "Topic: $topic ($subject), exam: $exam.\nThe student wants this added to their notes: $request\n\n"
+            . "Write ONLY the new material as one or more blocks starting with '## Section name'. Do not repeat what the notes "
+            . "already say. Exam-level, specific, accurate.\n" . NOTES_FORMAT . "\n" . NOTES_ACCURACY . "\n"
+            . languageInstruction($langFor($request)) . "\n\nCURRENT NOTES (for context):\n" . mb_substr($current, 0, 10000)],
+    ], 5000));
 };
 
 switch ($action) {
@@ -235,34 +277,98 @@ switch ($action) {
         }
         $respond($notes, false, null);
     }
-    case 'customize': {
-        $instruction = mb_substr(trim((string) ($input['instruction'] ?? '')), 0, 300);
-        if (mb_strlen($instruction) < 3) sendError('Tell the AI how to change the notes.');
-        $row = progressRow($db, $uid, $examKey, $topicKey);
-        $current = ($row['content'] ?? null) ?? sharedNotes($db, $examKey, $topicKey, $lang);
+
+    // Free-form request from the topic's AI box. intent: auto (default) | answer | add | rewrite.
+    // Asking for a test returns intent=test so the app opens the test setup.
+    case 'customize':
+    case 'ask': {
+        $message = mb_substr(trim((string) ($input['message'] ?? $input['instruction'] ?? '')), 0, 600);
+        if (mb_strlen($message) < 2) sendError('Type what you want the AI to do.');
+        $intent = (string) ($input['intent'] ?? ($action === 'customize' ? 'rewrite' : 'auto'));
+        if ($intent === 'auto') {
+            $intent = match (true) {
+                (bool) preg_match('/\b(test|quiz|mcqs?|mock|test me|quiz me)\b|टेस्ट|परीक्षा लो/iu', $message) => 'test',
+                (bool) preg_match('/\b(rewrite|re-write|shorter|shorten|short notes|simplif\w*|easier|easy (language|way|words)|simple (language|words)|'
+                    . 'summari[sz]e|summary|translate|in (hindi|hinglish|english)|restructure|reorganis\w*|remove|delete|one[- ]liners?|'
+                    . 'bullet points|make it)\b|आसान|सरल|छोटा|हिंदी में/iu', $message) => 'rewrite',
+                (bool) preg_match('/\b(add|include|append|also cover|more (examples?|questions?|content|details?|points?|facts?)|expand|extend|'
+                    . 'elaborate|write about|notes on)\b|जोड़|और (उदाहरण|प्रश्न)/iu', $message) => 'add',
+                default => 'answer',
+            };
+        }
+        if ($intent === 'test') sendSuccess(['intent' => 'test', 'topic_key' => $topicKey]);
+
+        $current = $currentNotes();
         if ($current === null) sendError('Open the notes first.');
         assertAiQuota($db, $uid, 'chat');
         try {
-            $notes = trim(deepAnswer([
-                ['role' => 'system', 'content' => "You edit study notes for an Indian $exam aspirant. You return the complete updated notes only, with no preface."],
-                ['role' => 'user', 'content' => "Topic: $topic ($subject), exam: $exam.\nStudent's request: $instruction\n\n"
-                    . "Rewrite the notes below to do exactly what the student asked. Keep everything accurate and exam-level, keep "
-                    . "useful content unless asked to remove it, and keep the '## Section' structure (you may add or rename sections).\n"
-                    . NOTES_FORMAT . "\n" . NOTES_ACCURACY . "\n" . languageInstruction(preg_match('/\b(hindi|हिंदी)\b/iu', $instruction) ? 'hindi'
-                        : (preg_match('/hinglish/i', $instruction) ? 'hinglish' : (preg_match('/\benglish\b/i', $instruction) ? 'english' : $lang)))
-                    . "\n\nCURRENT NOTES:\n" . mb_substr($current, 0, 14000)],
-            ], 8000));
+            if ($intent === 'answer') {
+                $history = [];
+                foreach (array_slice(is_array($input['history'] ?? null) ? $input['history'] : [], -6) as $h) {
+                    $c = mb_substr(trim((string) ($h['content'] ?? '')), 0, 1500);
+                    if ($c !== '') $history[] = ['role' => ($h['role'] ?? '') === 'assistant' ? 'assistant' : 'user', 'content' => $c];
+                }
+                $deep = wantsDeepAnswer($message);
+                $messages = [['role' => 'system', 'content' => tutorSystemPrompt($profile, $exam, $deep)
+                    . "\nThe student is studying the topic \"$topic\" ($subject). Their notes are below; use them as context but "
+                    . "answer fully from your own knowledge too.\nNOTES:\n" . mb_substr($current, 0, 8000)], ...$history,
+                    ['role' => 'user', 'content' => $message]];
+                $reply = $deep ? deepAnswer($messages, 8000) : groqChat($messages, 2000, false, 'medium');
+                recordAiUsage($db, $uid, 'chat');
+                sendSuccess(['intent' => 'answer', 'topic_key' => $topicKey, 'reply' => trim($reply)]);
+            }
+            $notes = $intent === 'add'
+                ? rtrim($current) . "\n\n" . $addition($current, $message)
+                : $rewrite($current, $message);
         } catch (RuntimeException $e) {
             sendError($e->getMessage(), 422);
         }
         if (mb_strlen($notes) < 100) sendError('The AI could not update these notes. Please try again.', 422);
-        $db->prepare('INSERT INTO user_topic_notes (user_id, exam_key, topic_key, content, instruction, updated_at)
-                      VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP())
-                      ON DUPLICATE KEY UPDATE content = VALUES(content), instruction = VALUES(instruction), updated_at = UTC_TIMESTAMP()')
-           ->execute([$uid, $examKey, $topicKey, $notes, $instruction]);
+        $saveCustom($notes, $message);
         recordAiUsage($db, $uid, 'chat');
-        $respond($notes, true, $instruction);
+        $respond($notes, true, $message, ['intent' => $intent === 'add' ? 'add' : 'rewrite']);
     }
+
+    // Adds an AI answer from the topic chat to the notes, under its own heading.
+    case 'append': {
+        $text = trim(mb_substr((string) ($input['text'] ?? ''), 0, 12000));
+        $heading = trim(mb_substr(preg_replace('/\s+/', ' ', (string) ($input['heading'] ?? '')), 0, 80)) ?: 'From my AI chat';
+        if (mb_strlen($text) < 10) sendError('Nothing to add.');
+        $notes = rtrim($currentNotes() ?? '') . "\n\n## " . $heading . "\n" . $text;
+        $saveCustom($notes, 'Added: ' . $heading);
+        $respond($notes, true, 'Added: ' . $heading);
+    }
+
+    // Undo: puts back an earlier version of the student's notes.
+    case 'save': {
+        $content = trim(mb_substr((string) ($input['content'] ?? ''), 0, 60000));
+        if (mb_strlen($content) < 50) sendError('Nothing to save.');
+        $note = mb_substr((string) ($input['instruction'] ?? 'Restored'), 0, 300);
+        $saveCustom($content, $note);
+        $respond($content, true, $note);
+    }
+
+    // Practice test on this topic: MCQs at the chosen difficulty, built around the student's notes.
+    case 'test': {
+        $count = max(5, min(25, (int) ($input['count'] ?? 10)));
+        $difficulty = in_array($input['difficulty'] ?? '', ['easy', 'medium', 'hard', 'mixed'], true) ? $input['difficulty'] : 'medium';
+        $focus = mb_substr(trim((string) ($input['focus'] ?? '')), 0, 300);
+        assertAiQuota($db, $uid, 'quiz');
+        $level = ['easy' => 'easy: direct concept and fact questions', 'medium' => "medium: the standard level of $exam",
+            'hard' => "hard: the toughest level asked in $exam, with close options, multi-step reasoning and common traps",
+            'mixed' => 'a mix of easy, medium and hard'][$difficulty];
+        try {
+            $qs = generateMcqs($profile, $exam, $topic, mb_substr($currentNotes() ?? '', 0, 6000), $count, $points,
+                "Every question must be about \"$topic\" ($subject). Difficulty: $level."
+                . ($focus !== '' ? " The student asked: $focus." : '')
+                . ' Solve each question yourself before writing it; exactly one option must be correct.');
+        } catch (RuntimeException $e) {
+            sendError($e->getMessage(), 422);
+        }
+        recordAiUsage($db, $uid, 'quiz');
+        sendSuccess(['topic_key' => $topicKey, 'topic' => $topic, 'difficulty' => $difficulty, 'questions' => $qs]);
+    }
+
     case 'reset': {
         $db->prepare('UPDATE user_topic_notes SET content = NULL, instruction = NULL, updated_at = UTC_TIMESTAMP()
                       WHERE user_id = ? AND exam_key = ? AND topic_key = ?')->execute([$uid, $examKey, $topicKey]);
