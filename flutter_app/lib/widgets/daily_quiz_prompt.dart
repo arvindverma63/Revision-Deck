@@ -40,9 +40,7 @@ Future<void> maybeShowDailyQuizPrompt(BuildContext context) async {
     pageBuilder: (ctx, _, __) => const _DailyQuizCard(),
   );
   if (start == true && context.mounted) {
-    final exam = await p.getFlag('rd_quiz_exam');
-    if (!context.mounted) return;
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => DailyQuizScreen(initialExam: exam)));
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DailyQuizScreen()));
   }
 }
 
@@ -155,7 +153,7 @@ class _DailyQuizCardState extends State<_DailyQuizCard> with TickerProviderState
                           borderRadius: BorderRadius.circular(24),
                           boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 18, offset: const Offset(0, 8))],
                         ),
-                        child: const Icon(Icons.newspaper_rounded, size: 44, color: _bottom),
+                        child: const Icon(Icons.quiz_rounded, size: 44, color: _bottom),
                       ),
                     ),
                   ),
@@ -197,7 +195,7 @@ class _DailyQuizCardState extends State<_DailyQuizCard> with TickerProviderState
                 const SizedBox(height: 6),
                 FadeSlideIn(
                   delay: const Duration(milliseconds: 320),
-                  child: Text("Current-affairs questions from the last two days' news. Takes about 5 minutes.",
+                  child: Text('10 fresh questions for your exam. Takes about 5 minutes.',
                       textAlign: TextAlign.center, style: tgStyle(13.5, color: c.sub, height: 1.4)),
                 ),
                 const SizedBox(height: 14),

@@ -150,6 +150,7 @@ match (true) {
     $uri === '/api/admin/content-delete'       && $method === 'POST' => require 'api/admin/content_delete.php',
     $uri === '/api/public/contact'             && $method === 'POST' => require 'api/public/contact.php',
     $uri === '/api/admin/system'               && $method === 'GET'  => require 'api/admin/system.php',
+    $uri === '/api/admin/ai-usage'                                   => require 'api/admin/ai_usage.php',
     $uri === '/health'                                          => sendSuccess([], 'Server is running'),
     default                                                          => sendError('Route not found', 404),
 };

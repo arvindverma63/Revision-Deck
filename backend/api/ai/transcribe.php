@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/ai_quota.php';
+require_once __DIR__ . '/../../utils/ai.php';
 
 const VOICE_MAX_BYTES = 8 * 1024 * 1024;
 
@@ -31,6 +32,7 @@ $fields = [
 ];
 if (in_array($lang, ['hi', 'en'], true)) $fields['language'] = $lang;
 
+$started = microtime(true);
 $ch = curl_init('https://api.groq.com/openai/v1/audio/transcriptions');
 curl_setopt_array($ch, [
     CURLOPT_RETURNTRANSFER => true,
@@ -43,6 +45,9 @@ $resp = json_decode((string) curl_exec($ch), true);
 curl_close($ch);
 
 $text = trim((string) ($resp['text'] ?? ''));
+// Whisper is billed per audio second, not tokens, so only the call itself is logged.
+aiLogCall('groq', $fields['model'], $text !== '', 0, 0, 0, (int) ((microtime(true) - $started) * 1000),
+    $text === '' ? ($resp['error']['message'] ?? 'empty') : null);
 if ($text === '') {
     error_log('transcribe failed: ' . ($resp['error']['message'] ?? 'empty'));
     sendError("Couldn't catch that. Please speak clearly and try again.", 422);

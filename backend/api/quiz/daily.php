@@ -1,11 +1,15 @@
 <?php
-// GET /api/quiz/daily?exam=upsc|ssc  — today's current-affairs quiz (10 MCQs), built once per day (IST) from
-// the latest national news headlines and cached for everyone. Free sees the first 3 questions; Pro sees all.
+// GET /api/quiz/daily — today's quiz for the student's exam (10 MCQs), built once per day (IST) and shared by
+// everyone preparing for that exam. Free sees the first 3 questions; Pro sees all.
+//  - Exams with a current-affairs section (UPSC, PSC, SSC, banking, railway, police, defence…): questions from the
+//    last two days' national news, UPSC style or SSC one-liner style. ?exam=upsc|ssc picks the style for them.
+//  - Every other exam (GATE, JEE, NEET, CA…): exam-level questions from its own syllabus, different topics each day.
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../middleware/auth.php';
 require_once __DIR__ . '/../../utils/response.php';
 require_once __DIR__ . '/../../utils/ai_quota.php';
 require_once __DIR__ . '/../../utils/mcq.php';
+require_once __DIR__ . '/../../utils/exam_profile.php';
 
 const DAILY_QUIZ_SIZE = 10;
 const DAILY_QUIZ_FREE = 3;
@@ -21,8 +25,68 @@ const NEWS_PER_FEED = 12;
 @set_time_limit(120);
 $uid = authenticate();
 $db  = getDB();
-$examKey = strtolower((string) ($_GET['exam'] ?? 'upsc')) === 'ssc' ? 'ssc' : 'upsc';
 $today   = gmdate('Y-m-d', time() + 19800); // India date (UTC+5:30)
+$aspirant  = loadAspirant($db, $uid);
+$studentEx = studentExam($aspirant);
+$asked     = strtolower((string) ($_GET['exam'] ?? ''));
+// Current affairs only for exams that test it (or when no exam is chosen); the style follows the exam unless asked.
+$isNews  = $studentEx === '' || examHasCurrentAffairs($studentEx);
+$examKey = in_array($asked, ['upsc', 'ssc'], true) && $isNews ? $asked
+         : ($studentEx !== '' ? examCurrentAffairsStyle($studentEx) : 'upsc');
+
+if (!$isNews) {
+    // ---- Daily exam quiz from the syllabus ----
+    $cacheKey = 'x' . substr(md5(examSlug($studentEx)), 0, 14) . '-v1'; // exam_key is VARCHAR(20)
+    $subjects = examSubjects($db, $studentEx);
+    $st = $db->prepare('SELECT questions, source, created_at FROM daily_quizzes WHERE quiz_date = ? AND exam_key = ?');
+    $st->execute([$today, $cacheKey]);
+    $row = $st->fetch();
+    if (!$row) {
+        // Rotate through the syllabus: each day takes the next few topics, spread over different subjects.
+        $pool = [];
+        foreach ($subjects as $s) {
+            foreach ($s['topics'] ?: [$s['name']] as $t) $pool[] = $s['topics'] ? "{$s['name']}: $t" : $t;
+        }
+        $dayNo = intdiv(strtotime($today), 86400);
+        $picked = [];
+        if ($pool) {
+            $step = max(1, intdiv(count($pool), 5));
+            for ($i = 0; $i < min(5, count($pool)); $i++) $picked[] = $pool[($dayNo * 5 + $i * $step) % count($pool)];
+            $picked = array_values(array_unique($picked));
+        }
+        try {
+            $questions = generateMcqs(['exam' => $studentEx, 'language' => 'english'], $studentEx, // shared by all students of the exam
+                $picked ? 'Mixed syllabus' : "Full $studentEx syllabus", '', DAILY_QUIZ_SIZE, $picked,
+                "This is the daily practice quiz for $studentEx aspirants. Match the real $studentEx paper: same difficulty, "
+                . 'question style and mix of conceptual and numerical questions (with exact numeric options where it applies). '
+                . 'Stay strictly inside this exam\'s syllabus. ' . examSyllabusLine($subjects)
+                . ' Set the topic field to the subject name.');
+        } catch (RuntimeException $e) {
+            sendError($e->getMessage(), 422);
+        }
+        $db->prepare('INSERT IGNORE INTO daily_quizzes (quiz_date, exam_key, questions, source, created_at) VALUES (?, ?, ?, ?, UTC_TIMESTAMP())')
+           ->execute([$today, $cacheKey, json_encode($questions, JSON_UNESCAPED_UNICODE), 'syllabus']);
+        $st->execute([$today, $cacheKey]);
+        $row = $st->fetch();
+    }
+    $pro = isUserPro($db, $uid);
+    $all = json_decode($row['questions'], true) ?: [];
+    $visible = $pro ? $all : array_slice($all, 0, DAILY_QUIZ_FREE);
+    $topics = array_values(array_unique(array_filter(array_map(fn($q) => (string) ($q['topic'] ?? ''), $all))));
+    sendSuccess([
+        'date'         => $today,
+        'exam'         => examSlug($studentEx, 40),
+        'exam_name'    => $studentEx,
+        'kind'         => 'exam',
+        'source'       => 'syllabus',
+        'topics'       => array_slice($topics, 0, 6),
+        'negative'     => examNegative($studentEx),
+        'total'        => count($all),
+        'questions'    => $visible,
+        'locked_count' => count($all) - count($visible),
+        'is_pro'       => $pro,
+    ]);
+}
 
 /** Recent headlines + summaries from the feeds (last ~2 days), newest first. */
 $GLOBALS['feedCounts'] = [];
@@ -119,6 +183,9 @@ $visible = $pro ? $all : array_slice($all, 0, DAILY_QUIZ_FREE);
 sendSuccess([
     'date'         => $today,
     'exam'         => $examKey,
+    'exam_name'    => $studentEx !== '' ? $studentEx : ($examKey === 'ssc' ? 'SSC' : 'UPSC'),
+    'kind'         => 'current_affairs',
+    'negative'     => $studentEx !== '' ? examNegative($studentEx) : ($examKey === 'upsc' ? 1 / 3 : 0.25),
     'source'       => $row['source'],
     'total'        => count($all),
     'questions'    => $visible,

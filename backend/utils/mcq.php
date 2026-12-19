@@ -12,9 +12,12 @@ const MCQ_BATCH = 15;
  * Runs several Groq chat payloads at once. Returns one string|null per payload, same order.
  */
 function groqParallel(array $payloads, int $timeout = 90): array {
+    $started = microtime(true);
     $mh = curl_multi_init();
     $handles = [];
+    $headers = [];
     foreach ($payloads as $i => $payload) {
+        $headers[$i] = [];
         $ch = curl_init('https://api.groq.com/openai/v1/chat/completions');
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
@@ -25,6 +28,11 @@ function groqParallel(array $payloads, int $timeout = 90): array {
                 'Content-Type: application/json',
                 'Authorization: Bearer ' . ($_ENV['GROQ_API_KEY'] ?? ''),
             ],
+            CURLOPT_HEADERFUNCTION => function ($ch, string $line) use (&$headers, $i) {
+                $p = strpos($line, ':');
+                if ($p !== false) $headers[$i][strtolower(trim(substr($line, 0, $p)))] = trim(substr($line, $p + 1));
+                return strlen($line);
+            },
         ]);
         curl_multi_add_handle($mh, $ch);
         $handles[$i] = $ch;
@@ -40,6 +48,12 @@ function groqParallel(array $payloads, int $timeout = 90): array {
         $content = $json['choices'][0]['message']['content'] ?? null;
         $out[$i] = is_string($content) && trim($content) !== '' ? $content : null;
         if ($out[$i] === null) error_log('mcq batch failed: ' . ($json['error']['message'] ?? 'empty'));
+        $model = (string) ($payloads[$i]['model'] ?? '');
+        $u = $json['usage'] ?? [];
+        aiSaveGroqLimits($model, $headers[$i]);
+        aiLogCall('groq', $model, $out[$i] !== null, (int) ($u['prompt_tokens'] ?? 0), (int) ($u['completion_tokens'] ?? 0),
+            (int) ($u['total_tokens'] ?? 0), (int) ((microtime(true) - $started) * 1000),
+            $out[$i] === null ? ($json['error']['message'] ?? 'empty response') : null);
         curl_multi_remove_handle($mh, $ch);
         curl_close($ch);
     }

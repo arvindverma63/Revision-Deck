@@ -135,6 +135,7 @@ function geminiVision(array $messages, string $prompt, string $mime, string $bas
     $body = ['contents' => $contents];
     if ($system !== '') $body['system_instruction'] = ['parts' => [['text' => trim($system)]]];
 
+    $started = microtime(true);
     $ch = curl_init("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent");
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
@@ -152,6 +153,7 @@ function geminiVision(array $messages, string $prompt, string $mime, string $bas
     foreach ($result['candidates'][0]['content']['parts'] ?? [] as $part) {
         $text .= $part['text'] ?? '';
     }
+    aiLogGemini($model, $result, trim($text) !== '', $started, $curlErr);
     if (trim($text) === '') {
         throw new RuntimeException('AI service error: ' . ($result['error']['message'] ?? $curlErr ?: 'empty response'));
     }
@@ -179,8 +181,58 @@ function groqDeep(array $messages, int $maxTokens = 3000, bool $json = false, st
     }
 }
 
+/** Feature name for the admin usage stats: the API route that asked, e.g. "syllabus/ask". */
+function aiFeature(): string {
+    if (!empty($GLOBALS['AI_FEATURE'])) return (string) $GLOBALS['AI_FEATURE'];
+    $path = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: 'cli';
+    return mb_substr(trim(preg_replace('#^.*?/api/#', '', $path), '/'), 0, 60);
+}
+
+/** Records one AI provider call for the admin AI usage page. Never throws: logging must not break AI features. */
+function aiLogCall(string $provider, string $model, bool $ok, int $in, int $out, int $total, int $ms, ?string $error = null): void {
+    if (!function_exists('getDB')) return;
+    try {
+        getDB()->prepare(
+            'INSERT INTO ai_calls (created_at, provider, model, feature, ok, prompt_tokens, completion_tokens, total_tokens, ms, error)
+             VALUES (UTC_TIMESTAMP(), ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )->execute([$provider, mb_substr($model, 0, 80), aiFeature(), $ok ? 1 : 0, $in, $out, $total ?: $in + $out, $ms,
+                    $error === null ? null : mb_substr($error, 0, 255)]);
+    } catch (Throwable $e) {
+        // Table not migrated yet or DB busy: skip.
+    }
+}
+
+/** Saves the rate-limit numbers Groq sends with every response (requests per day, tokens per minute). */
+function aiSaveGroqLimits(string $model, array $h): void {
+    if (!isset($h['x-ratelimit-limit-requests']) || !function_exists('getDB')) return;
+    $int = fn(string $k) => isset($h[$k]) ? (int) $h[$k] : null;
+    try {
+        getDB()->prepare(
+            'INSERT INTO ai_provider_limits (model, provider, limit_requests, remaining_requests, reset_requests,
+                                             limit_tokens, remaining_tokens, reset_tokens, updated_at)
+             VALUES (?, "groq", ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())
+             ON DUPLICATE KEY UPDATE limit_requests = VALUES(limit_requests), remaining_requests = VALUES(remaining_requests),
+                reset_requests = VALUES(reset_requests), limit_tokens = VALUES(limit_tokens),
+                remaining_tokens = VALUES(remaining_tokens), reset_tokens = VALUES(reset_tokens), updated_at = UTC_TIMESTAMP()'
+        )->execute([$model, $int('x-ratelimit-limit-requests'), $int('x-ratelimit-remaining-requests'),
+                    mb_substr($h['x-ratelimit-reset-requests'] ?? '', 0, 32), $int('x-ratelimit-limit-tokens'),
+                    $int('x-ratelimit-remaining-tokens'), mb_substr($h['x-ratelimit-reset-tokens'] ?? '', 0, 32)]);
+    } catch (Throwable $e) {
+    }
+}
+
+/** Logs a finished Gemini call from its decoded response. */
+function aiLogGemini(string $model, ?array $result, bool $ok, float $started, string $curlErr = ''): void {
+    $u = $result['usageMetadata'] ?? [];
+    $out = (int) ($u['candidatesTokenCount'] ?? 0) + (int) ($u['thoughtsTokenCount'] ?? 0);
+    aiLogCall('gemini', $model, $ok, (int) ($u['promptTokenCount'] ?? 0), $out, (int) ($u['totalTokenCount'] ?? 0),
+        (int) ((microtime(true) - $started) * 1000), $ok ? null : ($result['error']['message'] ?? ($curlErr ?: 'empty response')));
+}
+
 /** @throws RuntimeException with a user-presentable message */
 function groqRequest(array $payload, int $timeout = 60): string {
+    $started = microtime(true);
+    $headers = [];
     $ch = curl_init('https://api.groq.com/openai/v1/chat/completions');
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
@@ -191,14 +243,26 @@ function groqRequest(array $payload, int $timeout = 60): string {
             'Content-Type: application/json',
             'Authorization: Bearer ' . ($_ENV['GROQ_API_KEY'] ?? ''),
         ],
+        CURLOPT_HEADERFUNCTION => function ($ch, string $line) use (&$headers) {
+            $p = strpos($line, ':');
+            if ($p !== false) $headers[strtolower(trim(substr($line, 0, $p)))] = trim(substr($line, $p + 1));
+            return strlen($line);
+        },
     ]);
     $response = curl_exec($ch);
     $curlErr  = curl_error($ch);
     curl_close($ch);
 
+    $model   = (string) ($payload['model'] ?? '');
     $result  = json_decode($response ?: '', true);
     $content = $result['choices'][0]['message']['content'] ?? null;
-    if (!is_string($content) || trim($content) === '') {
+    $ok      = is_string($content) && trim($content) !== '';
+    $u       = $result['usage'] ?? [];
+    aiSaveGroqLimits($model, $headers);
+    aiLogCall('groq', $model, $ok, (int) ($u['prompt_tokens'] ?? 0), (int) ($u['completion_tokens'] ?? 0),
+        (int) ($u['total_tokens'] ?? 0), (int) ((microtime(true) - $started) * 1000),
+        $ok ? null : ($result['error']['message'] ?? ($curlErr ?: 'empty response')));
+    if (!$ok) {
         throw new RuntimeException('AI service error: ' . ($result['error']['message'] ?? $curlErr ?: 'empty response'));
     }
     return $content;
@@ -210,6 +274,7 @@ function geminiText(string $prompt): string {
     if ($key === '') throw new RuntimeException('Gemini is not configured');
     $model = $_ENV['GEMINI_MODEL'] ?? 'gemini-2.5-flash';
 
+    $started = microtime(true);
     $ch = curl_init("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key");
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
@@ -224,6 +289,7 @@ function geminiText(string $prompt): string {
 
     $result = json_decode($response ?: '', true);
     $text   = $result['candidates'][0]['content']['parts'][0]['text'] ?? '';
+    aiLogGemini($model, $result, $text !== '', $started, $curlErr);
     if ($text === '') {
         throw new RuntimeException('AI service error: ' . ($result['error']['message'] ?? $curlErr ?: 'empty response'));
     }
@@ -246,6 +312,7 @@ function geminiChat(array $messages, int $maxTokens = 8000, int $timeout = 75): 
     }
     $body = ['contents' => $contents, 'generationConfig' => ['temperature' => 0.4, 'maxOutputTokens' => $maxTokens]];
     if ($system !== '') $body['system_instruction'] = ['parts' => [['text' => trim($system)]]];
+    $started = microtime(true);
     $ch = curl_init("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent");
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
@@ -262,6 +329,7 @@ function geminiChat(array $messages, int $maxTokens = 8000, int $timeout = 75): 
     foreach ($result['candidates'][0]['content']['parts'] ?? [] as $part) {
         if (empty($part['thought'])) $text .= $part['text'] ?? '';
     }
+    aiLogGemini($model, $result, trim($text) !== '', $started, $curlErr);
     if (trim($text) === '') throw new RuntimeException('AI service error: ' . ($result['error']['message'] ?? $curlErr ?: 'empty response'));
     return $text;
 }
@@ -289,6 +357,7 @@ function geminiGrounded(string $system, string $prompt, int $timeout = 90): stri
         'tools'              => [['google_search' => new stdClass()]],
         'generationConfig'   => ['temperature' => 0.2],
     ];
+    $started = microtime(true);
     $ch = curl_init("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent");
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
@@ -303,6 +372,8 @@ function geminiGrounded(string $system, string $prompt, int $timeout = 90): stri
     $result = json_decode($response ?: '', true);
     $text = '';
     foreach ($result['candidates'][0]['content']['parts'] ?? [] as $part) $text .= $part['text'] ?? '';
+    // "+search" marks Google Search grounding, which has its own daily allowance and price.
+    aiLogGemini("$model+search", $result, trim($text) !== '', $started, $curlErr);
     if (trim($text) === '') throw new RuntimeException('AI service error: ' . ($result['error']['message'] ?? $curlErr ?: 'empty response'));
     return $text;
 }

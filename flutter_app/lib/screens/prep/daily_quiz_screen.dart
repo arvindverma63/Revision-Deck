@@ -12,22 +12,23 @@ import '../../widgets/pro_widgets.dart';
 import '../../widgets/tg_widgets.dart';
 import 'prep_widgets.dart';
 
-/// Daily current-affairs quiz for UPSC / SSC, built each morning from the day's national news.
+/// Today's quiz for the student's exam, new every morning. Exams with a current-affairs section get questions from
+/// the day's national news; others (GATE, JEE, NEET, CA…) get exam-level questions from their own syllabus.
 class DailyQuizScreen extends StatefulWidget {
-  /// 'upsc' or 'ssc'; defaults to UPSC.
-  final String? initialExam;
-  const DailyQuizScreen({super.key, this.initialExam});
+  const DailyQuizScreen({super.key});
 
   @override
   State<DailyQuizScreen> createState() => _DailyQuizScreenState();
 }
 
 class _DailyQuizScreenState extends State<DailyQuizScreen> {
-  late String _exam = widget.initialExam == 'ssc' ? 'ssc' : 'upsc';
+  String get _exam => '${_d?['exam'] ?? ''}';
+  bool get _news => _d?['kind'] != 'exam';
+  String get _examName => '${_d?['exam_name'] ?? ''}';
   Map<String, dynamic>? _d;
   String? _error;
   bool _loading = true;
-  final Map<String, Map<int, int>> _picked = {'upsc': {}, 'ssc': {}};
+  final Map<int, int> _answers = {};
   bool _justFinished = false;
   Offset? _lastTap;
 
@@ -41,7 +42,7 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
   /// Every visible question answered: count the quiz once per day and exam, and celebrate.
   Future<void> _maybeFinish() async {
     final qs = (_d?['questions'] as List? ?? []);
-    final picked = _picked[_exam]!;
+    final picked = _answers;
     if (qs.isEmpty || picked.length < qs.length) return;
     final correct = picked.entries.where((e) => e.key < qs.length && (qs[e.key] as Map)['correct_option'] == e.value).length;
     final p = ProgressService.instance;
@@ -61,8 +62,14 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
       _error = null;
     });
     try {
-      final res = await context.read<ApiService>().get('/quiz/daily', params: {'exam': _exam});
-      if (mounted) setState(() => _d = Map<String, dynamic>.from(res.data['data'] as Map));
+      final res = await context.read<ApiService>().get('/quiz/daily');
+      final d = Map<String, dynamic>.from(res.data['data'] as Map);
+      if (mounted) {
+        setState(() {
+          if (d['date'] != _d?['date'] || d['exam'] != _d?['exam']) _answers.clear();
+          _d = d;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = apiErrorMessage(e));
     } finally {
@@ -74,10 +81,11 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
   Widget build(BuildContext context) {
     final c = context.tg;
     final qs = (_d?['questions'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
-    final picked = _picked[_exam]!;
+    final picked = _answers;
     final correct = picked.entries.where((e) => e.key < qs.length && qs[e.key]['correct_option'] == e.value).length;
+    final topics = (_d?['topics'] as List? ?? []).map((e) => '$e').toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('Daily current affairs'), actions: [
+      appBar: AppBar(title: Text(_d == null ? 'Daily quiz' : (_news ? 'Daily current affairs' : 'Daily $_examName quiz')), actions: [
         if (qs.isNotEmpty)
           IconButton(
             tooltip: 'Download PDF',
@@ -85,11 +93,11 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
             onPressed: () => openPaperPdf(
               context,
               PaperSpec(
-                title: "Current affairs quiz · ${_d?['date'] ?? ''}",
-                exam: _exam.toUpperCase(),
-                subtitle: 'Daily current affairs from national news',
-                minutes: (qs.length * 1.2).ceil(),
-                negative: _exam == 'upsc' ? 1 / 3 : 0.25,
+                title: "${_news ? 'Current affairs quiz' : 'Daily practice quiz'} · ${_d?['date'] ?? ''}",
+                exam: _examName.isEmpty ? _exam.toUpperCase() : _examName,
+                subtitle: _news ? 'Daily current affairs from national news' : 'Exam-level questions from the $_examName syllabus',
+                minutes: (qs.length * (_news ? 1.2 : 2.5)).ceil(),
+                negative: (_d?['negative'] as num?)?.toDouble() ?? 0.25,
                 marks: 2,
                 sections: false,
               ),
@@ -98,27 +106,6 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
           ),
       ]),
       body: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-          child: SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'upsc', label: Text('UPSC'), icon: Icon(Icons.account_balance_outlined)),
-                ButtonSegment(value: 'ssc', label: Text('SSC'), icon: Icon(Icons.badge_outlined)),
-              ],
-              selected: {_exam},
-              onSelectionChanged: (s) {
-                setState(() {
-                  _exam = s.first;
-                  _justFinished = false;
-                });
-                ProgressService.instance.setFlag('rd_quiz_exam', _exam);
-                _load();
-              },
-            ),
-          ),
-        ),
         Expanded(
           child: _loading
               ? Center(
@@ -138,16 +125,22 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
                         children: [
                           PrepCard(
                             child: Row(children: [
-                              const Icon(Icons.newspaper_outlined, color: kSuccess, size: 28),
+                              Icon(_news ? Icons.newspaper_outlined : Icons.school_outlined, color: kSuccess, size: 28),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                   Text("Today's quiz · ${_d?['date'] ?? ''}",
                                       style: tgStyle(15.5, w: FontWeight.w700, color: c.text)),
+                                  if (_examName.isNotEmpty)
+                                    Text('For $_examName', style: tgStyle(12.5, w: FontWeight.w600, color: kPrimary)),
                                   Text(
-                                    _d?['source'] == 'gk'
-                                        ? 'News was unavailable, so today is general studies.'
-                                        : "From the last two days' national news. A new quiz every morning.",
+                                    !_news
+                                        ? (topics.isEmpty
+                                            ? 'Exam-level questions from your syllabus. New topics every morning.'
+                                            : 'Today: ${topics.join(', ')}. New topics every morning.')
+                                        : _d?['source'] == 'gk'
+                                            ? 'News was unavailable, so today is general studies.'
+                                            : "From the last two days' national news. A new quiz every morning.",
                                     style: tgStyle(12.5, color: c.sub),
                                   ),
                                 ]),
@@ -163,7 +156,7 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
                           if ((_d?['locked_count'] as num? ?? 0) > 0)
                             ProUpsellCard(
                               title: '${_d!['locked_count']} more questions today',
-                              body: 'Pro unlocks the full daily current-affairs quiz with explanations.',
+                              body: 'Pro unlocks the full daily quiz with explanations.',
                               margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                             ),
                         ],
@@ -178,7 +171,7 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
     final c = context.tg;
     final options = (q['options'] as List).map((e) => '$e').toList();
     final correct = (q['correct_option'] as num).toInt();
-    final choice = _picked[_exam]![i];
+    final choice = _answers[i];
     final answered = choice != null;
     return PrepCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -210,7 +203,7 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
                 onTap: answered
                     ? null
                     : () {
-                        setState(() => _picked[_exam]![i] = o);
+                        setState(() => _answers[i] = o);
                         if (o == correct) {
                           HapticFeedback.lightImpact();
                           final at = _lastTap;

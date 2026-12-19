@@ -175,8 +175,7 @@ class _StudyPlanScreenState extends State<StudyPlanScreen> {
     final type = '${t['type']}';
     final Widget screen;
     if (type == 'quiz' && t['quiz'] == 'current_affairs') {
-      final exam = '${_data?['exam'] ?? ''}'.toLowerCase();
-      screen = DailyQuizScreen(initialExam: exam.contains('ssc') ? 'ssc' : 'upsc');
+      screen = const DailyQuizScreen();
     } else {
       screen = MockHomeScreen(
         initialTopic: '${t['topic'] ?? ''}'.isEmpty ? null : '${t['topic']}',
@@ -794,7 +793,7 @@ class _PlanSetupScreenState extends State<PlanSetupScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.tg;
-    final resolvedKind = _quizKind == 'auto' ? widget.quizKind : _quizKind;
+    final resolvedKind = _quizKind == 'auto' || widget.quizKind != 'current_affairs' ? widget.quizKind : _quizKind;
     final suggestions = widget.suggestions.where((s) => !_topics.any((t) => t.toLowerCase() == s.toLowerCase())).toList();
     return Scaffold(
       appBar: AppBar(title: const Text('Plan setup')),
@@ -924,7 +923,8 @@ class _PlanSetupScreenState extends State<PlanSetupScreen> {
                     ? '10 min of current affairs every study day'
                     : "10 questions on each day's topic"),
               ),
-              if (_quiz)
+              // Current affairs only for exams that test it (widget.quizKind is the server's choice for the exam).
+              if (_quiz && widget.quizKind == 'current_affairs')
                 Padding(
                   padding: const EdgeInsets.only(right: 8, bottom: 6),
                   child: SegmentedButton<String>(

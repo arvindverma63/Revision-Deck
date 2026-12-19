@@ -143,7 +143,7 @@ final _tools = <_PrepTool>[
       const [Color(0xFFFBBF24), Color(0xFFF97316)], () => const AchievementsScreen()),
   _PrepTool('mock', Icons.timer_outlined, 'Mock test', 'Timed, with score report',
       const [Color(0xFF60A5FA), Color(0xFF2563EB)], () => const MockHomeScreen()),
-  _PrepTool('daily_quiz', Icons.newspaper_outlined, 'Daily quiz', 'Current affairs · UPSC/SSC',
+  _PrepTool('daily_quiz', Icons.quiz_outlined, 'Daily quiz', '10 new questions for your exam',
       const [Color(0xFF34D399), Color(0xFF059669)], () => const DailyQuizScreen()),
   _PrepTool('insights', Icons.insights_outlined, 'Weak topics', 'Where you lose marks',
       const [Color(0xFFF87171), Color(0xFFDC2626)], () => const InsightsScreen()),

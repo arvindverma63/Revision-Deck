@@ -13,6 +13,7 @@
  */
 require_once __DIR__ . '/ai.php';
 require_once __DIR__ . '/insights.php';
+require_once __DIR__ . '/exam_profile.php';
 
 const PLAN_TASK_TYPES  = ['learn', 'revise', 'practice', 'pyq', 'mock'];
 const PLAN_ALL_TYPES   = ['learn', 'revise', 'practice', 'pyq', 'mock', 'quiz', 'custom'];
@@ -23,9 +24,9 @@ const PLAN_MAX_TASKS_PER_DAY = 8;
 function planTz(): DateTimeZone { return new DateTimeZone('Asia/Kolkata'); }
 function planToday(): string { return (new DateTime('now', planTz()))->format('Y-m-d'); }
 
-/** Current affairs suits UPSC/state PSC/SSC/banking/defence; other exams get a quiz on the day's topic. */
+/** Current affairs suits UPSC/state PSC/SSC/banking/defence/police; other exams get a quiz on the day's topic. */
 function planDefaultQuizKind(string $exam): string {
-    return preg_match('/upsc|ias|psc|ssc|bank|ibps|sbi|cds|nda|afcat|rail|rrb|cuet|clat/i', $exam) ? 'current_affairs' : 'topic';
+    return examHasCurrentAffairs($exam) ? 'current_affairs' : 'topic';
 }
 
 function planDefaults(array $profile): array {
@@ -123,7 +124,8 @@ function planCalendar(array $settings, ?string $start = null): array {
 
 /** Removes and re-adds the daily quiz on every study day and the weekly test on the last study day. */
 function applyAutoTasks(array $days, array $settings, string $exam, array $weeklyTopics, string $today): array {
-    $kind = $settings['quiz_kind'] === 'auto' ? planDefaultQuizKind($exam) : $settings['quiz_kind'];
+    // A current-affairs quiz only for exams that test it, even if chosen earlier or under another exam.
+    $kind = $settings['quiz_kind'] === 'auto' || !examHasCurrentAffairs($exam) ? planDefaultQuizKind($exam) : $settings['quiz_kind'];
     $lastStudy = -1;
     foreach ($days as $i => $day) if (empty($day['rest'])) $lastStudy = $i;
 
@@ -174,7 +176,7 @@ function planIntensityLine(array $s): string {
  */
 function generateStudyPlan(PDO $db, string $uid, array $profile, array $stats, ?array $previous, ?array $settings = null): array {
     $settings ??= planDefaults($profile);
-    $exam   = $profile['exam'] ?? 'their exam';
+    $exam   = studentExam($profile) ?: ($profile['exam'] ?? 'their exam');
     $weak   = weakTopicNames($stats, $profile);
     $strong = array_slice(array_map(fn($t) => $t['topic'], array_reverse(array_filter($stats, fn($t) => $t['accuracy'] >= 80))), 0, 4);
     $weekly = $settings['weekly_topics'] ?: array_slice($weak, 0, 4);
@@ -183,7 +185,8 @@ function generateStudyPlan(PDO $db, string $uid, array $profile, array $stats, ?
     if (!$study) $study = $cal;
 
     $quizMin = $settings['daily_quiz'] ? 10 : 0;
-    $lines = ["Make a study plan for an Indian student preparing for $exam.", aspirantContext($profile, $exam)];
+    $lines = ["Make a study plan for an Indian student preparing for $exam.", aspirantContext($profile, $exam),
+              examSyllabusLine(examSubjects($db, $exam))];
     $lines[] = 'Study days (one entry each, in this order): ' . implode(', ', array_map(fn($d) => "{$d['day']} ({$d['date']})", $study)) . '.';
     $lines[] = planIntensityLine($settings) . ($quizMin ? " A 10-minute quiz is added to each day separately, so plan about " . max(20, $settings['daily_minutes'] - $quizMin) . ' minutes of other tasks.' : '');
     if ($settings['weekly_topics']) $lines[] = 'This week the student wants to cover: ' . implode(', ', $settings['weekly_topics']) . '. Spread these across the days and make sure every one gets real time.';
@@ -315,7 +318,7 @@ function adjustStudyPlan(PDO $db, array $row, array $profile, array $settings, s
     $plan  = normalizePlan($row);
     $done  = json_decode((string) $row['done'], true) ?: [];
     $today = planToday();
-    $exam  = $profile['exam'] ?? 'their exam';
+    $exam  = studentExam($profile) ?: ($profile['exam'] ?? 'their exam');
 
     $future = [];
     foreach ($plan['days'] as $i => $day) {
@@ -328,6 +331,7 @@ function adjustStudyPlan(PDO $db, array $row, array $profile, array $settings, s
 
     $prompt = implode("\n", array_filter([
         "You are adjusting a student's study plan for $exam. " . aspirantContext($profile, $exam),
+        examSyllabusLine(examSubjects($db, $exam)),
         planIntensityLine($settings),
         $plan['weekly_topics'] ? 'Weekly topics: ' . implode(', ', $plan['weekly_topics']) . '.' : '',
         "The student asks: \"$instruction\"",
@@ -435,9 +439,30 @@ function editStudyPlan(PDO $db, array $row, array $in): array {
     return $row;
 }
 
-/** Topic ideas for the setup screen: weak topics, the profile's weak subjects, then recent deck titles. */
+/**
+ * Topic ideas for the setup screen: weak topics, then topics from the exam's syllabus (topics they haven't marked
+ * done first, one subject after another), then recent deck titles.
+ */
 function planTopicSuggestions(PDO $db, string $uid, array $profile, array $stats): array {
     $list = weakTopicNames($stats, $profile, 8);
+    $exam = studentExam($profile);
+    $subjects = examSubjects($db, $exam);
+    if ($subjects) {
+        $done = [];
+        try {
+            $st = $db->prepare('SELECT topic_key FROM user_topic_notes WHERE user_id = ? AND exam_key = ? AND done_at IS NOT NULL');
+            $st->execute([$uid, examSlug($exam)]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $k) $done[mb_strtolower(preg_replace('/^.*\//', '', (string) $k))] = true;
+        } catch (PDOException $e) {}
+        // Round-robin across subjects so every section shows up.
+        $columns = array_map(fn($s) => $s['topics'] ?: [$s['name']], $subjects);
+        for ($i = 0; $i < 6; $i++) {
+            foreach ($columns as $topics) {
+                if (!isset($topics[$i])) continue;
+                if (!isset($done[examSlug($topics[$i], 200)])) $list[] = $topics[$i];
+            }
+        }
+    }
     $st = $db->prepare('SELECT title FROM decks WHERE user_id = ? ORDER BY id DESC LIMIT 12');
     try { $st->execute([$uid]); $list = array_merge($list, $st->fetchAll(PDO::FETCH_COLUMN)); } catch (PDOException $e) {}
     $seen = []; $out = [];
@@ -447,5 +472,5 @@ function planTopicSuggestions(PDO $db, string $uid, array $profile, array $stats
         if ($t === '' || isset($seen[$k])) continue;
         $seen[$k] = true; $out[] = $t;
     }
-    return array_slice($out, 0, 12);
+    return array_slice($out, 0, 20);
 }
